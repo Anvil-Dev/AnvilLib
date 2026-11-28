@@ -31,9 +31,14 @@ public class LibShaders {
     @Getter
     static @Nullable ShaderInstance segmentShader;
 
+    @Getter
+    static @Nullable ShaderInstance pageMaskShader;
+
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) {
         try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(), AnvilLibWheel.of("page_mask"), DefaultVertexFormat.POSITION_TEX),
+                shader -> pageMaskShader = shader);
             event.registerShader(
                 new ShaderInstance(
                     event.getResourceProvider(),
