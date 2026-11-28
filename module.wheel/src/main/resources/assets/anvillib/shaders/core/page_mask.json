@@ -1,0 +1,25 @@
+{
+  "vertex": "anvillib:core/page_mask",
+  "fragment": "anvillib:core/page_mask",
+  "samplers": [
+    {
+      "name": "Sampler0"
+    },
+    {
+      "name": "Sampler1"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "Layer",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        1,
+        1
+      ]
+    }
+  ]
+}
