@@ -6,6 +6,7 @@
   "refmap": "anvillib.refmap.json",
   "mixins": [],
   "client": [
+    "preview.FTBLibraryClientApiMixin",
     "preview.StructureGuiGraphicsMixin",
     "preview.StructureGuiItemRendererMixin",
     "preview.StructureGuiItemStateMixin",
