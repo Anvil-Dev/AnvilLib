@@ -16,14 +16,16 @@ import org.joml.Vector2f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
+import javax.annotation.Nullable;
+
 /** 以绘制页面前后的帧缓冲作插值，物品、自定义绘制和透明盘面都沿用各自的混合规则。 */
 public final class WheelPageLayer {
     private static final float NEAR_OFFSET = 1.15f;
     private static final float FAR_OFFSET = 1.77f;
     private static final float NEAR_SCALE = 0.53f;
     private static final float FAR_SCALE = 0.33f;
-    private static TextureTarget before;
-    private static TextureTarget drawn;
+    private static @Nullable TextureTarget before;
+    private static @Nullable TextureTarget drawn;
 
     private WheelPageLayer() {
     }
@@ -54,7 +56,7 @@ public final class WheelPageLayer {
         RenderSystem.backupGlState(state);
         try {
             graphics.flush();
-            if (before == null || before.width != main.width || before.height != main.height
+            if (before == null || drawn == null || before.width != main.width || before.height != main.height
                 || before.isStencilEnabled() != main.isStencilEnabled()) {
                 close();
                 before = new TextureTarget(main.width, main.height, main.useDepth, Minecraft.ON_OSX);
@@ -73,6 +75,9 @@ public final class WheelPageLayer {
 
     static void finish(GuiGraphics graphics, Vector2f center, float radius, float side, float depth,
                        float neighborOffset, float neighborRadius, float opacity) {
+        if (before == null || drawn == null) {
+            return;
+        }
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         GlStateBackup state = new GlStateBackup();
         RenderSystem.backupGlState(state);
@@ -122,6 +127,9 @@ public final class WheelPageLayer {
     }
 
     static void abort(GuiGraphics graphics) {
+        if (before == null) {
+            return;
+        }
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         GlStateBackup state = new GlStateBackup();
         RenderSystem.backupGlState(state);
@@ -146,6 +154,9 @@ public final class WheelPageLayer {
     }
 
     public static void close() {
+        if (before == null && drawn == null) {
+            return;
+        }
         if (before != null) {
             before.destroyBuffers();
             before = null;
