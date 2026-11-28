@@ -1,79 +1,59 @@
 package dev.anvilcraft.lib.v2.wheel.client.gui.component;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.textures.AddressMode;
 import com.mojang.blaze3d.textures.FilterMode;
-import com.mojang.blaze3d.textures.GpuSampler;
-import com.mojang.blaze3d.textures.GpuTexture;
-import com.mojang.blaze3d.textures.GpuTextureView;
-import dev.anvilcraft.lib.v2.rendering.blur.GaussianBlur;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.TextureSetup;
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 
-import java.util.OptionalDouble;
-import javax.annotation.Nullable;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 
-/**
- * 轮盘毛玻璃盘面背景：每帧对主渲染目标做一次高斯模糊，供盘面着色器采样。
- * 模糊结果纹理对象是复用的，因此只创建一次纹理视图。
- */
+/** 轮盘各页共用界面绘制前的世界画面，盘面着色器只在圆内采样模糊颜色。 */
 @ApiStatus.Internal
 public final class WheelFrostedBackground implements AutoCloseable {
-    private final GaussianBlur blur = new GaussianBlur(2.0f, 1.0f);
-    private final GpuSampler sampler = RenderSystem.getDevice().createSampler(
-        AddressMode.CLAMP_TO_EDGE,
-        AddressMode.CLAMP_TO_EDGE,
-        FilterMode.LINEAR,
-        FilterMode.LINEAR,
-        1,
-        OptionalDouble.empty()
-    );
+    private static final Set<WheelFrostedBackground> PENDING = new HashSet<>();
+    private @Nullable TextureTarget scene;
 
-    private int width;
-    private int height;
-    @Nullable
-    private GpuTexture blurredTexture;
-    @Nullable
-    private GpuTextureView blurredTextureView;
-
-    /**
-     * 对当前主渲染目标执行模糊，并返回绑定模糊结果的纹理设置。
-     *
-     * @return 可直接用于 GUI 元素渲染的 TextureSetup
-     */
     public TextureSetup capture() {
-        RenderTarget mainTarget = Minecraft.getInstance().getMainRenderTarget();
-        this.guardSize(mainTarget);
-        GpuTexture blurred = this.blur.process(mainTarget.getColorTexture());
-        if (this.blurredTextureView == null || this.blurredTexture != blurred) {
-            if (this.blurredTextureView != null) {
-                this.blurredTextureView.close();
-            }
-            this.blurredTexture = blurred;
-            this.blurredTextureView = RenderSystem.getDevice().createTextureView(blurred);
+        var window = Minecraft.getInstance().gameRenderer.getGameRenderState().windowRenderState;
+        if (this.scene == null) {
+            this.scene = new TextureTarget("Wheel world", window.width, window.height, false);
+        } else if (this.scene.width != window.width || this.scene.height != window.height) {
+            this.scene.resize(window.width, window.height);
         }
-        return TextureSetup.singleTexture(this.blurredTextureView, this.sampler);
+        PENDING.add(this);
+        return TextureSetup.singleTexture(Objects.requireNonNull(this.scene.getColorTextureView()),
+            RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
     }
 
-    private void guardSize(RenderTarget mainTarget) {
-        if (mainTarget.width == this.width && mainTarget.height == this.height) {
+    /** 界面提取时先引用纹理，待世界和预览虚影画好后再填充这一帧的像素。 */
+    public static void captureWorld() {
+        if (PENDING.isEmpty()) {
             return;
         }
-        this.width = mainTarget.width;
-        this.height = mainTarget.height;
-        this.blur.resize(this.width, this.height);
+        RenderTarget target = Minecraft.getInstance().getMainRenderTarget();
+        var encoder = RenderSystem.getDevice().createCommandEncoder();
+        for (WheelFrostedBackground background : PENDING) {
+            TextureTarget scene = background.scene;
+            if (scene != null && scene.width == target.width && scene.height == target.height) {
+                encoder.copyTextureToTexture(Objects.requireNonNull(target.getColorTexture()),
+                    Objects.requireNonNull(scene.getColorTexture()), 0, 0, 0, 0, 0, scene.width, scene.height);
+            }
+        }
+        PENDING.clear();
     }
 
     @Override
     public void close() {
-        this.sampler.close();
-        if (this.blurredTextureView != null) {
-            this.blurredTextureView.close();
-            this.blurredTextureView = null;
+        PENDING.remove(this);
+        if (this.scene != null) {
+            this.scene.destroyBuffers();
+            this.scene = null;
         }
-        this.blurredTexture = null;
-        this.blur.close();
     }
 }

@@ -7,6 +7,7 @@ import com.mojang.blaze3d.shaders.UniformType;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.wheel.AnvilLibWheel;
+import net.minecraft.client.renderer.RenderPipelines;
 import org.jetbrains.annotations.ApiStatus;
 
 @ApiStatus.Internal
@@ -16,6 +17,16 @@ public class LibRenders {
         .withUniform("Projection", UniformType.UNIFORM_BUFFER)
         .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
         .buildSnippet();
+
+    public static final RenderPipeline PAGE_BEGIN = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+        .withLocation(AnvilLibWheel.of("pipeline/page_begin"))
+        .build();
+
+    public static final RenderPipeline PAGE_MASK = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+        .withLocation(AnvilLibWheel.of("pipeline/page_mask"))
+        .withFragmentShader(AnvilLibWheel.of("core/page_mask"))
+        .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
+        .build();
 
     public static final RenderPipeline RING_PIPELINE = RenderPipeline.builder(SNIPPET_COMMON)
         .withLocation(AnvilLibWheel.of("pipeline/ring"))

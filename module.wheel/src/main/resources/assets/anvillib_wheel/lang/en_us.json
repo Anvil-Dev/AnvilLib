@@ -1,0 +1,10 @@
+{
+  "screen.anvillib_wheel.hint.choose": "Use the %1$s or %2$s to select",
+  "screen.anvillib_wheel.hint.direction": "Use the %1$s to change direction.",
+  "screen.anvillib_wheel.hint.hold": "%1$s. Hold %2$s to focus.",
+  "screen.anvillib_wheel.hint.pages": "Use the %1$s to turn pages and the %2$s to select",
+  "screen.anvillib_wheel.hint.pointer": "pointer",
+  "screen.anvillib_wheel.hint.release": "%1$s. Release %2$s to return to the wheel.",
+  "screen.anvillib_wheel.hint.scroll": "scroll wheel",
+  "screen.anvillib_wheel.hint.variant": "Use the %1$s to change direction and the %2$s to adjust %3$s."
+}
