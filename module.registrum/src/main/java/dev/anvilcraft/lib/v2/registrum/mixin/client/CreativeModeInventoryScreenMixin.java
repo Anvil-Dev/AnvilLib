@@ -79,9 +79,18 @@ abstract class CreativeModeInventoryScreenMixin
 
     @Override
     protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
-        this.anvillib$renderVariantOverlay(graphics, mouseX, mouseY);
+        var overlay = this.anvillib$variantOverlay;
+        if (overlay != null && overlay.contains(this.leftPos, this.topPos, mouseX, mouseY)) {
+            this.anvillib$hoveredSection = null;
+            this.hoveredSlot = null;
+        }
         super.renderTooltip(graphics, mouseX, mouseY);
-        this.anvillib$renderTooltips(graphics, mouseX, mouseY);
+        if (this.anvillib$hoveredSection != null) {
+            List<Component> tooltip = this.anvillib$hoveredSection.tooltip();
+            if (!tooltip.isEmpty()) {
+                graphics.setTooltipForNextFrame(this.font, tooltip, java.util.Optional.empty(), mouseX, mouseY);
+            }
+        }
     }
 
     @Override
@@ -97,50 +106,24 @@ abstract class CreativeModeInventoryScreenMixin
         if (this.anvillib$hoveredSection != null) this.hoveredSlot = null;
     }
 
-    @Unique
-    private void anvillib$renderVariantOverlay(
-        GuiGraphics graphics,
-        int mouseX,
-        int mouseY
-    ) {
-        CreativeVariantPickerOverlay overlay = this.anvillib$validVariantOverlay();
-        if (overlay == null) {
-            this.anvillib$hoveredPickerVariant = null;
-            return;
-        }
-        this.anvillib$hoveredPickerVariant = overlay.variantAt(
-            this.leftPos,
-            this.topPos,
-            mouseX,
-            mouseY
-        ).orElse(null);
-        overlay.render(
-            graphics,
-            this.leftPos,
-            this.topPos,
-            mouseX,
-            mouseY,
-            this.menu.getCarried()
-        );
-        if (overlay.contains(this.leftPos, this.topPos, mouseX, mouseY)) {
-            this.anvillib$hoveredSection = null;
-            this.hoveredSlot = null;
+    @Inject(method = "render", at = @At("TAIL"))
+    private void anvillib$renderVariantOverlay(GuiGraphics graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+        var overlay = this.anvillib$variantOverlay;
+        if (overlay != null) {
+            overlay.render(graphics, this.leftPos, this.topPos, mouseX, mouseY, this.menu.getCarried());
         }
     }
 
-    @Unique
-    private void anvillib$renderTooltips(
-        GuiGraphics graphics,
-        int mouseX,
-        int mouseY
-    ) {
-        if (this.anvillib$hoveredSection != null) {
-            List<Component> tooltip = this.anvillib$hoveredSection.tooltip();
-            if (!tooltip.isEmpty()) graphics.setTooltipForNextFrame(this.font, tooltip, java.util.Optional.empty(), mouseX, mouseY);
-        }
-        CreativeVariantPickerOverlay overlay = this.anvillib$validVariantOverlay();
+    // 延迟提示保留首个候选，须在创造标签和药水效果提交提示之前记录浮窗物品。
+    @Inject(method = "render", at = @At("HEAD"))
+    private void anvillib$queueVariantTooltip(GuiGraphics graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+        var overlay = this.anvillib$validVariantOverlay();
+        this.anvillib$hoveredPickerVariant = overlay == null ? null
+            : overlay.variantAt(this.leftPos, this.topPos, mouseX, mouseY).orElse(null);
         ItemStack variant = this.anvillib$hoveredPickerVariant;
-        if (overlay == null || variant == null) return;
+        if (overlay == null || variant == null) {
+            return;
+        }
         Slot previousHoveredSlot = this.hoveredSlot;
         this.hoveredSlot = overlay.sourceSlot();
         try {
