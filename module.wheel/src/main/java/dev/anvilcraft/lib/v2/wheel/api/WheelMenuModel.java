@@ -1,5 +1,8 @@
 package dev.anvilcraft.lib.v2.wheel.api;
 
+import net.minecraft.core.BlockPos;
+import org.jspecify.annotations.Nullable;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -13,13 +16,17 @@ public final class WheelMenuModel {
     private final int deadZone;
     private final WheelSelectionEffect selectionEffect;
     private final int selectionEffectColor;
+    private final @Nullable BlockPos focusTarget;
+    private final @Nullable WheelFocusSelection focusSelection;
 
-    private WheelMenuModel(
+    WheelMenuModel(
         List<WheelEntry> rootEntries,
         int slotsPerPage,
         int deadZone,
         WheelSelectionEffect selectionEffect,
-        int selectionEffectColor
+        int selectionEffectColor,
+        @Nullable BlockPos focusTarget,
+        @Nullable WheelFocusSelection focusSelection
     ) {
         if (slotsPerPage < 1) {
             throw new IllegalArgumentException("slotsPerPage must be >= 1");
@@ -29,14 +36,16 @@ public final class WheelMenuModel {
         this.deadZone = deadZone;
         this.selectionEffect = Objects.requireNonNull(selectionEffect, "selectionEffect");
         this.selectionEffectColor = selectionEffectColor;
+        this.focusTarget = focusTarget;
+        this.focusSelection = focusSelection;
     }
 
     public static WheelMenuModel of(List<WheelEntry> rootEntries) {
-        return new WheelMenuModel(rootEntries, DEFAULT_SLOTS_PER_PAGE, 30, WheelSelectionEffect.DOT, DEFAULT_SELECTION_EFFECT_COLOR);
+        return of(rootEntries, DEFAULT_SLOTS_PER_PAGE, 30);
     }
 
     public static WheelMenuModel of(List<WheelEntry> rootEntries, int slotsPerPage, int deadZone) {
-        return new WheelMenuModel(rootEntries, slotsPerPage, deadZone, WheelSelectionEffect.DOT, DEFAULT_SELECTION_EFFECT_COLOR);
+        return of(rootEntries, slotsPerPage, deadZone, WheelSelectionEffect.DOT);
     }
 
     public static WheelMenuModel of(
@@ -45,7 +54,7 @@ public final class WheelMenuModel {
         int deadZone,
         WheelSelectionEffect selectionEffect
     ) {
-        return new WheelMenuModel(rootEntries, slotsPerPage, deadZone, selectionEffect, DEFAULT_SELECTION_EFFECT_COLOR);
+        return of(rootEntries, slotsPerPage, deadZone, selectionEffect, DEFAULT_SELECTION_EFFECT_COLOR);
     }
 
     public static WheelMenuModel of(
@@ -55,7 +64,7 @@ public final class WheelMenuModel {
         WheelSelectionEffect selectionEffect,
         int selectionEffectColor
     ) {
-        return new WheelMenuModel(rootEntries, slotsPerPage, deadZone, selectionEffect, selectionEffectColor);
+        return new WheelMenuModel(rootEntries, slotsPerPage, deadZone, selectionEffect, selectionEffectColor, null, null);
     }
 
     public List<WheelEntry> rootEntries() {
@@ -76,6 +85,14 @@ public final class WheelMenuModel {
 
     public int selectionEffectColor() {
         return this.selectionEffectColor;
+    }
+
+    public @Nullable BlockPos focusTarget() {
+        return this.focusTarget;
+    }
+
+    public @Nullable WheelFocusSelection focusSelection() {
+        return this.focusSelection;
     }
 
     public int pageCount(List<WheelEntry> entries) {

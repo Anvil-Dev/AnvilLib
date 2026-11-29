@@ -1,5 +1,7 @@
 package dev.anvilcraft.lib.v2.wheel.client.gui.screen;
 
+import dev.anvilcraft.lib.v2.rendering.state.GuiRenderAccess;
+import dev.anvilcraft.lib.v2.wheel.AnvilLibWheel;
 import dev.anvilcraft.lib.v2.wheel.api.WheelActionContext;
 import dev.anvilcraft.lib.v2.wheel.api.WheelEntry;
 import dev.anvilcraft.lib.v2.wheel.api.WheelMenuModel;
@@ -7,24 +9,55 @@ import dev.anvilcraft.lib.v2.wheel.api.WheelOpenMode;
 import dev.anvilcraft.lib.v2.wheel.api.WheelPageModel;
 import dev.anvilcraft.lib.v2.wheel.client.gui.component.WheelFrostedBackground;
 import dev.anvilcraft.lib.v2.wheel.client.gui.component.WheelWidget;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ARGB;
+import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import org.jetbrains.annotations.ApiStatus;
+import org.joml.Matrix3x2f;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector4f;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
-import javax.annotation.Nullable;
 
+@EventBusSubscriber(modid = AnvilLibWheel.MOD_ID, value = Dist.CLIENT)
 public class WheelScreen extends Screen {
-    private static final float WHEEL_INNER_RADIUS_SCALE = 0.17f;
-    private static final float WHEEL_OUTER_RADIUS_SCALE = 0.33f;
+    private static final float WHEEL_INNER_RADIUS_SCALE = 0.135f;
+    private static final float WHEEL_OUTER_RADIUS_SCALE = 0.385f;
+    private static final int FOCUS_FADE_MS = 280;
 
     private final WheelMenuModel model;
     private final WheelOpenMode openMode;
     private final Deque<List<WheelEntry>> menuStack = new ArrayDeque<>();
+    private final @Nullable Vec3 focusPoint;
+    private final @Nullable WheelFocusDirections focusDirections;
+    private final Vector2f focusCenter = new Vector2f();
+    private final Vector2f focusOffset = new Vector2f();
+    private float focusProgress;
+    private long lastFocusUpdate = Util.getMillis();
+    private boolean retainSelection;
+    private int heldMouseX;
+    private int heldMouseY;
 
     private WheelWidget wheelWidget;
     private int currentPageIndex;
@@ -36,6 +69,13 @@ public class WheelScreen extends Screen {
         this.model = model;
         this.openMode = openMode;
         this.menuStack.addLast(this.model.rootEntries());
+        var target = model.focusTarget();
+        if (target == null && this.minecraft.hitResult instanceof BlockHitResult hit && hit.getType() == HitResult.Type.BLOCK) {
+            target = hit.getBlockPos();
+        }
+        this.focusPoint = target == null ? null : target.getCenter();
+        var selection = model.focusSelection();
+        this.focusDirections = selection == null || this.focusPoint == null ? null : new WheelFocusDirections(selection);
     }
 
     public static WheelScreen tap(WheelMenuModel model) {
@@ -50,13 +90,119 @@ public class WheelScreen extends Screen {
         if (this.openMode != WheelOpenMode.HOLD) {
             return;
         }
+        if (this.wheelWidget != null && this.isChoosingDirection()) {
+            var window = this.minecraft.getWindow();
+            this.updateDirectionSelection((int) this.minecraft.mouseHandler.getScaledXPos(window),
+                (int) this.minecraft.mouseHandler.getScaledYPos(window));
+        }
         this.triggerSelectedOrClose();
     }
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        if (this.wheelWidget != null) {
-            this.wheelWidget.render(guiGraphics, mouseX, mouseY, partialTick);
+        if (this.wheelWidget == null) {
+            return;
+        }
+        long now = Util.getMillis();
+        float step = (now - this.lastFocusUpdate) / (float) FOCUS_FADE_MS;
+        this.lastFocusUpdate = now;
+        this.focusProgress = Mth.clamp(this.focusProgress + (this.minecraft.hasControlDown() ? step : -step), 0f, 1f);
+        float focus = this.updateFocusCenter();
+        this.updateDirectionSelection(mouseX, mouseY);
+        this.wheelWidget.setAlpha(1 - focus);
+        this.wheelWidget.render(guiGraphics, mouseX, mouseY, partialTick);
+        if (focus > 0 && this.minecraft.screen == this) {
+            guiGraphics.nextStratum();
+            GuiRenderAccess.submit(guiGraphics, new WheelFocusDot(new Matrix3x2f(guiGraphics.pose()), this.focusCenter,
+                ARGB.white(focus), 1f / this.minecraft.getWindow().getGuiScale(), GuiRenderAccess.scissor(guiGraphics),
+                new ScreenRectangle(0, 0, this.width, this.height)));
+        }
+        if (this.minecraft.screen == this && this.wheelWidget.shouldRender() && !this.wheelWidget.isClosingAnimationStarted()) {
+            WheelHints.render(guiGraphics, this.wheelWidget.visibleRadius(), this.pageCountForCurrentMenu() > 1,
+                this.minecraft.hasControlDown(), this.isChoosingDirection() ? this.model.focusSelection() : null, this.selectedEntryIndex());
+        }
+    }
+
+    private float updateFocusCenter() {
+        float focus = this.focusProgress * this.focusProgress * (3 - 2 * this.focusProgress);
+        float x = this.focusOffset.x * focus;
+        float y = this.focusOffset.y * focus;
+        this.focusCenter.set(this.width * 0.5f + x, this.height * 0.5f + y);
+        this.wheelWidget.setPointerOffset(x, y);
+        return focus;
+    }
+
+    /** 按住 Ctrl 时，方向菜单以世界轴决定朝向，以滚轮切换同一朝向的变体。 */
+    public boolean isChoosingDirection() {
+        return this.focusDirections != null && this.menuStack.size() == 1 && this.minecraft.hasControlDown();
+    }
+
+    private void updateDirectionSelection(int mouseX, int mouseY) {
+        if (this.focusDirections != null && this.isChoosingDirection()) {
+            this.holdSelectionAt(mouseX, mouseY);
+            if (this.wheelWidget.isClosingAnimationStarted()) {
+                return;
+            }
+            this.selectFocusEntry(this.focusDirections.pick(mouseX - this.focusCenter.x, mouseY - this.focusCenter.y, this.selectedEntryIndex()));
+        } else {
+            if (Math.hypot(mouseX - this.heldMouseX, mouseY - this.heldMouseY) > 2) {
+                this.retainSelection = false;
+            }
+            this.wheelWidget.setPointerSelectionEnabled(!this.retainSelection);
+        }
+    }
+
+    /** 保留初始选项或刚用滚轮选中的选项，直到鼠标实际移开。 */
+    public void holdSelectionAt(double mouseX, double mouseY) {
+        this.heldMouseX = (int) mouseX;
+        this.heldMouseY = (int) mouseY;
+        this.retainSelection = true;
+        this.wheelWidget.setPointerSelectionEnabled(false);
+    }
+
+    private int selectedEntryIndex() {
+        int slot = this.wheelWidget.getCurrentSectionIndex();
+        return slot < 0 ? -1 : this.currentPageIndex * this.model.slotsPerPage() + slot;
+    }
+
+    private void selectFocusEntry(int index) {
+        if (index < 0 || index == this.selectedEntryIndex() || index >= this.model.rootEntries().size()
+            || !this.model.rootEntries().get(index).isSelectable(this.openMode)) {
+            return;
+        }
+        int slots = this.model.slotsPerPage();
+        this.currentPageIndex = index / slots;
+        this.wheelWidget.selectFocusEntry(this.currentPageIndex, index % slots);
+    }
+
+    /** 按本帧地形绘制使用的投影定位中心，使白点与晃动中的方块同步。 */
+    @ApiStatus.Internal
+    public void projectFocus(Matrix4fc projection) {
+        if (this.focusPoint == null || this.wheelWidget == null || this.focusProgress <= 0 && this.focusDirections == null && !this.minecraft.hasControlDown()) {
+            return;
+        }
+        var camera = this.minecraft.gameRenderer.getMainCamera();
+        Matrix4f matrix = new Matrix4f(projection).rotate(camera.rotation().conjugate(new Quaternionf()));
+        Vector4f clip = matrix.transform(new Vector4f(this.focusPoint.subtract(camera.position()).toVector3f(), 1));
+        var window = this.minecraft.getWindow();
+        float halfWidth = window.getWidth() / (2f * window.getGuiScale());
+        float halfHeight = window.getHeight() / (2f * window.getGuiScale());
+        if (this.focusDirections != null) {
+            this.focusDirections.project(matrix, clip, halfWidth, halfHeight);
+        }
+        this.focusOffset.zero();
+        if (clip.isFinite() && clip.w > 0 && Math.abs(clip.z) <= clip.w) {
+            this.focusOffset.set((1 + clip.x / clip.w) * halfWidth - this.width * 0.5f,
+                (1 - clip.y / clip.w) * halfHeight - this.height * 0.5f);
+        }
+        this.updateFocusCenter();
+    }
+
+    @SubscribeEvent
+    public static void hideFocusCrosshair(RenderGuiLayerEvent.Pre event) {
+        if (event.getName().equals(VanillaGuiLayers.CROSSHAIR) && Minecraft.getInstance().screen instanceof WheelScreen screen
+            && (screen.focusProgress > 0 || screen.minecraft.hasControlDown())) {
+            event.setCanceled(true);
         }
     }
 
@@ -114,6 +260,9 @@ public class WheelScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean isDoubleClick) {
         if (this.openMode == WheelOpenMode.TAP && event.button() == 0) {
+            if (this.wheelWidget != null && this.isChoosingDirection()) {
+                this.updateDirectionSelection((int) event.x(), (int) event.y());
+            }
             this.triggerSelectedOrClose();
             return true;
         }
@@ -125,16 +274,27 @@ public class WheelScreen extends Screen {
         if (scrollY == 0) {
             return false;
         }
-        int totalPages = this.pageCountForCurrentMenu();
-        if (totalPages <= 1) {
+        if (this.wheelWidget == null || this.wheelWidget.isClosingAnimationStarted()) {
             return true;
         }
-        if (scrollY > 0) {
-            this.currentPageIndex = (this.currentPageIndex + 1) % totalPages;
-        } else {
-            this.currentPageIndex = (this.currentPageIndex - 1 + totalPages) % totalPages;
+        int step = scrollY < 0 ? 1 : -1;
+        var selection = this.model.focusSelection();
+        if (selection != null && this.isChoosingDirection()) {
+            this.updateDirectionSelection((int) mouseX, (int) mouseY);
+            int current = this.selectedEntryIndex();
+            if (current >= 0) {
+                this.selectFocusEntry(selection.cycleVariant(current, step));
+            }
+            return true;
         }
-        this.rebuildWheelWidget();
+        int totalPages = this.pageCountForCurrentMenu();
+        if (totalPages > 1) {
+            this.currentPageIndex = Math.floorMod(this.currentPageIndex + step, totalPages);
+            this.wheelWidget.turnPage(step, mouseX, mouseY);
+        } else {
+            this.wheelWidget.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        this.holdSelectionAt(mouseX, mouseY);
         return true;
     }
 
@@ -175,9 +335,8 @@ public class WheelScreen extends Screen {
         this.onClose();
     }
 
-    private void rebuildWheelWidget() {
-        WheelPageModel page = this.currentPage();
-        List<WheelWidget.RawSection> sections = page.slots().stream()
+    private List<WheelWidget.RawSection> sectionsForPage(WheelPageModel page) {
+        return page.slots().stream()
             .map(entry -> {
                 var renderer = entry.renderer();
                 return new WheelWidget.RawSection(
@@ -187,7 +346,12 @@ public class WheelScreen extends Screen {
                 );
             })
             .toList();
+    }
 
+    private void rebuildWheelWidget() {
+        this.retainSelection = false;
+        List<WheelEntry> entries = this.currentMenuEntries();
+        WheelPageModel page = this.currentPage();
         this.wheelWidget = new WheelWidget(
             0,
             0,
@@ -195,13 +359,13 @@ public class WheelScreen extends Screen {
             this.height,
             Math.min(this.width, this.height) * WHEEL_INNER_RADIUS_SCALE,
             Math.min(this.width, this.height) * WHEEL_OUTER_RADIUS_SCALE,
-            sections,
+            this.sectionsForPage(page),
             this.model.deadZone()
         );
         this.wheelWidget.setFrostedBackground(this.frostedBackground);
-        this.wheelWidget.setPageState(
-            this.currentPageIndex > 0,
-            this.currentPageIndex < this.pageCountForCurrentMenu() - 1
+        this.wheelWidget.setPageLayers(
+            this.model.pageCount(entries), this.currentPageIndex,
+            index -> this.sectionsForPage(this.model.page(entries, index))
         );
         this.wheelWidget.setSelectionEffectColor(this.model.selectionEffectColor());
         this.wheelWidget.setSelectionEffect(this.model.selectionEffect());
