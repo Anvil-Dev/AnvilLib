@@ -1,0 +1,10 @@
+{
+  "screen.anvillib_wheel.hint.choose": "使用%1$s或%2$s选择",
+  "screen.anvillib_wheel.hint.direction": "%1$s调整方向",
+  "screen.anvillib_wheel.hint.hold": "%1$s，按住%2$s聚焦",
+  "screen.anvillib_wheel.hint.pages": "使用%1$s翻页，%2$s选择",
+  "screen.anvillib_wheel.hint.pointer": "指针",
+  "screen.anvillib_wheel.hint.release": "%1$s，松开%2$s返回轮盘",
+  "screen.anvillib_wheel.hint.scroll": "滚轮",
+  "screen.anvillib_wheel.hint.variant": "%1$s调整方向，%2$s调整%3$s"
+}

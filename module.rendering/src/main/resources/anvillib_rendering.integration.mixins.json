@@ -9,6 +9,7 @@
   ],
   "client": [
     "CachedBlockEntityRenderingPipelineMixin",
+    "FTBLibraryClientApiMixin",
     "OuterWrappedRenderTypeAccess",
     "RebuildTaskMixin"
   ],
