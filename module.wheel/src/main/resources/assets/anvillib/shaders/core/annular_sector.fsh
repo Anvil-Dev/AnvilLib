@@ -35,6 +35,9 @@ float normalizeAnglePN(float angle) {
 }
 
 float calcAngleAlpha(float posAngle, float centerAngle, float rangeAngle, float aa) {
+    if (rangeAngle >= PI) {
+        return 1.0;
+    }
     float center = normalizeAngleP(centerAngle);
     float dist = abs(normalizeAnglePN(normalizeAngleP(posAngle) - center));
     float angleAa = max(min(aa, fwidth(dist) * 1.5), 0.0001);
@@ -49,6 +52,9 @@ void main() {
     float angle = atan(fragPos.y - Center.y, fragPos.x - Center.x);
     float radialAa = max(min(AntiAliasingRadius, fwidth(distance) * 1.5), 0.0001);
 
+    float rimWidth = clamp((OuterRadius - InnerRadius) * 0.012, 1.25, 3.0);
+    float rim = smoothstep(OuterRadius - rimWidth - radialAa, OuterRadius - rimWidth + radialAa, distance);
+    color.a = min(1.0, color.a * mix(1.0, 1.8, rim));
     color.a *= smoothstep(InnerRadius - radialAa, InnerRadius + radialAa, distance)
              * (1.0 - smoothstep(OuterRadius - radialAa, OuterRadius + radialAa, distance))
              * calcAngleAlpha(angle, CenterAngleRad, RangeAngleRad, AngleAntiAliasingRad);
