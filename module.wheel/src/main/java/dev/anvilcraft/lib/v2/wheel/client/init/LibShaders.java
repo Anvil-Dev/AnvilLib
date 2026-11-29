@@ -28,8 +28,15 @@ public class LibShaders {
     public static @Nullable CompiledShaderProgram getBlurShader() { return Minecraft.getInstance().getShaderManager().getProgram(blurShader); }
     private static final ShaderProgram segmentShader = new ShaderProgram(AnvilLibWheel.of("core/segment"), DefaultVertexFormat.POSITION_COLOR, ShaderDefines.EMPTY);
     public static @Nullable CompiledShaderProgram getSegmentShader() { return Minecraft.getInstance().getShaderManager().getProgram(segmentShader); }
+    private static final ShaderProgram pageMaskShader = new ShaderProgram(AnvilLibWheel.of("core/page_mask"), DefaultVertexFormat.POSITION_TEX, ShaderDefines.EMPTY);
+
+    public static @Nullable CompiledShaderProgram getPageMaskShader() {
+        return Minecraft.getInstance().getShaderManager().getProgram(pageMaskShader);
+    }
+
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) {
+        event.registerShader(pageMaskShader);
         event.registerShader(ringShader);
         event.registerShader(selectionShader);
         event.registerShader(annularSectorShader);

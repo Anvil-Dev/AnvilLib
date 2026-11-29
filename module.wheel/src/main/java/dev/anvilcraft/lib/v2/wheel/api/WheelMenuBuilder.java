@@ -1,11 +1,13 @@
 package dev.anvilcraft.lib.v2.wheel.api;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import javax.annotation.Nullable;
 
 public final class WheelMenuBuilder {
     private final List<WheelEntry> entries = new ArrayList<>();
@@ -13,6 +15,8 @@ public final class WheelMenuBuilder {
     private int deadZone = 15;
     private WheelSelectionEffect selectionEffect = WheelSelectionEffect.ANNULAR_SECTOR;
     private int selectionEffectColor = WheelMenuModel.DEFAULT_SELECTION_EFFECT_COLOR;
+    private @Nullable BlockPos focusTarget;
+    private @Nullable WheelFocusSelection focusSelection;
 
     private WheelMenuBuilder() {
     }
@@ -41,6 +45,18 @@ public final class WheelMenuBuilder {
 
     public WheelMenuBuilder selectionEffectColor(int selectionEffectColor) {
         this.selectionEffectColor = selectionEffectColor;
+        return this;
+    }
+
+    /** 将专注模式的白点固定在打开菜单时选定的方块中心。 */
+    public WheelMenuBuilder focusTarget(BlockPos pos) {
+        this.focusTarget = pos.immutable();
+        return this;
+    }
+
+    /** 允许在专注模式下沿世界方向直接选择其他页的选项。 */
+    public WheelMenuBuilder focusSelection(WheelFocusSelection selection) {
+        this.focusSelection = Objects.requireNonNull(selection);
         return this;
     }
 
@@ -87,12 +103,14 @@ public final class WheelMenuBuilder {
     }
 
     public WheelMenuModel build() {
-        return WheelMenuModel.of(
+        return new WheelMenuModel(
             List.copyOf(this.entries),
             this.slotsPerPage,
             this.deadZone,
             this.selectionEffect,
-            this.selectionEffectColor
+            this.selectionEffectColor,
+            this.focusTarget,
+            this.focusSelection
         );
     }
 
@@ -123,4 +141,3 @@ public final class WheelMenuBuilder {
         }
     }
 }
-
