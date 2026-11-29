@@ -4,6 +4,7 @@
   "package": "dev.anvilcraft.lib.v2.rendering.mixins",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "preview.FTBLibraryClientApiMixin",
     "preview.StructureGuiGraphicsMixin",
     "preview.StructureGuiRecipeBookMixin",
     "preview.StructureGuiRenderStateMixin",
