@@ -3,7 +3,7 @@
   "criteria": {
     "has_the_recipe": {
       "conditions": {
-        "recipe": "anvillib_test:consume_and_spawn_entity"
+        "recipe": "anvillib_test:examples/consume_and_spawn_entity"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -15,7 +15,7 @@
   ],
   "rewards": {
     "recipes": [
-      "anvillib_test:consume_and_spawn_entity"
+      "anvillib_test:examples/consume_and_spawn_entity"
     ]
   }
 }
