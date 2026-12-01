@@ -51,6 +51,12 @@ public interface StagingSupport extends AutoCloseable {
         public void copyToBuffer(CommandEncoder commandEncoder, long offset, long size, GpuBufferSlice dest) {
             commandEncoder.writeToBuffer(dest, buffer.slice((int) offset, (int) size));
         }
+
+        @Override
+        public void close() {
+            this.buffer = null;
+            this.size = 0;
+        }
     }
 
     class GpuStagingSupport implements StagingSupport {
@@ -69,6 +75,10 @@ public interface StagingSupport extends AutoCloseable {
                 stagingBuffers = new MappableRingBuffer(() -> name,
                     GpuBuffer.USAGE_COPY_SRC | GpuBuffer.USAGE_MAP_WRITE, Math.toIntExact(size));
             }
+            if (mappedView != null) {
+                mappedView.close();
+                mappedView = null;
+            }
             mappedView = stagingBuffers.currentBuffer().map(false, true);
             return mappedView.data();
         }
@@ -76,8 +86,10 @@ public interface StagingSupport extends AutoCloseable {
         @Override
         public void copyToBuffer(CommandEncoder commandEncoder, long offset, long size, GpuBufferSlice dest) {
             // Closing the view flushes non-coherent mapped writes before the GPU copies them.
-            mappedView.close();
-            mappedView = null;
+            if (mappedView != null) {
+                mappedView.close();
+                mappedView = null;
+            }
             commandEncoder.copyToBuffer(stagingBuffers.currentBuffer().slice(offset, size), dest);
             stagingBuffers.rotate();
         }

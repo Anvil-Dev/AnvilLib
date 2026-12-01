@@ -25,7 +25,7 @@ import java.util.OptionalDouble;
 
 /// Accepts a DEPTH_32F texture and convert it to R32F format texture with padding
 @ApiStatus.Internal
-public class DepthTexConverter {
+public class DepthTexConverter implements AutoCloseable {
 
     private final GpuDevice gpuDevice;
     private final ALRGpuDeviceExtension gpuDeviceExtension;
@@ -46,6 +46,7 @@ public class DepthTexConverter {
 
     @Getter
     private GpuTexture output;
+    private boolean closed;
 
     public DepthTexConverter(
         GpuDevice gpuDevice,
@@ -76,6 +77,7 @@ public class DepthTexConverter {
     }
 
     public void onResize(int width, int height, int paddedWidth, int paddedHeight) {
+        if (this.closed) return;
         this.framebufferWidth = width;
         this.framebufferHeight = height;
 
@@ -130,5 +132,22 @@ public class DepthTexConverter {
         this.convertParams.setPadValue(1);
 
         this.convertParams.upload(commandEncoder, this.convertParamsBuffer.slice());
+    }
+
+    @Override
+    public void close() {
+        if (this.closed) return;
+        this.closed = true;
+        GpuTexture texture = this.output;
+        this.output = null;
+        try {
+            if (texture != null) texture.close();
+        } finally {
+            try {
+                this.convertParamsBuffer.close();
+            } finally {
+                this.convertSampler.close();
+            }
+        }
     }
 }

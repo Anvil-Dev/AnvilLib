@@ -17,6 +17,8 @@ repositories {
     }
 }
 
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+
 tasks.register('runStd140LayoutRulesTest', JavaExec) {
     group = 'verification'
     description = 'Runs lightweight std140 layout rule checks.'
@@ -24,12 +26,19 @@ tasks.register('runStd140LayoutRulesTest', JavaExec) {
     mainClass = 'dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.Std140LayoutRulesTest'
 }
 
+tasks.register('runHiZSlotRingTest', JavaExec) {
+    group = 'verification'
+    description = 'Runs lightweight Hi-Z slot ring and CPU staging checks.'
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'dev.anvilcraft.lib.v2.rendering.optimization.occlusion.hiz.HiZSlotRingTest'
+}
+
 tasks.named('test') {
     failOnNoDiscoveredTests = false
 }
 
 tasks.named('check') {
-    dependsOn tasks.named('runStd140LayoutRulesTest')
+    dependsOn tasks.named('runStd140LayoutRulesTest'), tasks.named('runHiZSlotRingTest')
 }
 
 sourceSets {
