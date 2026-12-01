@@ -31,14 +31,10 @@ public interface StagingSupport extends AutoCloseable {
         if (graphicsWorkarounds.isGlOnDx12()) {
             return new CpuStagingSupport();
         }
-        if (alrhiCapabilities.persistentMappedBuffer() && usesPersistentMapping(device)) {
+        if (alrhiCapabilities.persistentMappedBuffer()) {
             return new GpuStagingSupport(name);
         }
         return new CpuStagingSupport();
-    }
-
-    static boolean usesPersistentMapping(GpuDevice device) {
-        return device.getEnabledExtensions().contains("GL_ARB_buffer_storage");
     }
 
     class CpuStagingSupport implements StagingSupport {

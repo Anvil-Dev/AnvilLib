@@ -139,11 +139,7 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
     public void beginRenderingFrame() {
         this.clearResults();
         if (!this.closed && !this.disabled) {
-            try {
-                this.fetchResults();
-            } catch (RuntimeException exception) {
-                this.disable(exception);
-            }
+            this.fetchResults();
         }
         this.frameId++;
         this.processed = false;
@@ -197,13 +193,6 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
         slot.frameState = null;
         slot.valid = false;
         this.slotRing.release(index);
-    }
-
-    private void disable(RuntimeException exception) {
-        this.disabled = true;
-        this.clearResults();
-        this.logger.error("Disabling Hi-Z occlusion after submission failure", exception);
-        this.discardSlots();
     }
 
     @Override
@@ -294,72 +283,59 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
         slot.elementCount = elementCount;
         slot.frameState = currentFrameState;
 
-        try {
-            long actualRequestedSize = this.inputSSBO.actualSize(elementCount);
-            ByteBuffer buffer = slot.staging.getBuffer(this.gpuDevice, commandEncoder, actualRequestedSize);
-            buffer.clear();
-            this.inputSSBO.write(buffer);
-            buffer.position(0);
+        long actualRequestedSize = this.inputSSBO.actualSize(elementCount);
 
-            ALRCommandEncoderExtension extension = (ALRCommandEncoderExtension) commandEncoder;
-            extension.alrMemoryBarrier(MemoryBarrierFlag.BUFFER_UPDATE_BARRIER);
-            slot.staging.copyToBuffer(
-                commandEncoder,
-                0,
-                actualRequestedSize,
-                slot.inputBuffer.slice(0, actualRequestedSize)
-            );
-            this.testCB.upload(commandEncoder, slot.testCBBuffer.slice());
+        ByteBuffer buffer = slot.staging.getBuffer(this.gpuDevice, commandEncoder, actualRequestedSize);
+        buffer.clear();
+        this.inputSSBO.write(buffer);
+        buffer.position(0);
 
-            List<GpuTexture> textures = new ArrayList<>(OcclusionTestSSBO.MIP_LAYER_COUNT);
+        ALRCommandEncoderExtension extension = (ALRCommandEncoderExtension) commandEncoder;
+        extension.alrMemoryBarrier(MemoryBarrierFlag.BUFFER_UPDATE_BARRIER);
+
+        slot.staging.copyToBuffer(
+            commandEncoder,
+            0,
+            actualRequestedSize,
+            slot.inputBuffer.slice(0, actualRequestedSize)
+        );
+        this.testCB.upload(commandEncoder, slot.testCBBuffer.slice());
+
+        List<GpuTexture> textures = new ArrayList<>(OcclusionTestSSBO.MIP_LAYER_COUNT);
+        textures.add(mip0);
+        textures.addAll(Arrays.asList(mipTextures));
+        while (textures.size() < OcclusionTestSSBO.MIP_LAYER_COUNT) {
             textures.add(mip0);
-            textures.addAll(Arrays.asList(mipTextures));
-            while (textures.size() < OcclusionTestSSBO.MIP_LAYER_COUNT) {
-                textures.add(mip0);
-            }
-
-            try (ALRComputePass pass = extension.alrCreateComputePass()) {
-                if (this.bindlessTexturing) {
-                    pass.setPipeline(ALRComputePipelines.HIZ_OCCLUSION_TEST_BINDLESS);
-                } else {
-                    pass.setPipeline(ALRComputePipelines.HIZ_OCCLUSION_TEST);
-                }
-                pass.bindUniformBlock(0, slot.testCBBuffer.slice());
-                pass.bindShaderStorage(0, slot.inputBuffer.slice());
-                pass.bindShaderStorage(1, slot.outputBuffer.slice());
-                if (this.bindlessTexturing) {
-                    pass.bindBindlessImageArray("uInputs", textures);
-                } else {
-                    pass.bindArrayOfTexture(0, textures, true, false);
-                }
-                pass.dispatchWorkgroups(Math.ceilDiv(elementCount, 32), 1, 1);
-                pass.memoryBarrier(
-                    MemoryBarrierFlag.SHADER_IMAGE_ACCESS_BARRIER,
-                    MemoryBarrierFlag.SHADER_STORAGE_BARRIER
-                );
-            }
-            if (StagingSupport.usesPersistentMapping(this.gpuDevice)) {
-                extension.alrMemoryBarrier(
-                    MemoryBarrierFlag.CLIENT_MAPPED_BUFFER_BARRIER,
-                    MemoryBarrierFlag.BUFFER_UPDATE_BARRIER
-                );
-            } else {
-                extension.alrMemoryBarrier(MemoryBarrierFlag.BUFFER_UPDATE_BARRIER);
-            }
-            slot.fence = commandEncoder.createFence();
-            slot.valid = true;
-            this.slotRing.submit(slotIndex);
-        } catch (RuntimeException exception) {
-            slot.valid = false;
-            try {
-                if (slot.fence == null) slot.fence = commandEncoder.createFence();
-                this.slotRing.submit(slotIndex);
-            } catch (RuntimeException fenceException) {
-                exception.addSuppressed(fenceException);
-                this.disable(exception);
-            }
-            throw exception;
         }
+
+        try (ALRComputePass pass = extension.alrCreateComputePass()) {
+            if (this.bindlessTexturing) {
+                pass.setPipeline(ALRComputePipelines.HIZ_OCCLUSION_TEST_BINDLESS);
+            } else {
+                pass.setPipeline(ALRComputePipelines.HIZ_OCCLUSION_TEST);
+            }
+            pass.bindUniformBlock(0, slot.testCBBuffer.slice());
+            pass.bindShaderStorage(0, slot.inputBuffer.slice());
+            pass.bindShaderStorage(1, slot.outputBuffer.slice());
+            if (this.bindlessTexturing) {
+                pass.bindBindlessImageArray("uInputs", textures);
+            } else {
+                pass.bindArrayOfTexture(0, textures, true, false);
+            }
+            pass.dispatchWorkgroups(Math.ceilDiv(elementCount, 32), 1, 1);
+            pass.memoryBarrier(
+                MemoryBarrierFlag.SHADER_IMAGE_ACCESS_BARRIER,
+                MemoryBarrierFlag.SHADER_STORAGE_BARRIER
+            );
+        }
+        extension.alrMemoryBarrier(
+            MemoryBarrierFlag.CLIENT_MAPPED_BUFFER_BARRIER,
+            MemoryBarrierFlag.BUFFER_UPDATE_BARRIER
+        );
+
+        slot.fence = commandEncoder.createFence();
+        slot.valid = true;
+        this.slotRing.submit(slotIndex);
     }
 
     private void ensureBuffers(CommandEncoder commandEncoder, int elementCount) {
@@ -370,31 +346,26 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
         long newInputCapacity = Math.max(this.inputCapacity, requiredInputSize);
         int newElementCapacity = Math.max(this.elementCapacity, elementCount);
         Slot[] replacement = new Slot[SlotRing.COUNT];
-        try {
-            for (int i = 0; i < replacement.length; i++) {
-                Slot slot = new Slot();
-                replacement[i] = slot;
-                slot.staging = StagingSupport.createInstance(this.gpuDevice, "Hi-Z Occlusion Test Staging #" + i);
-                slot.staging.ensureCapacity(this.gpuDevice, commandEncoder, newInputCapacity);
-                slot.inputBuffer = gpuDevice.createBuffer(
-                    () -> "Hi-Z Occlusion Test Input",
-                    GpuBuffer.USAGE_COPY_DST | GpuBufferConstants.USAGE_SHADER_STORAGE,
-                    newInputCapacity
-                );
-                slot.outputBuffer = gpuDevice.createBuffer(
-                    () -> "Hi-Z Occlusion Test Output",
-                    GpuBuffer.USAGE_COPY_DST | GpuBufferConstants.USAGE_SHADER_STORAGE | GpuBuffer.USAGE_MAP_READ,
-                    (long) newElementCapacity * Integer.BYTES
-                );
-                slot.testCBBuffer = gpuDevice.createBuffer(
-                    () -> "Hi-Z Occlusion Test CB",
-                    GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_UNIFORM,
-                    OcclusionTestCB.SIZE
-                );
-            }
-        } catch (RuntimeException exception) {
-            this.closeSlots(replacement);
-            throw exception;
+        for (int i = 0; i < replacement.length; i++) {
+            Slot slot = new Slot();
+            replacement[i] = slot;
+            slot.staging = StagingSupport.createInstance(this.gpuDevice, "Hi-Z Occlusion Test Staging #" + i);
+            slot.staging.ensureCapacity(this.gpuDevice, commandEncoder, newInputCapacity);
+            slot.inputBuffer = gpuDevice.createBuffer(
+                () -> "Hi-Z Occlusion Test Input",
+                GpuBuffer.USAGE_COPY_DST | GpuBufferConstants.USAGE_SHADER_STORAGE,
+                newInputCapacity
+            );
+            slot.outputBuffer = gpuDevice.createBuffer(
+                () -> "Hi-Z Occlusion Test Output",
+                GpuBuffer.USAGE_COPY_DST | GpuBufferConstants.USAGE_SHADER_STORAGE | GpuBuffer.USAGE_MAP_READ,
+                (long) newElementCapacity * Integer.BYTES
+            );
+            slot.testCBBuffer = gpuDevice.createBuffer(
+                () -> "Hi-Z Occlusion Test CB",
+                GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_UNIFORM,
+                OcclusionTestCB.SIZE
+            );
         }
         this.discardSlots();
         this.slots = replacement;
@@ -413,21 +384,8 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
     }
 
     private void closeSlots(Slot[] slots) {
-        RuntimeException failure = null;
         for (Slot slot : slots) {
-            if (slot == null) continue;
-            try {
-                slot.close();
-            } catch (RuntimeException exception) {
-                if (failure == null) {
-                    failure = exception;
-                } else {
-                    failure.addSuppressed(exception);
-                }
-            }
-        }
-        if (failure != null) {
-            this.logger.error("Failed to close Hi-Z slots", failure);
+            slot.close();
         }
     }
 
@@ -489,31 +447,13 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
         public void close() {
             this.frameState = null;
             this.valid = false;
-            try {
-                if (this.fence != null) this.fence.close();
-            } finally {
-                this.fence = null;
-                try {
-                    if (this.staging != null) this.staging.close();
-                } finally {
-                    this.staging = null;
-                    try {
-                        if (this.inputBuffer != null) this.inputBuffer.close();
-                    } finally {
-                        this.inputBuffer = null;
-                        try {
-                            if (this.outputBuffer != null) this.outputBuffer.close();
-                        } finally {
-                            this.outputBuffer = null;
-                            try {
-                                if (this.testCBBuffer != null) this.testCBBuffer.close();
-                            } finally {
-                                this.testCBBuffer = null;
-                            }
-                        }
-                    }
-                }
+            if (this.fence != null) {
+                this.fence.close();
             }
+            this.staging.close();
+            this.inputBuffer.close();
+            this.outputBuffer.close();
+            this.testCBBuffer.close();
         }
     }
 

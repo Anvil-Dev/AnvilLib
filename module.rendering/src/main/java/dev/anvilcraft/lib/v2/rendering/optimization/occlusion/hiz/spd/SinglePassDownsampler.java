@@ -87,6 +87,7 @@ public class SinglePassDownsampler {
     /// mip layers, excluding input layer (mip 0)
     @Getter
     private Vector2i[] mipLayers;
+    private boolean closed = false;
 
     public SinglePassDownsampler(
         Minecraft minecraft,
@@ -309,38 +310,19 @@ public class SinglePassDownsampler {
         GpuTexture[] textures = this.mipTextures;
         this.mipTextures = null;
         this.mipLayers = null;
-        RuntimeException failure = null;
         if (textures != null) {
             for (GpuTexture texture : textures) {
-                if (texture == null) continue;
-                try {
                     texture.close();
-                } catch (RuntimeException exception) {
-                    if (failure == null) failure = exception;
-                    else failure.addSuppressed(exception);
-                }
             }
         }
-        if (failure != null) throw failure;
     }
-
-    private boolean closed;
 
     public void close() {
         if (this.closed) return;
         this.closed = true;
-        try {
-            this.deleteTextures();
-        } finally {
-            try {
-                this.spdParamsBuffer.close();
-            } finally {
-                try {
-                    this.spdGlobalAtomicCounterBuffer.close();
-                } finally {
-                    this.inputSampler.close();
-                }
-            }
-        }
+        this.deleteTextures();
+        this.spdParamsBuffer.close();
+        this.spdGlobalAtomicCounterBuffer.close();
+        this.inputSampler.close();
     }
 }
