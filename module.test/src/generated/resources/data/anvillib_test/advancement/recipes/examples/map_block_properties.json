@@ -3,7 +3,7 @@
   "criteria": {
     "has_the_recipe": {
       "conditions": {
-        "recipe": "anvillib_test:map_block_properties"
+        "recipe": "anvillib_test:examples/map_block_properties"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -15,7 +15,7 @@
   ],
   "rewards": {
     "recipes": [
-      "anvillib_test:map_block_properties"
+      "anvillib_test:examples/map_block_properties"
     ]
   }
 }
