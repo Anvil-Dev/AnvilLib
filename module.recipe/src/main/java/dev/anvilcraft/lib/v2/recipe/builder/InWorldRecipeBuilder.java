@@ -973,15 +973,16 @@ public class InWorldRecipeBuilder<T extends InWorldRecipeBuilder<T>> implements 
 
     @Override
     public void save(RecipeOutput recipeOutput, ResourceLocation id) {
+        ResourceLocation recipeId = id.withPrefix(this.group + "/");
         Advancement.Builder builder = recipeOutput.advancement()
-            .addCriterion("has_the_recipe", RecipeUnlockedTrigger.unlocked(id))
-            .rewards(AdvancementRewards.Builder.recipe(id))
+            .addCriterion("has_the_recipe", RecipeUnlockedTrigger.unlocked(recipeId))
+            .rewards(AdvancementRewards.Builder.recipe(recipeId))
             .requirements(AdvancementRequirements.Strategy.OR);
         Objects.requireNonNull(builder);
         this.criteria.forEach(builder::addCriterion);
         InWorldRecipe recipe = this.build();
         recipeOutput.accept(
-            ResourceLocation.fromNamespaceAndPath(id.getNamespace(), this.group + "/" + id.getPath()),
+            recipeId,
             recipe,
             builder.build(id.withPrefix("recipes/" + this.group + "/"))
         );
