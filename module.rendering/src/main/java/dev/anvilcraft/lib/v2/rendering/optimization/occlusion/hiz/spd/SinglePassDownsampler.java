@@ -45,7 +45,7 @@ import java.util.OptionalDouble;
 ///
 /// This way it is possible to reduce a 4096x4096 texture to 1x1 in a single dispatch call.
 @ApiStatus.Internal
-public class SinglePassDownsampler {
+public class SinglePassDownsampler implements AutoCloseable {
     private final Logger logger = LoggerFactory.getLogger("SinglePassDownsampler");
 
     /// uint * 6
@@ -87,6 +87,7 @@ public class SinglePassDownsampler {
     /// mip layers, excluding input layer (mip 0)
     @Getter
     private Vector2i[] mipLayers;
+    private boolean closed;
 
     public SinglePassDownsampler(
         Minecraft minecraft,
@@ -143,6 +144,7 @@ public class SinglePassDownsampler {
     }
 
     public void onResize(int width, int height) {
+        if (this.closed) return;
         this.framebufferWidth = width;
         this.framebufferHeight = height;
 
@@ -306,9 +308,33 @@ public class SinglePassDownsampler {
     }
 
     private void deleteTextures() {
-        if (mipTextures != null) {
-            for (GpuTexture mipTexture : mipTextures) {
-                mipTexture.close();
+        GpuTexture[] textures = this.mipTextures;
+        this.mipTextures = null;
+        this.mipLayers = null;
+        if (textures != null) {
+            for (GpuTexture texture : textures) {
+                if (texture != null) {
+                    texture.close();
+                }
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        if (this.closed) return;
+        this.closed = true;
+        try {
+            this.deleteTextures();
+        } finally {
+            try {
+                this.spdParamsBuffer.close();
+            } finally {
+                try {
+                    this.spdGlobalAtomicCounterBuffer.close();
+                } finally {
+                    this.inputSampler.close();
+                }
             }
         }
     }
