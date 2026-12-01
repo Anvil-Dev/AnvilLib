@@ -3,7 +3,7 @@
   "criteria": {
     "has_the_recipe": {
       "conditions": {
-        "recipe": "anvillib_test:entity_presence"
+        "recipe": "anvillib_test:examples/entity_presence"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -15,7 +15,7 @@
   ],
   "rewards": {
     "recipes": [
-      "anvillib_test:entity_presence"
+      "anvillib_test:examples/entity_presence"
     ]
   }
 }
