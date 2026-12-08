@@ -1,4 +1,4 @@
-"""Coordinate the seven branches. Build and publication jobs consume the frozen plan."""
+"""Coordinate the eight branches. Build and publication jobs consume the frozen plan."""
 
 import json
 import os
@@ -33,7 +33,7 @@ def prepare():
                 require(sha == os.environ["GITHUB_SHA"], "Default branch advanced before preflight; dispatch again")
             props = contents("gradle.properties", sha)
             java = re.search(rb"(?m)^java_version=(\d+)\s*$", props).group(1).decode()
-            # Catch an incomplete rollout before scheduling seven builds.
+            # Catch an incomplete rollout before scheduling eight builds.
             contents("gradle/scripts/release.gradle", sha)
             targets[line] = {"sha": sha, "java": java}
         plan = {"repo": repo(), "tag": tag, "version": tag,
@@ -127,7 +127,7 @@ def seal():
             github(f"releases/assets/{old['id']}", method="DELETE")
         gh("release", "upload", tag, str(path))
     verify_assets(github(f"releases/{release['id']}"), plan["targets"])
-    summary(f"Verified seven assets for {tag}.")
+    summary(f"Verified eight assets for {tag}.")
 
 
 def publish(tag):
