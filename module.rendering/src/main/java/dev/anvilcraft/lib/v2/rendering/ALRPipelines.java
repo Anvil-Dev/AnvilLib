@@ -3,14 +3,14 @@ package dev.anvilcraft.lib.v2.rendering;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import dev.anvilcraft.lib.v2.rendering.bloom.TransformsUbo;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -88,23 +88,25 @@ public class ALRPipelines {
         .withBindGroupLayout(BindGroupLayout.builder().withUniform("Transforms", UniformType.UNIFORM_BUFFER).build())
         .withVertexShader(AnvilLibRendering.location("core/occlusion_query"))
         .withFragmentShader(AnvilLibRendering.location("core/occlusion_query"))
-        .withColorTargetState(new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM, ColorTargetState.WRITE_NONE))
+        .withColorTargetState(new ColorTargetState(Optional.empty(), ColorTargetState.WRITE_NONE))
         .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
         .withCull(false)
         .build();
 
+    public static final net.minecraft.client.gui.GuiPipeline SDF_GRAPHICS_GUI =
+        net.minecraft.client.gui.GuiPipeline.of(() -> SDF_GRAPHICS);
 
     @ApiStatus.Internal
     @SubscribeEvent
     public static void on(RegisterRenderPipelinesEvent event) {
-        event.registerPipeline(GLITCH);
-        event.registerPipeline(BLUR);
-        event.registerPipeline(APPLY_BLOOM);
-        event.registerPipeline(DOWNSAMPLE);
-        event.registerPipeline(UPSAMPLE);
+        event.registerStaticPipeline(GLITCH, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(BLUR, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(APPLY_BLOOM, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(DOWNSAMPLE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(UPSAMPLE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
 
-        event.registerPipeline(SDF_GRAPHICS);
+        event.registerStaticPipeline(SDF_GRAPHICS, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
 
-        event.registerPipeline(OCCLUSION_QUERY);
+        event.registerStaticPipeline(OCCLUSION_QUERY, net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH);
     }
 }

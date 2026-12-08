@@ -131,7 +131,7 @@ final class PanelOptionsList extends OptionsList {
         }
 
         @Override
-        public void extractContent(GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+        public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
             int x = getX();
             int y = getY();
             int width = getWidth();
@@ -148,8 +148,8 @@ final class PanelOptionsList extends OptionsList {
                 label.setRectangle(width - controlWidth - 24, 20, x + 8, y + 4);
                 control.setRectangle(controlWidth, 20, x + width - controlWidth - 8, y + 4);
             }
-            label.extractRenderState(graphics, mouseX, mouseY, partialTick);
-            if (control != null) control.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            label.extractRenderState(graphics);
+            if (control != null) control.extractRenderState(graphics);
         }
 
         @Override

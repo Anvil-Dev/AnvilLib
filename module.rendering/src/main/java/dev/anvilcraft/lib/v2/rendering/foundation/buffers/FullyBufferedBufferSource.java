@@ -76,13 +76,17 @@ public class FullyBufferedBufferSource implements AutoCloseable {
             MeshData mesh = bufferBuilder.build();
             indexCountMap.put(renderType, bufferBuilder.primitiveTopology.indexCount(bufferBuilder.vertices));
             if (mesh != null) {
-                if (renderType.sortOnUpload()) {
-                    MeshData.SortState sortState = mesh.sortQuads(
-                        host.getSortingByteBufferBuilder(renderType),
-                        ProjectionType.PERSPECTIVE.vertexSorting()
+                if (renderType.sortOnUpload()
+                    && mesh.drawState().primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS) {
+                    var centroids = new com.mojang.blaze3d.vertex.CompactVectorArray(mesh.drawState().vertexCount() / 4);
+                    MeshData.decodeQuadCentroids(
+                        mesh.vertexBuffer(),
+                        mesh.drawState().vertexCount(),
+                        renderType.format(),
+                        centroids,
+                        0
                     );
-
-                    meshSorts.put(renderType, sortState);
+                    meshSorts.put(renderType, new MeshData.SortState(centroids, mesh.drawState().indexType()));
                 }
 
                 GpuBuffer vertexBuffer = host.getVertexBuffer(renderType, compiledVertices);

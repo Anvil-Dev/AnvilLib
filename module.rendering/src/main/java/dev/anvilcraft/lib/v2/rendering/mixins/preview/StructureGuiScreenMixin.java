@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(Screen.class)
 public abstract class StructureGuiScreenMixin {
     @Inject(method = "extractBackground", at = @At("HEAD"), cancellable = true)
-    private void anvillib$previewBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+    private void anvillib$previewBackground(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (StructureGuiSession.isRendering()) {
             ci.cancel();
         }

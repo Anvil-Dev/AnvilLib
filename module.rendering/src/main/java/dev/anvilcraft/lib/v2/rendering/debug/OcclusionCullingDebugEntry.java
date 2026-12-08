@@ -5,6 +5,7 @@ import dev.anvilcraft.lib.v2.rendering.AnvilLibRendering;
 import dev.anvilcraft.lib.v2.rendering.optimization.occlusion.CullingStatistics;
 import dev.anvilcraft.lib.v2.rendering.optimization.occlusion.OcclusionCuller;
 import net.minecraft.client.gui.components.debug.DebugEntryCategory;
+import net.minecraft.client.gui.components.debug.DebugGroup;
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer;
 import net.minecraft.client.gui.components.debug.DebugScreenEntry;
 import net.minecraft.resources.Identifier;
@@ -17,6 +18,7 @@ import java.util.List;
 
 public class OcclusionCullingDebugEntry implements DebugScreenEntry {
     public static final Identifier LOCATION = AnvilLibRendering.location("occlusion_culling");
+    private static final DebugGroup DEBUG_GROUP = DebugGroup.Builder.titled("AnvilLib").build();
 
     @Override
     public void display(
@@ -30,7 +32,7 @@ public class OcclusionCullingDebugEntry implements DebugScreenEntry {
 
         if (statistics == null) {
             displayer.addToGroup(
-                LOCATION,
+                DEBUG_GROUP,
                 List.of(
                     "[AnvilLib] OcclusionCulling " + occlusionCuller.getClass().getSimpleName(),
                     "Debug info unavailable."
@@ -44,7 +46,7 @@ public class OcclusionCullingDebugEntry implements DebugScreenEntry {
             e1 += ": " + statistics.message();
         }
         displayer.addToGroup(
-            LOCATION,
+            DEBUG_GROUP,
             List.of(
                 e1,
                 "Total: " + statistics.total(),

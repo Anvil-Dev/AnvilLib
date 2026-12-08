@@ -220,7 +220,7 @@ public class Sdf2d {
         float l =       Mth.length(px, py) - r;
 
         float dot       = px * cx + py * cy;
-        float clamped   = Mth.clamp(dot, 0.0f, r);
+        float clamped   = Math.clamp(dot, 0.0f, r);
 
         float mx        = px - cx * clamped;
         float my        = py - cy * clamped;
@@ -305,7 +305,7 @@ public class Sdf2d {
         float pax       = px - ax;
         float pay       = py - ay;
         float dot       = pax * bax + pay * bay;
-        float h         = Mth.clamp(
+        float h         = Math.clamp(
                             dot / (bax * bax + bay * bay),
                             0.0f,
                             1.0f
@@ -333,7 +333,7 @@ public class Sdf2d {
             py          = ty;
         }
 
-        px              -= Mth.clamp(px, -2.0f * r, 0.0f);
+        px              -= Math.clamp(px, -2.0f * r, 0.0f);
 
         return          -Mth.length(px, py) * Mth.sign(py);
     }
@@ -345,7 +345,7 @@ public class Sdf2d {
         px              = Math.abs(px);
 
         float dotQ      = qx * qx + qy * qy;
-        float h1        = Mth.clamp(
+        float h1        = Math.clamp(
                             (px * qx + py * qy) / dotQ,
                             0.0f, 1.0f
         );
@@ -354,7 +354,7 @@ public class Sdf2d {
 
         float h2;
         if (qx != 0.0f) {
-            h2          = Mth.clamp(px / qx, 0.0f, 1.0f);
+            h2          = Math.clamp(px / qx, 0.0f, 1.0f);
         } else {
             h2          = px > 0.0f ? 1.0f : 0.0f;
         }

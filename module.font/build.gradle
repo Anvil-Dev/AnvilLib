@@ -1,8 +1,8 @@
 dependencies {
     if (System.getenv("NOT_DEV") == 'true') {
-        slimJarJar(api("dev.anvilcraft.lib:anvillib-rendering-neoforge-26.3:latest.release"))
+        slimJarJar(api("dev.anvilcraft.lib:anvillib-rendering-neoforge-26.4:latest.release"))
     } else {
-        slimJarJar(implementation project(":anvillib-rendering-neoforge-26.3"))
+        slimJarJar(implementation project(":anvillib-rendering-neoforge-26.4"))
     }
 }
 

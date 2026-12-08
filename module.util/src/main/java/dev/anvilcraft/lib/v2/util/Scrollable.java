@@ -18,11 +18,11 @@ public abstract class Scrollable {
     }
 
     public void calculateScroll(int rowIndex) {
-        this.scrollOffs = Mth.clamp(MathUtil.safeDiv(rowIndex, this.calculateRowCount()), 0.0F, 1.0F);
+        this.scrollOffs = Math.clamp(MathUtil.safeDiv(rowIndex, this.calculateRowCount()), 0.0F, 1.0F);
     }
 
     public void subtractInputFromScroll(double input) {
-        this.scrollOffs = Mth.clamp(this.scrollOffs - (float) MathUtil.safeDiv(input, this.calculateRowCount()), 0.0F, 1.0F);
+        this.scrollOffs = Math.clamp(this.scrollOffs - (float) MathUtil.safeDiv(input, this.calculateRowCount()), 0.0F, 1.0F);
     }
 
     public void scrollTo() {
@@ -31,7 +31,7 @@ public abstract class Scrollable {
 
     public void scrollOnDrag(float barHeight, double mouseY, int top, int bottom) {
         this.scrollOffs = (float) ((mouseY - top - barHeight / 2) / (bottom - top - barHeight));
-        this.scrollOffs = Mth.clamp(this.scrollOffs, 0.0F, 1.0F);
+        this.scrollOffs = Math.clamp(this.scrollOffs, 0.0F, 1.0F);
         this.scrollTo();
     }
 

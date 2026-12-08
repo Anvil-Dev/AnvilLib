@@ -1,6 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf.state;
 
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -10,7 +10,7 @@ import dev.anvilcraft.lib.v2.rendering.state.LibGuiElementRenderState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix3x2f;
@@ -37,20 +37,20 @@ public record SdfTextRenderState(
     @Nullable ScreenRectangle scissorArea
 ) implements LibGuiElementRenderState {
     @Override
-    public RenderPipeline pipeline() {
-        return ALFPipelines.SDF_TEXT;
+    public GuiPipeline pipeline() {
+        return ALFPipelines.SDF_TEXT_GUI;
     }
 
     @Override
     public TextureSetup textureSetup() {
-        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(this.atlasTexture);
-        return TextureSetup.singleTexture(texture.getTextureView(), this.diffuseSampler);
+        TextureHandle texture = Minecraft.getInstance().getTextureManager().getTexture(this.atlasTexture);
+        return TextureSetup.singleTexture(texture.textureView(), this.diffuseSampler);
     }
 
     @Override
     public void executeDrawAfterSetPipeline(RenderPass renderPass) {
-        AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(this.atlasTexture);
-        renderPass.setUniform("DiffuseSampler", texture.getTextureView(), diffuseSampler);
+        TextureHandle texture = Minecraft.getInstance().getTextureManager().getTexture(this.atlasTexture);
+        renderPass.setUniform("DiffuseSampler", texture.textureView(), diffuseSampler);
     }
 
     @Override

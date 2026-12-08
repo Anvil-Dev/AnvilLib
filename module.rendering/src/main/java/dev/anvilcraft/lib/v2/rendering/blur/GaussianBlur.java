@@ -18,7 +18,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.rendering.ALRPipelines;
 import dev.anvilcraft.lib.v2.rendering.bloom.TransformsUbo;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.BufferLayout;
@@ -124,10 +124,11 @@ public class GaussianBlur implements AutoCloseable {
         try (var inputView = device.createTextureView(inputTarget);
              RenderPass blurPass = commandEncoder.createRenderPass(
             () -> "BloomPostEffect Blur " + (horizontal ? "H" : "V"),
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
             outputTarget.getColorTextureView(),
             java.util.Optional.of(new org.joml.Vector4f())
         )) {
-            blurPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.BLUR));
+            blurPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.BLUR, blurPass.activeSubpass()));
             blurPass.setUniform("Transforms", transformUBO);
             blurPass.setUniform("BlurParameters", blurUBO);
             blurPass.setUniform("DiffuseSampler", inputView, inputSampler);

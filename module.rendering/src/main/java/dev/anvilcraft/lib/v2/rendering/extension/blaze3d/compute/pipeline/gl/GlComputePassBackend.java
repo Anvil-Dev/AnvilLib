@@ -183,7 +183,7 @@ public class GlComputePassBackend implements ALRComputePassBackend {
         if (program == null || program == ALRComputeProgramInstance.INVALID) {
             throw new IllegalStateException("dispatching compute using a invalid program");
         }
-        GlStateManager._glUseProgram(program.id());
+        GL46.glUseProgram(program.id());
 
         for (Int2ObjectMap.Entry<TextureBinding.SamplerAndTexture> entry : this.textureBindings.int2ObjectEntrySet()) {
             this.setupTexture(entry.getIntKey(), entry.getValue(), program);
@@ -346,8 +346,16 @@ public class GlComputePassBackend implements ALRComputePassBackend {
 //        int uniformLocation = programInstance.getUniformLocation(name, backendExtension);
 //
 //        GlStateManager._glUniform1i(uniformLocation, bindingPoint);
-        GlStateManager._activeTexture(GL13.GL_TEXTURE0 + bindingPoint);
-        GlStateManager._bindTexture(texture);
+        if (bindingPoint < 12) {
+            GlStateManager stateManager = ((com.mojang.renderpearl.backend.opengl.GlDevice) this.backendExtension).stateManager();
+            stateManager._activeTexture(GL13.GL_TEXTURE0 + bindingPoint);
+            stateManager._bindTexture(texture);
+        } else {
+            int prev = org.lwjgl.opengl.GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+            GL46.glActiveTexture(GL13.GL_TEXTURE0 + bindingPoint);
+            GL46.glBindTexture(GL46.GL_TEXTURE_2D, texture);
+            GL46.glActiveTexture(prev);
+        }
         GL33.glBindSampler(bindingPoint, sampler);
     }
 
@@ -391,7 +399,7 @@ public class GlComputePassBackend implements ALRComputePassBackend {
         GL46.glBindBufferRange(
             GL46.GL_UNIFORM_BUFFER,
             bindingPoint,
-            ((GlBuffer) resource.buffer()).handle,
+            ((GlBuffer) resource.buffer()).handle(),
             resource.offset(),
             resource.length()
         );
@@ -401,7 +409,7 @@ public class GlComputePassBackend implements ALRComputePassBackend {
         GL46.glBindBufferRange(
             ARBShaderStorageBufferObject.GL_SHADER_STORAGE_BUFFER,
             bindingPoint,
-            ((GlBuffer) resource.buffer()).handle,
+            ((GlBuffer) resource.buffer()).handle(),
             resource.offset(),
             resource.length()
         );
@@ -411,7 +419,7 @@ public class GlComputePassBackend implements ALRComputePassBackend {
         GL46.glBindBufferRange(
             ARBShaderAtomicCounters.GL_ATOMIC_COUNTER_BUFFER,
             bindingPoint,
-            ((GlBuffer) resource.buffer()).handle,
+            ((GlBuffer) resource.buffer()).handle(),
             resource.offset(),
             resource.length()
         );

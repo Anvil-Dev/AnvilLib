@@ -1,8 +1,8 @@
 dependencies {
     if (System.getenv("NOT_DEV") == 'true') {
-        slimJarJar(api("dev.anvilcraft.lib:anvillib-util-neoforge-26.3:latest.release"))
+        slimJarJar(api("dev.anvilcraft.lib:anvillib-util-neoforge-26.4:latest.release"))
     } else {
-        slimJarJar(implementation project(":anvillib-util-neoforge-26.3"))
+        slimJarJar(implementation project(":anvillib-util-neoforge-26.4"))
     }
 
     testImplementation platform("org.junit:junit-bom:5.10.2")
@@ -11,8 +11,11 @@ dependencies {
 }
 
 neoForge {
-    // 单元测试在裸 JVM 上跑表达式树，不启动游戏，但要能拿到打了补丁的 Minecraft 类
-    addModdingDependenciesTo(sourceSets.test)
+    // 启用 NeoForge 官方 JUnit 测试引导，让 FMLLoader 与静态 DeferredHolder 在测试进程中完成初始化
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
+    }
 }
 
 test {

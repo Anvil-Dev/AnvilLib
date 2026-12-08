@@ -29,6 +29,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.Identifier;
+import net.neoforged.fml.loading.FMLLoader;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -272,6 +273,9 @@ public final class MathTestBootstrap {
     }
 
     private static void bootstrapMinecraft() {
+        if (FMLLoader.getCurrentOrNull() != null) {
+            return;
+        }
         try {
             java.lang.reflect.Field field = Class.forName("net.minecraft.server.Bootstrap")
                 .getDeclaredField("isBootstrapped");
@@ -283,6 +287,9 @@ public final class MathTestBootstrap {
     }
 
     private static void registerTypes() {
+        if (LibRegistries.FUNCTION_TYPE.containsKey(AnvilLibMath.of("builtin"))) {
+            return;
+        }
         MappedRegistry<IFunction.Type<?>> types = new MappedRegistry<>(LibRegistries.FUNCTION_TYPE_KEY, Lifecycle.stable());
         Registry.register(types, AnvilLibMath.of("input"), new InputFunction.Type());
         Registry.register(types, AnvilLibMath.of("named"), new NamedFunction.Type());

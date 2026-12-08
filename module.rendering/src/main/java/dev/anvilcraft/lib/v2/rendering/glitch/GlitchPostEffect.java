@@ -16,7 +16,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.rendering.ALRPipelines;
 import dev.anvilcraft.lib.v2.rendering.bloom.TransformsUbo;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.BufferLayout;
@@ -120,10 +120,11 @@ public class GlitchPostEffect implements AutoCloseable {
         GpuBuffer indexBuffer = buffer.getBuffer(indexCount);
         try (RenderPass pass = commandEncoder.createRenderPass(
             () -> "Glitch Post Pass",
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
             glitchOutputTarget.getColorTextureView(),
             java.util.Optional.of(new org.joml.Vector4f())
         )) {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.GLITCH));
+            pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.GLITCH, pass.activeSubpass()));
             pass.setUniform("Transforms", transformUBO);
             pass.setUniform("GlitchParameters", glitchParameterUBO);
             pass.setUniform("DiffuseSampler", input, sampler);

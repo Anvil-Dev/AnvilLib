@@ -17,7 +17,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -98,18 +97,18 @@ public class WheelScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
         if (this.wheelWidget == null) {
             return;
         }
         long now = Util.getMillis();
         float step = (now - this.lastFocusUpdate) / (float) FOCUS_FADE_MS;
         this.lastFocusUpdate = now;
-        this.focusProgress = Mth.clamp(this.focusProgress + (this.minecraft.hasControlDown() ? step : -step), 0f, 1f);
+        this.focusProgress = Math.clamp(this.focusProgress + (this.minecraft.hasControlDown() ? step : -step), 0f, 1f);
         float focus = this.updateFocusCenter();
-        this.updateDirectionSelection(mouseX, mouseY);
+        this.updateDirectionSelection(guiGraphics.mouseX(), guiGraphics.mouseY());
         this.wheelWidget.setAlpha(1 - focus);
-        this.wheelWidget.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+        this.wheelWidget.extractRenderState(guiGraphics);
         if (focus > 0 && this.minecraft.gui.screen() == this) {
             guiGraphics.nextStratum();
             guiGraphics.submitGuiElementRenderState(new WheelFocusDot(new Matrix3x2f(guiGraphics.pose()), this.focusCenter,
@@ -249,7 +248,7 @@ public class WheelScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
     }
 
     @Override

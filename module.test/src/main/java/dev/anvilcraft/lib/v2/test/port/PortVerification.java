@@ -132,7 +132,7 @@ public final class PortVerification {
         var incomplete = CreativeVariantPickerRegistry.fold(List.of(new ItemStack(Items.DIRT)));
         check(incomplete.size() == 1 && incomplete.iterator().next().is(Items.DIRT), "不完整变体组不得隐藏");
         SimpleContainer inventory = new SimpleContainer(new ItemStack(Items.STONE));
-        Slot slot = new Slot(inventory, 0, 20, 100);
+        Slot slot = new Slot(inventory, 0, 20, 100, Slot.Section.CONTAINER);
         var overlay = CreativeVariantPickerOverlay.create(slot).orElseThrow();
         check(overlay.variantAt(0, 0, 4, 19 + 4).orElseThrow().is(Items.STONE), "叠加层首格坐标及左侧越界限制");
         inventory.setItem(0, new ItemStack(Items.DIAMOND));

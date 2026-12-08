@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 @Mixin(PictureInPictureRenderer.class)
 public abstract class StructureGuiOversizedItemMixin {
     @ModifyArgs(method = "blitTexture", at = @At(value = "INVOKE",
-        target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"))
+        target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"))
     private void anvillib$fadeOversizedItem(Args args, @Local(argsOnly = true) PictureInPictureRenderState state) {
         if (state instanceof OversizedItemRenderState item) {
             args.set(11, StructureGuiItemOpacity.premultipliedColor(

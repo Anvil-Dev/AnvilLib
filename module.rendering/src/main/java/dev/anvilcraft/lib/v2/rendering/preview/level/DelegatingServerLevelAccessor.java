@@ -298,11 +298,6 @@ public class DelegatingServerLevelAccessor implements ServerLevelAccessor {
     }
 
     @Override
-    public BiomeManager getBiomeManager() {
-        return this.delegate.getBiomeManager();
-    }
-
-    @Override
     public Holder<Biome> getBiome(BlockPos pos) {
         return this.delegate.getBiome(pos);
     }
@@ -313,13 +308,13 @@ public class DelegatingServerLevelAccessor implements ServerLevelAccessor {
     }
 
     @Override
-    public Holder<Biome> getNoiseBiome(int i, int j, int k) {
-        return this.delegate.getNoiseBiome(i, j, k);
+    public Holder<Biome> getBiome(int i, int j, int k) {
+        return this.delegate.getBiome(i, j, k);
     }
 
     @Override
-    public Holder<Biome> getUncachedNoiseBiome(int x, int y, int z) {
-        return this.delegate.getUncachedNoiseBiome(x, y, z);
+    public Holder<Biome> getUncachedBiome(int x, int y, int z) {
+        return this.delegate.getUncachedBiome(x, y, z);
     }
 
     @Override

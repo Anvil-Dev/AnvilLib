@@ -34,8 +34,22 @@ public class RegistryEntry<R, S extends R> extends DeferredHolder<R, S> implemen
 
     @SuppressWarnings("unused")
     public RegistryEntry(AbstractRegistrum<?> owner, DeferredHolder<R, S> key) {
-        super(key.getKey());
+        super(resolveRegistryKey(key), key.key());
         this.owner = Objects.requireNonNull(owner, "Owner must not be null");
+    }
+
+    @SuppressWarnings("unused")
+    public RegistryEntry(AbstractRegistrum<?> owner, ResourceKey<? extends Registry<R>> registryKey, DeferredHolder<R, S> key) {
+        super(registryKey, key.key());
+        this.owner = Objects.requireNonNull(owner, "Owner must not be null");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <R, S extends R> ResourceKey<? extends Registry<R>> resolveRegistryKey(DeferredHolder<R, S> key) {
+        if (key.unwrapLookup() instanceof Registry<?> registry) {
+            return (ResourceKey<? extends Registry<R>>) registry.key();
+        }
+        return key.key().registryKey();
     }
 
     public <X, Y extends X> RegistryEntry<X, Y> getSibling(ResourceKey<? extends Registry<X>> registryType) {

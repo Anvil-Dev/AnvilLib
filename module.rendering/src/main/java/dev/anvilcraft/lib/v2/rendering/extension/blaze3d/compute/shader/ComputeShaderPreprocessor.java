@@ -1,6 +1,6 @@
 package dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader;
 
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

@@ -83,7 +83,7 @@ public class GpuDeviceMixin implements ALRGpuDeviceExtension {
 
     @Override
     public BindlessTexturingSupport alrGetBindlessTexturingSupport() {
-        return alrBackend().alrGetBindlessTexturingSupport();
+        return this.backend instanceof ALRGpuDeviceBackendExtension extension ? extension.alrGetBindlessTexturingSupport() : null;
     }
 
     @Unique

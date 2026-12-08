@@ -10,7 +10,7 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.rendering.ALROptions;
 import dev.anvilcraft.lib.v2.rendering.ALRPipelines;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceExtension;
@@ -131,12 +131,13 @@ public class FrameState implements AutoCloseable {
 
         try (RenderPass renderPass = commandEncoder.createRenderPass(
             () -> "Gpu Occlusion Query Draw Batch",
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
             target.getColorTextureView(),
             Optional.empty(),
             target.getDepthTextureView(),
             OptionalDouble.empty()
         )) {
-            renderPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.OCCLUSION_QUERY));
+            renderPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.OCCLUSION_QUERY, renderPass.activeSubpass()));
 
             for (QueryInstance query : queries) {
                 if (query.isCameraInside()) continue;

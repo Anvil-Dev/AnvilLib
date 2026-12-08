@@ -1,6 +1,5 @@
 package dev.anvilcraft.lib.v2.test.client;
 
-import com.mojang.brigadier.arguments.FloatArgumentType;
 import dev.anvilcraft.lib.v2.rendering.cachedber.renderer.CachedBlockEntityRenderDispatcher;
 import dev.anvilcraft.lib.v2.rendering.event.MainTargetResizeEvent;
 import dev.anvilcraft.lib.v2.test.AnvilLibTest;
@@ -10,6 +9,7 @@ import dev.anvilcraft.lib.v2.test.client.compute.ComputeSupport;
 import dev.anvilcraft.lib.v2.test.client.gui.SdfGraphicsLayer;
 import dev.anvilcraft.lib.v2.test.client.screen.GuiTestScreen;
 import net.minecraft.client.Minecraft;
+import net.minecraft.commands.arguments.FloatArgument;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -73,7 +73,7 @@ public class AnvilLibTestClient {
                         then(
                             literal("add").
                                 then(
-                                    argument("what", FloatArgumentType.floatArg()).
+                                    argument("what", FloatArgument.floatArg()).
                                         executes(
                                             ctx -> {
                                                 try {

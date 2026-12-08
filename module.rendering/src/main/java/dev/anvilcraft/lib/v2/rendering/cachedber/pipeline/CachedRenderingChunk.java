@@ -5,7 +5,7 @@ import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.systems.ScissorState;
+import com.mojang.renderpearl.util.ScissorState;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.MeshData;
@@ -161,8 +161,13 @@ public class CachedRenderingChunk implements VertexBufferHost {
         for (PreparedLayer layer : this.preparedLayers) RenderSystem.getSequentialBuffer(layer.type().primitiveTopology()).resizeToRequestedIndexCount();
         RenderTarget target = this.minecraft.gameRenderer.mainRenderTarget();
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-            () -> "Cached block entities", target.getColorTextureView(), Optional.empty(),
-            target.getDepthTextureView(), OptionalDouble.empty())) {
+            () -> "Cached block entities",
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+            target.getColorTextureView(),
+            Optional.empty(),
+            target.getDepthTextureView(),
+            OptionalDouble.empty()
+        )) {
             this.render(translucent, pass, null);
         }
     }
@@ -182,8 +187,13 @@ public class CachedRenderingChunk implements VertexBufferHost {
             bloom.drawBloomed((collector, pose) -> {
                 RenderTarget target = bloom.getBloomInputTarget();
                 try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    () -> "Cached block entity bloom", target.getColorTextureView(), Optional.empty(),
-                    target.getDepthTextureView(), OptionalDouble.empty())) {
+                    () -> "Cached block entity bloom",
+                    net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+                    target.getColorTextureView(),
+                    Optional.empty(),
+                    target.getDepthTextureView(),
+                    OptionalDouble.empty()
+                )) {
                     layer.prepared().drawFromBuffer(layer.geometry(), pass);
                 }
             });

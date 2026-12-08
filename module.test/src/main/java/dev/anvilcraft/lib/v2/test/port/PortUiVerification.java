@@ -24,7 +24,7 @@ public final class PortUiVerification {
         minecraft.gui.setScreen(screen);
         CreativeModeTab tab = TestItemGroups.TEST_TAB.get();
         tab.buildContents(new CreativeModeTab.ItemDisplayParameters(minecraft.level.enabledFeatures(), true, minecraft.level.registryAccess()));
-        var select = CreativeModeInventoryScreen.class.getDeclaredMethod("selectTab", CreativeModeTab.class);
+        var select = CreativeModeInventoryScreen.class.getDeclaredMethod("showTab", CreativeModeTab.class);
         select.setAccessible(true);
         select.invoke(screen, tab);
         source = screen.getMenu().slots.stream().filter(slot -> slot.getItem().is(Items.WOOL.white())).findFirst().orElseThrow();

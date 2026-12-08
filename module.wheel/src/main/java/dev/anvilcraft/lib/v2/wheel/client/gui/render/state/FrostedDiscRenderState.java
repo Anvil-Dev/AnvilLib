@@ -1,7 +1,7 @@
 package dev.anvilcraft.lib.v2.wheel.client.gui.render.state;
 
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import net.minecraft.client.gui.GuiPipeline;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.anvilcraft.lib.v2.rendering.state.LibGuiElementRenderState;
 import dev.anvilcraft.lib.v2.rendering.state.LibQuadGuiElementRenderState;
@@ -57,8 +57,8 @@ public record FrostedDiscRenderState(
     }
 
     @Override
-    public RenderPipeline pipeline() {
-        return LibRenders.FROSTED_DISC_PIPELINE;
+    public GuiPipeline pipeline() {
+        return LibRenders.FROSTED_DISC_GUI;
     }
 
     @Override

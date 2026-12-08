@@ -10,7 +10,7 @@ import dev.anvilcraft.lib.v2.rendering.gui.state.DynamicTextureBlitRenderState;
 import dev.anvilcraft.lib.v2.rendering.gui.state.StructurePipRenderingState;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
@@ -49,7 +49,7 @@ public class GuiRenderExtras {
     ) {
         extractor.submitGuiElementRenderState(
             new DynamicTextureBlitRenderState(
-                RenderPipelines.GUI_TEXTURED,
+                net.minecraft.client.gui.GuiPipeline.TEXTURED,
                 () -> TextureSetup.singleTexture(texture.get(), sampler),
                 new Matrix3x2f(extractor.pose()),
                 x0,

@@ -27,6 +27,7 @@ import dev.anvilcraft.lib.v2.util.nullness.NonNullBiConsumer;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
+import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.core.registries.Registries;
@@ -43,12 +44,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLLoader;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /**
@@ -135,17 +136,19 @@ public class EntityBuilder<T extends Entity, P> extends AbstractBuilder<EntityTy
         return this;
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
     protected void registerRenderer() {
-        OneTimeEventReceiver.addModListener(
-            getOwner(), EntityRenderersEvent.RegisterRenderers.class, evt -> {
-                var renderer = this.renderer;
-                if (renderer != null) {
-                    try {
-                        var provider = renderer.get();
-                        evt.registerEntityRenderer(getEntry(), provider::apply);
-                    } catch (Exception e) {
-                        throw new IllegalStateException("Failed to register renderer for Entity " + get().getId(), e);
-                    }
+        getOwner().simple(
+            this,
+            getName(),
+            ClientRegistries.ENTITY_RENDERER,
+            () -> {
+                var renderer = Objects.requireNonNull(this.renderer);
+                try {
+                    var provider = renderer.get();
+                    return (EntityRendererProvider) context -> (EntityRenderer) provider.apply(context);
+                } catch (Exception e) {
+                    throw new IllegalStateException("Failed to register renderer for Entity " + get().getId(), e);
                 }
             }
         );

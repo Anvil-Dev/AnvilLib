@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.test.command;
 
 import dev.anvilcraft.lib.v2.test.AnvilLibTest;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.FunctionGameTestInstance;
@@ -62,15 +63,21 @@ public final class FlattenLoopCommandTest {
         CommandSourceStack source = server.createCommandSourceStack()
             .withLevel(helper.getLevel())
             .withPosition(Vec3.atCenterOf(helper.absolutePos(BlockPos.ZERO)));
-        int executed;
+        int[] executed = {-1};
+        CommandSourceStack callbackSource = source.withCallback((success, commandResult) -> {
+            if (success) {
+                executed[0] = commandResult;
+            }
+        });
         try {
-            executed = server.getCommands().getDispatcher().execute("anvillib test flatten-loop", source);
+            server.getCommands().parseBox().parse("anvillib test flatten-loop", ParseContext.of(callbackSource)).unpack();
+            server.getCommands().performPrefixedCommand(callbackSource, "anvillib test flatten-loop");
         } catch (Exception exception) {
             throw new AssertionError("The flatten-loop command is not registered or rejected its arguments", exception);
         }
         helper.assertTrue(
-            executed == result.checks(),
-            Component.literal("Command must report every passing check, got " + executed)
+            executed[0] == result.checks(),
+            Component.literal("Command must report every passing check, got " + executed[0])
         );
         helper.succeed();
     }

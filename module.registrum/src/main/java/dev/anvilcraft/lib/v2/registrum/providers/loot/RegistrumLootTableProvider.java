@@ -168,8 +168,8 @@ public class RegistrumLootTableProvider implements RegistrumProvider {
     public CompletableFuture<?> run(CachedOutput cache) {
         return this.delegate.getRegistryProvider().thenCompose(registries -> {
             ProblemReporter.Collector problems = new ProblemReporter.Collector();
-            validate(registries, new ValidationContextSource(problems, registries), problems);
-            if (!problems.isEmpty()) {
+            validate(registries, new ValidationContextSource(problems), problems);
+            if (problems.hasAnyProblems()) {
                 throw new IllegalStateException("Invalid loot tables: " + problems.getReport());
             }
             return this.delegate.run(cache);

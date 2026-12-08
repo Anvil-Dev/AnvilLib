@@ -125,7 +125,7 @@ tasks.register("createModule", CreateModuleTask)
 
 subprojects {
     if (it.name == "renderdoc-loader-internal") return
-    if (it.name == "anvillib-sync-processor-neoforge-26.3") return
+    if (it.name == "anvillib-sync-processor-neoforge-26.4") return
     apply plugin: 'java'
     apply plugin: 'java-library'
     apply plugin: 'eclipse'
@@ -139,7 +139,7 @@ subprojects {
     apply plugin: 'dev.anvilcraft.resource.foeniculum'
 
     apply from: rootProject.file("module.gradle")
-    if (it.name != "anvillib-test-neoforge-26.3") {
+    if (it.name != "anvillib-test-neoforge-26.4") {
         apply from: rootProject.file("gradle/scripts/roseau.gradle")
         apply from: rootProject.file("gradle/scripts/toml.gradle")
     }

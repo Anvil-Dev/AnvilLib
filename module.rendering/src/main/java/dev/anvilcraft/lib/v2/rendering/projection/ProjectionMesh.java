@@ -6,7 +6,7 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.Minecraft;
@@ -49,7 +49,7 @@ final class ProjectionMesh implements AutoCloseable {
     }
 
     void draw(Matrix4f pose, @Nullable BitSet visible, boolean depthOnly) {
-        boolean reversed = this.type.pipeline().isCull() && pose.determinant3x3() < 0;
+        boolean reversed = this.type.nonOitPipeline.isCull() && pose.determinant3x3() < 0;
         if (reversed && visible == null) {
             visible = new BitSet(this.vertexEnds.length);
             visible.set(0, this.vertexEnds.length);
@@ -69,8 +69,13 @@ final class ProjectionMesh implements AutoCloseable {
             modelView.mul(pose);
             var prepared = type.prepare();
             try (var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                () -> "AnvilLib structure projection", target.getColorTextureView(), Optional.empty(),
-                target.getDepthTextureView(), OptionalDouble.empty())) {
+                () -> "AnvilLib structure projection",
+                net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+                target.getColorTextureView(),
+                Optional.empty(),
+                target.getDepthTextureView(),
+                OptionalDouble.empty()
+            )) {
                 prepared.drawFromBuffer(new StagedVertexBuffer.ExecuteInfo(this.vertices,
                     visible == null ? indices : this.filteredIndices,
                     visible == null ? sequential.type() : IndexType.INT,
@@ -110,10 +115,10 @@ final class ProjectionMesh implements AutoCloseable {
         }
     }
 
-    static void reverseWinding(MeshData mesh) {
+    static void reverseWinding(MeshData mesh, VertexFormat format) {
         if (mesh.drawState().primitiveTopology() != PrimitiveTopology.QUADS) return;
         var vertices = mesh.vertexBuffer();
-        int stride = mesh.drawState().format().getVertexSize();
+        int stride = format.getVertexSize();
         for (int vertex = 0; vertex < mesh.drawState().vertexCount(); vertex += 4) {
             int second = (vertex + 1) * stride;
             int fourth = (vertex + 3) * stride;

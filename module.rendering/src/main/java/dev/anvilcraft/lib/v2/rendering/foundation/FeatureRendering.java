@@ -25,8 +25,13 @@ public final class FeatureRendering {
     public static void draw(FeatureRenderDispatcher dispatcher, SubmitNodeStorage storage, RenderTarget target) {
         try (var frame = dispatcher.prepareFrame(storage);
              var pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                 () -> "AnvilLib features", target.getColorTextureView(), Optional.empty(),
-                 target.getDepthTextureView(), OptionalDouble.empty())) {
+                 () -> "AnvilLib features",
+                 net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+                 target.getColorTextureView(),
+                 Optional.empty(),
+                 target.getDepthTextureView(),
+                 OptionalDouble.empty()
+             )) {
             RenderSystem.bindDefaultUniforms(pass);
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
         }

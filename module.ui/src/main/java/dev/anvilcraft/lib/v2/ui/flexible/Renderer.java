@@ -1,17 +1,18 @@
 package dev.anvilcraft.lib.v2.ui.flexible;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.anvilcraft.lib.v2.ui.flexible.Renderer.Scope;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import lombok.Getter;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.jspecify.annotations.Nullable;
+import org.lwjgl.sdl.SDLMouse;
 
+import java.nio.FloatBuffer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
@@ -25,13 +26,11 @@ import java.util.function.Function;
 @SuppressWarnings("UnusedReturnValue")
 public abstract class Renderer<T extends Scope> {
     /**
-     * 鼠标按键编号沿用 GLFW 的取值，与公开方法 {@link #basedOnMouse(IntSet)} 的参数约定保持一致。
-     *
-     * <p>module.ui 的编译期类路径不包含 LWJGL，这里直接写出取值而不引用 {@code GLFW} 常量。
+     * 鼠标按键编号沿用 {@link InputConstants} 的 SDL 取值，与公开方法 {@link #basedOnMouse(IntSet)} 的参数约定保持一致。
      */
-    private static final int MOUSE_BUTTON_LEFT = 0;
-    private static final int MOUSE_BUTTON_RIGHT = 1;
-    private static final int MOUSE_BUTTON_MIDDLE = 2;
+    private static final int MOUSE_BUTTON_LEFT = InputConstants.MOUSE_BUTTON_LEFT;
+    private static final int MOUSE_BUTTON_RIGHT = InputConstants.MOUSE_BUTTON_RIGHT;
+    private static final int MOUSE_BUTTON_MIDDLE = InputConstants.MOUSE_BUTTON_MIDDLE;
 
     @Getter
     protected SpriteTheme theme = SpriteTheme.LIGHT;
@@ -130,7 +129,7 @@ public abstract class Renderer<T extends Scope> {
         if (Float.isNaN(alpha)) {
             return this;
         }
-        this.alpha = Mth.clamp(alpha, 0.0F, 1.0F);
+        this.alpha = Math.clamp(alpha, 0.0F, 1.0F);
         return this;
     }
 
@@ -174,10 +173,13 @@ public abstract class Renderer<T extends Scope> {
      * <p>该方法只建议在测试中覆写，用于伪造按下状态；生产子类覆写会改变真实的悬停与按压反馈。
      */
     protected boolean isMousePressed(IntSet allowedKeys) {
-        Minecraft minecraft = Minecraft.getInstance();
-        return allowedKeys.contains(Renderer.MOUSE_BUTTON_LEFT) && minecraft.mouseHandler.isLeftPressed()
-            || allowedKeys.contains(Renderer.MOUSE_BUTTON_MIDDLE) && minecraft.mouseHandler.isMiddlePressed()
-            || allowedKeys.contains(Renderer.MOUSE_BUTTON_RIGHT) && minecraft.mouseHandler.isRightPressed();
+        if (allowedKeys.isEmpty()) {
+            return false;
+        }
+        int buttons = SDLMouse.SDL_GetMouseState((FloatBuffer) null, (FloatBuffer) null);
+        return allowedKeys.contains(Renderer.MOUSE_BUTTON_LEFT) && (buttons & SDLMouse.SDL_BUTTON_LMASK) != 0
+            || allowedKeys.contains(Renderer.MOUSE_BUTTON_MIDDLE) && (buttons & SDLMouse.SDL_BUTTON_MMASK) != 0
+            || allowedKeys.contains(Renderer.MOUSE_BUTTON_RIGHT) && (buttons & SDLMouse.SDL_BUTTON_RMASK) != 0;
     }
 
     public void onPress(int x, int y) {

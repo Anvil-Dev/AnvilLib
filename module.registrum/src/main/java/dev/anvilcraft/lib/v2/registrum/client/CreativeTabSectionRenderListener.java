@@ -17,7 +17,7 @@ public final class CreativeTabSectionRenderListener {
     public static void renderSections(ScreenEvent.Render.Foreground event) {
         if (!(event.getScreen() instanceof Renderer renderer)) return;
         GuiGraphicsExtractor graphics = event.getGuiGraphics();
-        renderer.anvillib$renderSections(graphics, event.getMouseX(), event.getMouseY());
+        renderer.anvillib$renderSections(graphics, graphics.mouseX(), graphics.mouseY());
     }
 
     public interface Renderer {

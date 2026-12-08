@@ -20,9 +20,9 @@ import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntityEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
+import net.minecraft.client.core.registries.ClientRegistries;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -31,11 +31,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -136,13 +136,16 @@ public class BlockEntityBuilder<T extends BlockEntity, P>
         return this;
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
     protected void registerRenderer() {
-        OneTimeEventReceiver.addModListener(
-            getOwner(), FMLClientSetupEvent.class, $ -> {
-                var renderer = this.renderer;
-                if (renderer != null) {
-                    BlockEntityRenderers.register(getEntry(), renderer.get()::apply);
-                }
+        getOwner().simple(
+            this,
+            getName(),
+            ClientRegistries.BLOCK_ENTITY_RENDERER,
+            () -> {
+                var renderer = Objects.requireNonNull(this.renderer);
+                var factory = renderer.get();
+                return (BlockEntityRendererProvider) context -> (BlockEntityRenderer) factory.apply(context);
             }
         );
     }

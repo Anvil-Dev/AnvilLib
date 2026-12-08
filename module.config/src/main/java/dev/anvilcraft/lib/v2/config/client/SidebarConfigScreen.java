@@ -354,7 +354,7 @@ public class SidebarConfigScreen extends ConfigurationScreen.ConfigurationSectio
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         // The sidebar paints its background once, without the menu blur or opaque texture.
     }
 
@@ -363,16 +363,18 @@ public class SidebarConfigScreen extends ConfigurationScreen.ConfigurationSectio
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
         graphics.fill(0, 0, width, height, backgroundColor(0xFF141922, 0x66));
         graphics.fill(0, 42, sidebarWidth(), height, backgroundColor(0xFF1A202B, 0x80));
         int titleWidth = session.files.size() > 1 ? Math.max(20, width / 2 - 30) : width - 24;
         graphics.text(font, ellipsis(getTitle().getString(), titleWidth), 12, 20, 0xFFE8EDF5, false);
         if (tabs.isEmpty()) graphics.text(font, text("empty"), sidebarWidth() + 16, 62, 0xFFABB7C8, false);
         if (!modalPath.isEmpty()) {
-            if (navigation != null) navigation.extractRenderState(graphics, -1, -1, partialTick);
-            SectionPage base = tabPage();
-            if (base != null) base.panel().extractRenderState(graphics, -1, -1, partialTick);
+            graphics.extractWithoutMouse(() -> {
+                if (navigation != null) navigation.extractRenderState(graphics);
+                SectionPage base = tabPage();
+                if (base != null) base.panel().extractRenderState(graphics);
+            });
             graphics.fill(0, 0, width, height, backgroundColor(0xB0000000, 0x40));
             int panelWidth = modalWidth();
             int panelHeight = modalHeight();
@@ -386,13 +388,15 @@ public class SidebarConfigScreen extends ConfigurationScreen.ConfigurationSectio
         if (reset != null && page != null) reset.active = page.canReset();
         // 不调用 NeoForge 的页脚状态更新：此界面的按钮属于当前子页。
         if (dropdownMenu == null) {
-            for (var renderable : renderablesForSidebar()) renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            for (var renderable : renderablesForSidebar()) renderable.extractRenderState(graphics);
         } else {
-            for (var renderable : dropdownMenu.background()) renderable.extractRenderState(graphics, -1, -1, partialTick);
+            graphics.extractWithoutMouse(() -> {
+                for (var renderable : dropdownMenu.background()) renderable.extractRenderState(graphics);
+            });
             PanelOptionsList panel = dropdownMenu.panel();
             graphics.fill(panel.getX() - 1, panel.getY() - 1, panel.getRight() + 1, panel.getBottom() + 1, 0xFF53637A);
             graphics.fill(panel.getX(), panel.getY(), panel.getRight(), panel.getBottom(), 0xFF1A222E);
-            panel.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            panel.extractRenderState(graphics);
         }
     }
 
@@ -557,7 +561,7 @@ public class SidebarConfigScreen extends ConfigurationScreen.ConfigurationSectio
             panel().applyUnsavedChanges();
             savedFocus = null;
             double scroll = panel().scrollAmount();
-            if (resetButton != null) resetButton.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
+            if (resetButton != null) resetButton.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false));
             refreshLayout();
             panel().setScrollAmount(scroll);
         }

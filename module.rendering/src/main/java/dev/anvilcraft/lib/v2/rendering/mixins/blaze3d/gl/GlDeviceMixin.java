@@ -51,6 +51,9 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
     public abstract GlDebugLabel debugLabels();
 
     @Shadow
+    public abstract GlStateManager stateManager();
+
+    @Shadow
     @Final
     private GlDebugLabel debugLabels;
 
@@ -175,7 +178,8 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
         int mipLevels
     ) {
         GlStateManager.clearGlErrors();
-        int id = GlStateManager._genTexture();
+        GlStateManager stateManager = this.stateManager();
+        int id = stateManager._genTexture();
         if (label == null) {
             label = String.valueOf(id);
         }
@@ -186,18 +190,18 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
             GL11.glBindTexture(34067, id);
             target = 34067;
         } else {
-            GlStateManager._bindTexture(id);
+            stateManager._bindTexture(id);
             target = 3553;
         }
 
-        GlStateManager._texParameter(target, 33085, mipLevels - 1);
-        GlStateManager._texParameter(target, 33082, 0);
-        GlStateManager._texParameter(target, 33083, mipLevels - 1);
+        GL11.glTexParameteri(target, 33085, mipLevels - 1);
+        GL11.glTexParameteri(target, 33082, 0);
+        GL11.glTexParameteri(target, 33083, mipLevels - 1);
 
         if (isCubemap) {
             for (int cubeTarget : GlConst.CUBEMAP_TARGETS) {
                 for (int i = 0; i < mipLevels; i++) {
-                    GlStateManager._texImage2D(
+                    GL11.glTexImage2D(
                         cubeTarget,
                         i,
                         GlExtendedTextureConstants.toGlInternalId(format),
@@ -206,13 +210,13 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
                         0,
                         GlExtendedTextureConstants.toGlExternalId(format),
                         GlExtendedTextureConstants.toGlType(format),
-                        null
+                        (java.nio.ByteBuffer) null
                     );
                 }
             }
         } else {
             for (int i = 0; i < mipLevels; i++) {
-                GlStateManager._texImage2D(
+                GL11.glTexImage2D(
                     target,
                     i,
                     GlExtendedTextureConstants.toGlInternalId(format),
@@ -221,18 +225,19 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
                     0,
                     GlExtendedTextureConstants.toGlExternalId(format),
                     GlExtendedTextureConstants.toGlType(format),
-                    null
+                    (java.nio.ByteBuffer) null
                 );
             }
         }
 
-        int error = GlStateManager._getError();
+        int error = GL11.glGetError();
         if (error == 1285) {
             throw new GpuOutOfMemoryException("Could not allocate texture of " + width + "x" + height + " for " + label);
         } else if (error != 0) {
             throw new IllegalStateException("OpenGL error " + error);
         } else {
             GlExtendedTexture texture = new GlExtendedTexture(
+                (com.mojang.renderpearl.backend.opengl.GlDevice) (Object) this,
                 usage,
                 label,
                 format,
@@ -251,7 +256,7 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
     @Override
     public int alrGetUniformLocation(ALRComputeProgramInstance program, ALRComputePipeline owner, String name) {
         return switch (owner.getBindingType(name)) {
-            case TEXTURE_OR_IMAGE -> GlStateManager._glGetUniformLocation(program.id(), name);
+            case TEXTURE_OR_IMAGE -> GL46.glGetUniformLocation(program.id(), name);
             case null -> -1;
             default -> throw new IllegalStateException(
                 "Shader resource other than texture or image is not allowed to getLocation");

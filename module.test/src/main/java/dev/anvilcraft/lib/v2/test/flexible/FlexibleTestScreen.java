@@ -596,8 +596,8 @@ public final class FlexibleTestScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        super.extractRenderState(graphics);
         graphics.fill(0, 0, this.width, this.height, 0xFF101014);
         graphics.text(this.font, this.title, 8, 8, 0xFFFFFFFF, false);
         String status = this.failures.isEmpty()

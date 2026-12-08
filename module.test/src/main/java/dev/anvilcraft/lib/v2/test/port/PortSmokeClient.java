@@ -71,7 +71,7 @@ public final class PortSmokeClient {
                 }
                 // 强制加载输入界面，验证 Mixin 的字段描述符和注入目标。
                 Class.forName("net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen")
-                    .getDeclaredMethod("extractTooltip", net.minecraft.client.gui.GuiGraphicsExtractor.class, int.class, int.class);
+                    .getDeclaredMethod("anvillib$renderSections", net.minecraft.client.gui.GuiGraphicsExtractor.class, int.class, int.class);
                 Class.forName("net.minecraft.client.player.LocalPlayer");
                 PortVerification.run();
                 PortUiVerification.open();

@@ -1,9 +1,8 @@
 package dev.anvilcraft.lib.v2.ui.flexible;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -105,7 +104,7 @@ public class FlyoutRenderer extends ButtonRenderer {
             if (pointer == null) {
                 return;
             }
-            float percent = Mth.clamp(this.pointerPercent, 0.0F, 1.0F);
+            float percent = Math.clamp(this.pointerPercent, 0.0F, 1.0F);
             int pointerWidth = pointer.width();
             int pointerHeight = pointer.height();
             int pointerX;
@@ -153,7 +152,7 @@ public class FlyoutRenderer extends ButtonRenderer {
         ) {
             FlyoutRenderer.PointerQuad quad = FlyoutRenderer.pointerQuad(x, y, width, height);
             graphics.blit(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 texture,
                 quad.x(),
                 quad.y(),

@@ -2,12 +2,13 @@ package dev.anvilcraft.lib.v2.wheel.client.init;
 
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.wheel.AnvilLibWheel;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.GuiRenderPipelineVariant;
 import org.jetbrains.annotations.ApiStatus;
 
 @ApiStatus.Internal
@@ -18,14 +19,17 @@ public class LibRenders {
         .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
         .buildSnippet();
 
-    public static final RenderPipeline PAGE_BEGIN = RenderPipeline.builder(RenderPipelines.GUI_SNIPPET)
+    public static final RenderPipeline PAGE_BEGIN = RenderPipelines.gui(
+            new RenderPipelines.GuiParameters(GuiRenderPipelineVariant.DEFAULT))
+        .toBuilder()
         .withLocation(AnvilLibWheel.of("pipeline/page_begin"))
         .build();
 
-    public static final RenderPipeline PAGE_MASK = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+    public static final RenderPipeline PAGE_MASK = RenderPipelines.gui(
+            new RenderPipelines.GuiParameters(GuiRenderPipelineVariant.TEXTURED_PREMULTIPLIED_ALPHA))
+        .toBuilder()
         .withLocation(AnvilLibWheel.of("pipeline/page_mask"))
         .withFragmentShader(AnvilLibWheel.of("core/page_mask"))
-        .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT_PREMULTIPLIED_ALPHA))
         .build();
 
     public static final RenderPipeline RING_PIPELINE = RenderPipeline.builder(SNIPPET_COMMON)
@@ -60,4 +64,11 @@ public class LibRenders {
         .withBindGroupLayout(com.mojang.renderpearl.api.pipeline.BindGroupLayout.builder().withUniform("Sampler0", UniformType.COMBINED_IMAGE_SAMPLER).build())
         .withBindGroupLayout(com.mojang.renderpearl.api.pipeline.BindGroupLayout.builder().withUniform("FrostedDiscUniform", UniformType.UNIFORM_BUFFER).build())
         .build();
+
+    public static final GuiPipeline PAGE_BEGIN_GUI = GuiPipeline.of(() -> PAGE_BEGIN);
+    public static final GuiPipeline PAGE_MASK_GUI = GuiPipeline.of(() -> PAGE_MASK);
+    public static final GuiPipeline RING_GUI = GuiPipeline.of(() -> RING_PIPELINE);
+    public static final GuiPipeline SELECTION_GUI = GuiPipeline.of(() -> SELECTION_PIPELINE);
+    public static final GuiPipeline ANNULAR_SECTOR_GUI = GuiPipeline.of(() -> ANNULAR_SECTOR_PIPELINE);
+    public static final GuiPipeline FROSTED_DISC_GUI = GuiPipeline.of(() -> FROSTED_DISC_PIPELINE);
 }

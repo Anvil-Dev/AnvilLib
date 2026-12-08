@@ -59,7 +59,7 @@ public final class CubeHighlightEvents {
                 poses.translate(pos.getX() - camera.x + offset.x, pos.getY() - camera.y + offset.y, pos.getZ() - camera.z + offset.z);
                 for (int pass = state.highContrast() ? 0 : 1; pass < 2; pass++) {
                     boolean secondary = pass == 0;
-                    var renderType = secondary ? RenderTypes.secondaryBlockOutline() : RenderTypes.lines();
+                    var renderType = RenderTypes.lines();
                     int color = secondary ? 0xFF000000 : state.highContrast() ? -11010079 : 0x66000000;
                     float red = (color >> 16 & 255) / 255F, green = (color >> 8 & 255) / 255F;
                     float blue = (color & 255) / 255F, alpha = (color >>> 24) / 255F;

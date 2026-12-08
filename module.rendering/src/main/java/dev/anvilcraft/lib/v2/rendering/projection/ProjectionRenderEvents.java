@@ -14,8 +14,8 @@ public final class ProjectionRenderEvents {
 
     @SubscribeEvent
     public static void pipelines(RegisterRenderPipelinesEvent event) {
-        event.registerPipeline(ProjectionRenderTypes.BLOCK_PIPELINE);
-        event.registerPipeline(ProjectionRenderTypes.BLOCK_DEPTH_PIPELINE);
+        event.registerStaticPipeline(ProjectionRenderTypes.BLOCK_PIPELINE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(ProjectionRenderTypes.BLOCK_DEPTH_PIPELINE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH);
     }
 
     @SubscribeEvent

@@ -22,11 +22,16 @@ public abstract class GlProgramMixin implements NamedUniformAccess {
     @Unique private final Map<String, Integer> anvillib$uniformLocations = new HashMap<>();
 
     @Inject(method = "setupBindGroupLayouts", at = @At("RETURN"))
-    private void anvillib$recordUniformNames(List<BindGroupLayout.UniformDescription> uniforms, CallbackInfo ci) {
+    private void anvillib$recordUniformNames(
+        com.mojang.renderpearl.backend.opengl.GlStateManager stateManager,
+        List<com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline.CreateInfo.Uniform> uniforms,
+        CallbackInfo ci
+    ) {
         this.anvillib$uniformLocations.clear();
         for (int i = 0; i < uniforms.size(); i++) {
-            String backendName = String.format(Locale.ROOT, "_uniform_%02d_%02d", 0, i);
-            this.anvillib$uniformLocations.put(uniforms.get(i).name(), GL33C.glGetUniformLocation(this.getProgramId(), backendName));
+            var uniform = uniforms.get(i);
+            String backendName = String.format(Locale.ROOT, "_uniform_%02d_%02d", 0, uniform.binding());
+            this.anvillib$uniformLocations.put(uniform.name(), GL33C.glGetUniformLocation(this.getProgramId(), backendName));
         }
     }
 

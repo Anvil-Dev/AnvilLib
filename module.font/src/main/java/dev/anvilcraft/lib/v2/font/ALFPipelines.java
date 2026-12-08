@@ -2,11 +2,12 @@ package dev.anvilcraft.lib.v2.font;
 
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import lombok.extern.slf4j.Slf4j;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -41,12 +42,14 @@ public final class ALFPipelines {
         .withCull(false)
         .build();
 
+    public static final GuiPipeline SDF_TEXT_GUI = GuiPipeline.of(() -> SDF_TEXT);
+
     private ALFPipelines() {
     }
 
     @SubscribeEvent
     public static void on(RegisterRenderPipelinesEvent event) {
-        event.registerPipeline(SDF_TEXT);
+        event.registerStaticPipeline(SDF_TEXT, RenderPassLayouts.COLOR_ONLY);
         log.info("Registered SDF_TEXT pipeline: {}", SDF_TEXT);
     }
 }

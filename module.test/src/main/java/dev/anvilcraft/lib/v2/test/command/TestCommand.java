@@ -1,11 +1,11 @@
 package dev.anvilcraft.lib.v2.test.command;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import dev.anvilcraft.lib.v2.explosion.ExplosionExecutor;
 import dev.anvilcraft.lib.v2.test.AnvilLibTest;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.core.BlockPos;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -20,10 +20,10 @@ public class TestCommand {
                 Commands.literal("test").then(
                     Commands.literal("explosion")
                         .then(
-                            Commands.argument("radius", IntegerArgumentType.integer(1, 8192)).then(
-                                Commands.argument("breaksPerTick", IntegerArgumentType.integer(1, 8192)).then(
-                                    Commands.argument("probabilityRadius", IntegerArgumentType.integer(1, 8192)).then(
-                                        Commands.argument("meltingRadius", IntegerArgumentType.integer(1, 8192)).executes(TestCommand::explosionAdvanced)
+                            Commands.argument("radius", IntegerArgument.integer(1, 8192)).then(
+                                Commands.argument("breaksPerTick", IntegerArgument.integer(1, 8192)).then(
+                                    Commands.argument("probabilityRadius", IntegerArgument.integer(1, 8192)).then(
+                                        Commands.argument("meltingRadius", IntegerArgument.integer(1, 8192)).executes(TestCommand::explosionAdvanced)
                                     )
                                 )
                             )
@@ -36,10 +36,10 @@ public class TestCommand {
     }
 
     public static int explosionAdvanced(CommandContext<CommandSourceStack> context) {
-        int radius = IntegerArgumentType.getInteger(context, "radius");
-        int breaksPerTick = IntegerArgumentType.getInteger(context, "breaksPerTick");
-        int probabilityRadius = IntegerArgumentType.getInteger(context, "probabilityRadius");
-        int meltingRadius = IntegerArgumentType.getInteger(context, "meltingRadius");
+        int radius = IntegerArgument.getInteger(context, "radius");
+        int breaksPerTick = IntegerArgument.getInteger(context, "breaksPerTick");
+        int probabilityRadius = IntegerArgument.getInteger(context, "probabilityRadius");
+        int meltingRadius = IntegerArgument.getInteger(context, "meltingRadius");
         
         ExplosionExecutor.create()
             .radius(radius)

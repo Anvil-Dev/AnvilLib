@@ -159,8 +159,6 @@ public class SandboxRenderLevel extends Level implements BlockAndTintGetter {
             registryAccess.lookupOrThrow(Registries.DIMENSION_TYPE)
                 .getOrThrow(BuiltinDimensionTypes.OVERWORLD),
             true,
-            false,
-            0,
             1000000
         );
         this.clientLevelData = levelData;
@@ -232,11 +230,6 @@ public class SandboxRenderLevel extends Level implements BlockAndTintGetter {
         Holder<SoundEvent> holder
     ) {
 
-    }
-
-    @Override
-    public String gatherChunkSourceStats() {
-        return "";
     }
 
     @Override
@@ -491,7 +484,7 @@ public class SandboxRenderLevel extends Level implements BlockAndTintGetter {
     }
 
     @Override
-    public Holder<Biome> getUncachedNoiseBiome(int i, int i1, int i2) {
+    public Holder<Biome> getUncachedBiome(int i, int i1, int i2) {
         return this.biome;
     }
 

@@ -1,8 +1,8 @@
 # AnvilLib **中文** | [English](README.en.md)
 
-[![Minecraft](https://img.shields.io/badge/Minecraft-26.3-green.svg)](https://minecraft.net/)
-[![Maven Central](https://img.shields.io/maven-central/v/dev.anvilcraft.lib/anvillib-neoforge-26.3)](https://central.sonatype.com/search?q=anvillib)
-[![NeoForge](https://img.shields.io/badge/NeoForge-26.3.x-orange.svg)](https://neoforged.net/)
+[![Minecraft](https://img.shields.io/badge/Minecraft-26.4-green.svg)](https://minecraft.net/)
+[![Maven Central](https://img.shields.io/maven-central/v/dev.anvilcraft.lib/anvillib-neoforge-26.4)](https://central.sonatype.com/search?q=anvillib)
+[![NeoForge](https://img.shields.io/badge/NeoForge-26.4.x-orange.svg)](https://neoforged.net/)
 [![License](https://img.shields.io/badge/License-MIT%20License-blue.svg)](https://opensource.org/licenses/MIT)
 
 **AnvilLib** 是一个由 [Anvil Dev](https://github.com/Anvil-Dev) 开发的 NeoForge 模组库，为 Minecraft 模组开发者提供一系列实用的工具和框架。
@@ -67,7 +67,7 @@ public class MyModConfig {
 MyModConfig config = ConfigManager.register("my_mod", MyModConfig::new);
 ```
 
-**侧栏配置界面（26.3）：**
+**侧栏配置界面（26.3+）：**
 
 在配置类上设置 `@Config(name = "my_mod", screenStyle = ConfigScreenStyle.SIDEBAR)`，
 照常调用 `ConfigManager.register` 即可自动启用。
@@ -111,7 +111,7 @@ public record ExamplePayload(Item item, int count) {
 
 提供旋转模型的斜棱线高亮和精确准星拾取，支持父模型、反向描边壳、随机变体、multipart、资源重载和 BER 动态部件。
 通过 `CubeSelection.enableNamespace("your_mod")` 启用；`registerTargetExclusion` 可按 ID 注册、替换和注销运行时排除规则，而无需丢弃模型缓存。
-几何共享、BVH 射线检测和后台轮廓任务均有数量及内存预算。26.3 使用 `CuboidModelElement`、`BlockStateModel` 和高亮状态提取接口。
+几何共享、BVH 射线检测和后台轮廓任务均有数量及内存预算。26.4 使用 `CuboidModelElement`、`BlockStateModel` 和高亮状态提取接口。
 
 Cube 资源配置位于 `assets/<namespace>/anvillib/cube_selection.json`。KubeJS 整合包可使用
 `kubejs/assets/example/anvillib/cube_selection.json`，通过 `F3+T` 与模型一起重载：
@@ -442,7 +442,7 @@ public boolean mouseReleased(double mouseX, double mouseY, int button) {
 
 ### Main 模块
 
-`anvillib-neoforge-26.3` 为聚合发行模块，默认打包并重导出以下子模块：
+`anvillib-neoforge-26.4` 为聚合发行模块，默认打包并重导出以下子模块：
 
 - `config`
 - `codec`
@@ -456,7 +456,7 @@ public boolean mouseReleased(double mouseX, double mouseY, int button) {
 - `util`
 - `wheel`
 
-`anvillib-test-neoforge-26.3` 为开发/测试模块，不包含在聚合运行时产物中。
+`anvillib-test-neoforge-26.4` 为开发/测试模块，不包含在聚合运行时产物中。
 
 ## 依赖引入
 
@@ -469,21 +469,21 @@ repositories {
 
 dependencies {
     // 完整库
-    implementation "dev.anvilcraft.lib:anvillib-neoforge-26.3:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-neoforge-26.4:2.0.0"
 
     // 或按需引入单独模块
-    implementation "dev.anvilcraft.lib:anvillib-config-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-codec-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-integration-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-math-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-moveable-entity-block-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-multiblock-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-network-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-recipe-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-registrum-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-ui-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-util-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-wheel-neoforge-26.3:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-config-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-codec-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-integration-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-math-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-moveable-entity-block-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-multiblock-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-network-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-recipe-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-ui-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-util-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-wheel-neoforge-26.4:2.0.0"
 }
 ```
 
@@ -495,21 +495,21 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.anvilcraft.lib:anvillib-neoforge-26.3:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-neoforge-26.4:2.0.0")
 
     // 按需引入示例
-    implementation("dev.anvilcraft.lib:anvillib-config-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-codec-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-integration-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-math-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-moveable-entity-block-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-multiblock-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-network-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-recipe-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-ui-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-util-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-wheel-neoforge-26.3:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-config-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-codec-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-integration-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-math-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-moveable-entity-block-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-multiblock-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-network-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-recipe-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-ui-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-util-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-wheel-neoforge-26.4:2.0.0")
 }
 ```
 
@@ -532,8 +532,8 @@ gradlew.bat build
 ## 环境要求
 
 - Java 25+
-- Minecraft 26.3
-- NeoForge 26.3.x
+- Minecraft 26.4
+- NeoForge 26.4.x
 
 ## 许可证
 

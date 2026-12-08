@@ -19,7 +19,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
-import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.util.Optional;
@@ -42,16 +41,13 @@ public class FluidEntry<T extends BaseFlowingFluid> extends RegistryEntry<Fluid,
 
     @Override
     public <R> boolean is(R entry) {
-        return get().isSame((Fluid) entry);
+        return super.is(entry);
     }
 
+    @Deprecated(forRemoval = true)
     @SuppressWarnings("unchecked")
     public <S extends BaseFlowingFluid> S getSource() {
-        return (S) get().getSource();
-    }
-
-    public FluidType getType() {
-        return get().getFluidType();
+        return (S) get();
     }
 
     @SuppressWarnings(
@@ -71,6 +67,6 @@ public class FluidEntry<T extends BaseFlowingFluid> extends RegistryEntry<Fluid,
         }
     )
     public <I extends Item> Optional<I> getBucket() {
-        return Optional.of((I) get().getBucket());
+        return BuiltInRegistries.ITEM.getOptional(get().getBucket()).map(item -> (I) item);
     }
 }

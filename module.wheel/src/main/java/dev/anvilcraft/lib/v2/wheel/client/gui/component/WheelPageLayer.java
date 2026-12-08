@@ -61,7 +61,7 @@ public final class WheelPageLayer {
         int x = clip == null ? 0 : clip.left();
         int y = clip == null ? 0 : clip.top();
         graphics.nextStratum();
-        graphics.submitGuiElementRenderState(new ColoredRectangleRenderState(LibRenders.PAGE_BEGIN,
+        graphics.submitGuiElementRenderState(new ColoredRectangleRenderState(LibRenders.PAGE_BEGIN_GUI,
             TextureSetup.noTexture(), new Matrix3x2f(), x, y, x + 1, y + 1, 0, 0, clip));
         graphics.nextStratum();
     }
@@ -82,7 +82,7 @@ public final class WheelPageLayer {
         graphics.nextStratum();
         var texture = TextureSetup.singleTexture(Objects.requireNonNull(page.getColorTextureView()),
             RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST));
-        graphics.submitGuiElementRenderState(new BlitRenderState(LibRenders.PAGE_MASK, texture,
+        graphics.submitGuiElementRenderState(new BlitRenderState(LibRenders.PAGE_MASK_GUI, texture,
             new Matrix3x2f(), 0, 0, width, height, -center.x * side / radius, (width - center.x) * side / radius,
             -center.y / radius, (height - center.y) / radius, mask, graphics.peekScissorStack()));
         graphics.nextStratum();

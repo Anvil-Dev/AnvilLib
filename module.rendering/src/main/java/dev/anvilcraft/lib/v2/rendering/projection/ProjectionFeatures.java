@@ -119,18 +119,35 @@ public final class ProjectionFeatures implements AutoCloseable {
                 var mesh = entry.getValue().build();
                 if (mesh == null) continue;
                 try (mesh) {
-                    if (this.reversed && type.pipeline().isCull()) ProjectionMesh.reverseWinding(mesh);
-                    if (type.sortOnUpload()) mesh.sortQuads(this.memory.get(type), RenderSystem.getProjectionType().vertexSorting());
+                    if (this.reversed && type.nonOitPipeline.isCull()) ProjectionMesh.reverseWinding(mesh, type.format());
                     var device = RenderSystem.getDevice();
                     var state = mesh.drawState();
                     var sequential = RenderSystem.getSequentialBuffer(type.primitiveTopology());
                     var sequentialIndices = sequential.getBuffer(state.indexCount());
-                    try (var vertices = device.createBuffer(() -> "Projection entity vertices", GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
-                         var indices = mesh.indexBuffer() == null ? null : device.createBuffer(
-                             () -> "Projection entity indices", GpuBuffer.USAGE_INDEX, mesh.indexBuffer())) {
+                    com.mojang.blaze3d.vertex.ByteBufferBuilder.Result sortedIndices = null;
+                    if (type.sortOnUpload() && state.primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS) {
+                        var centroids = new com.mojang.blaze3d.vertex.CompactVectorArray(state.vertexCount() / 4);
+                        com.mojang.blaze3d.vertex.MeshData.decodeQuadCentroids(
+                            mesh.vertexBuffer(), state.vertexCount(), type.format(), centroids, 0
+                        );
+                        var sortState = new com.mojang.blaze3d.vertex.MeshData.SortState(centroids, state.indexType());
+                        sortedIndices = sortState.buildSortedIndexBuffer(
+                            this.memory.get(type), RenderSystem.getProjectionType().vertexSorting()
+                        );
+                    }
+                    try (var sortedResult = sortedIndices;
+                         var vertices = device.createBuffer(() -> "Projection entity vertices", GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
+                         var indices = sortedResult == null ? null : device.createBuffer(
+                             () -> "Projection entity indices", GpuBuffer.USAGE_INDEX, sortedResult.byteBuffer())) {
                         var prepared = type.prepare();
-                        try (var pass = device.createCommandEncoder().createRenderPass(() -> "Projection entities",
-                            target.getColorTextureView(), Optional.empty(), target.getDepthTextureView(), OptionalDouble.empty())) {
+                        try (var pass = device.createCommandEncoder().createRenderPass(
+                            () -> "Projection entities",
+                            net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+                            target.getColorTextureView(),
+                            Optional.empty(),
+                            target.getDepthTextureView(),
+                            OptionalDouble.empty()
+                        )) {
                             prepared.drawFromBuffer(new StagedVertexBuffer.ExecuteInfo(vertices, indices == null ? sequentialIndices : indices,
                                 indices == null ? sequential.type() : state.indexType(), 0, 0, state.indexCount(), type.primitiveTopology()), pass);
                         }

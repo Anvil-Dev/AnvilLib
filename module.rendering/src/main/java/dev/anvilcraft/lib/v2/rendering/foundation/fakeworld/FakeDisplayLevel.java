@@ -72,8 +72,6 @@ public class FakeDisplayLevel extends Level implements BlockAndTintGetter {
             delegate.registryAccess(),
             delegate.dimensionTypeRegistration(),
             true,
-            false,
-            42,
             0
         );
         this.delegate = delegate;
@@ -132,11 +130,6 @@ public class FakeDisplayLevel extends Level implements BlockAndTintGetter {
 
     @Override
     public void explode(@Nullable Entity source, @Nullable DamageSource damageSource, @Nullable ExplosionDamageCalculator damageCalculator, double x, double y, double z, float r, boolean fire, ExplosionInteraction interactionType, ParticleOptions smallExplosionParticles, ParticleOptions largeExplosionParticles, WeightedList<ExplosionParticleInfo> blockParticles, Holder<SoundEvent> explosionSound) {
-    }
-
-    @Override
-    public String gatherChunkSourceStats() {
-        return this.delegate.gatherChunkSourceStats();
     }
 
     @Override
@@ -201,8 +194,8 @@ public class FakeDisplayLevel extends Level implements BlockAndTintGetter {
     }
 
     @Override
-    public Holder<Biome> getUncachedNoiseBiome(int quartX, int quartY, int quartZ) {
-        return this.delegate.getUncachedNoiseBiome(quartX, quartY, quartZ);
+    public Holder<Biome> getUncachedBiome(int quartX, int quartY, int quartZ) {
+        return this.delegate.getUncachedBiome(quartX, quartY, quartZ);
     }
 
     @Override

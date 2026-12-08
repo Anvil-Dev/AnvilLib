@@ -4,9 +4,12 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.GpuFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -38,7 +41,7 @@ public final class SdfAtlasTexture {
         try (NativeImage image = toNativeImage(upload)) {
             if (create) {
                 SdfTexture texture = new SdfTexture(image);
-                Minecraft.getInstance().getTextureManager().register(id, texture);
+                Minecraft.getInstance().getTextureManager().registerProvider(id, texture.provider());
                 entry = new PageEntry(id, texture, upload.version());
                 CACHE.put(key, entry);
             } else {
@@ -72,29 +75,42 @@ public final class SdfAtlasTexture {
     /**
      * A minimal single-channel texture with LINEAR+CLAMP filtering for SDF sampling.
      */
-    static final class SdfTexture extends AbstractTexture {
+    static final class SdfTexture {
+        private final TextureResources resources;
         private boolean closed;
+
         SdfTexture(NativeImage image) {
             GpuDevice device = RenderSystem.getDevice();
-            this.texture = device.createTexture(
+            GpuTexture texture = device.createTexture(
                 () -> "AnvilLib SDF Atlas", 5, GpuFormat.R8_UNORM,
                 image.getWidth(), image.getHeight(), 1, 1
             );
-            device.createCommandEncoder().writeToTexture(this.texture, image);
-            this.textureView = device.createTextureView(this.texture);
-            this.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
-        }
-
-        void upload(NativeImage image, int x, int y) {
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(
-                this.texture, image, 0, 0, x, y
+            image.writeToGpuTexture(device.createCommandEncoder(), texture);
+            this.resources = new TextureResources(
+                texture,
+                device.createTextureView(texture),
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
             );
         }
 
-        @Override
-        public void close() {
-            this.closed = true;
-            super.close();
+        ExternalTextureProvider provider() {
+            return new ExternalTextureProvider(this.resources) {
+                @Override
+                public void releaseTexture(TextureHandle textureHandle) {
+                    SdfTexture.this.close();
+                }
+            };
+        }
+
+        void upload(NativeImage image, int x, int y) {
+            image.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), this.resources.texture(), 0, 0, x, y);
+        }
+
+        void close() {
+            if (!this.closed) {
+                this.closed = true;
+                this.resources.close();
+            }
         }
     }
 

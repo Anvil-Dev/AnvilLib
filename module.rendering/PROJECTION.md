@@ -1,4 +1,4 @@
-# Native structure projections (26.3)
+# Native structure projections (26.4)
 
 The `dev.anvilcraft.lib.v2.rendering.projection` package ports the 1.21.1 renderer contract to the existing native rendering module. It does not require OpenGL vertex-buffer calls or a second renderer module.
 

@@ -11,9 +11,10 @@ public final class FeatureGeometry {
 
     public static void submitQuad(SubmitNodeCollector collector, PoseStack pose, BakedQuad quad, QuadInstance instance) {
         QuadInstance copy = new QuadInstance();
+        copy.setColor(instance.getColor());
         copy.setOverlayCoords(instance.overlayCoords());
         for (int i = 0; i < 4; i++) {
-            copy.setColor(i, instance.getColor(i));
+            copy.setBrightness(i, instance.getBrightness(i));
             copy.setLightCoords(i, instance.getLightCoords(i));
         }
         collector.submitCustomGeometry(pose, quad.materialInfo().itemRenderType(),

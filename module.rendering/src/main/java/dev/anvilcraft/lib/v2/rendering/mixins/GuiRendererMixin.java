@@ -3,13 +3,13 @@ package dev.anvilcraft.lib.v2.rendering.mixins;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.anvilcraft.lib.v2.rendering.internal.ItemStackRenderStateInternals;
 import dev.anvilcraft.lib.v2.rendering.sdf.SdfGraphics;
 import dev.anvilcraft.lib.v2.rendering.state.LibGuiElementRenderState;
 import net.minecraft.client.gui.render.GuiRenderer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
@@ -70,17 +70,17 @@ public abstract class GuiRendererMixin {
         method = "submitBlitFromItemAtlas",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"
+            target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"
         ),
         index = 0
     )
-    public RenderPipeline modifyPipeline(
-        RenderPipeline pipeline,
+    public net.minecraft.client.gui.GuiPipeline modifyPipeline(
+        net.minecraft.client.gui.GuiPipeline pipeline,
         @Local(argsOnly = true, index = 1) GuiItemRenderState itemState
     ) {
         boolean transparencyEnforced = ItemStackRenderStateInternals.isTransparencyEnforced(itemState.itemStackRenderState());
         if (transparencyEnforced) {
-            return RenderPipelines.GUI_TEXTURED;
+            return net.minecraft.client.gui.GuiPipeline.TEXTURED;
         }
         return pipeline;
     }
@@ -89,7 +89,7 @@ public abstract class GuiRendererMixin {
         method = "submitBlitFromItemAtlas",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"
+            target = "Lnet/minecraft/client/renderer/state/gui/BlitRenderState;<init>(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/client/gui/render/TextureSetup;Lorg/joml/Matrix3x2fc;IIIIFFFFILnet/minecraft/client/gui/navigation/ScreenRectangle;Lnet/minecraft/client/gui/navigation/ScreenRectangle;)V"
         ),
         index = 11
     )

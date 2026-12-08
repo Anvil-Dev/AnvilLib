@@ -86,11 +86,11 @@ public record StructureGuiSession(AbstractContainerScreen<?> screen, SandboxRend
                     return null;
                 }
                 player.containerMenu = menu;
-                var factory = MenuScreens.getScreenFactory((MenuType<AbstractContainerMenu>) menu.getType());
-                if (factory.isEmpty()) {
+                var factory = MenuScreens.getConstructor((MenuType<AbstractContainerMenu>) menu.getType());
+                if (factory == null) {
                     return null;
                 }
-                var screen = factory.get().create(menu, player.getInventory(), provider.getDisplayName());
+                var screen = factory.create(menu, player.getInventory(), provider.getDisplayName());
                 if (!(screen instanceof AbstractContainerScreen<?> nativeScreen)) {
                     return null;
                 }

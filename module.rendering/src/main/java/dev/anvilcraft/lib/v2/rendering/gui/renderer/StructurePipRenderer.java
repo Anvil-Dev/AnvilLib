@@ -19,7 +19,7 @@ import dev.anvilcraft.lib.v2.rendering.foundation.buffers.EmptyVertexConsumer;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidRenderer;
@@ -111,10 +111,37 @@ public class StructurePipRenderer extends PictureInPictureRenderer<StructurePipR
                 poseStack.pushPose();
                 poseStack.translate(blockPos.getX(), blockPos.getY(), blockPos.getZ());
                 for (ChunkSectionLayer targetLayer : ChunkSectionLayer.values()) {
-                    collector.submitCustomGeometry(poseStack, renderTypeForLayer(targetLayer), (pose, buffer) ->
-                        fluidRenderer.tesselate(emptyTintedLevel, BlockPos.ZERO,
-                            layer -> layer == targetLayer ? new TransformingVertexConsumerWrapper(pose, buffer) : EmptyVertexConsumer.INSTANCE,
-                            blockState, fluidState));
+                    collector.submitCustomGeometry(poseStack, renderTypeForLayer(targetLayer), (pose, buffer) -> {
+                        var wrapped = new TransformingVertexConsumerWrapper(pose, buffer);
+                        fluidRenderer.tesselate(
+                            emptyTintedLevel,
+                            BlockPos.ZERO,
+                            (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> {
+                                if (layer != targetLayer) return;
+                                int vertexColor = net.minecraft.util.ARGB.scaleRGB(tintColor, brightness);
+                                org.joml.Vector3fc normal = quad.direction().getUnitVec3f();
+                                for (int v = 0; v < 4; v++) {
+                                    org.joml.Vector3fc p = quad.position(v);
+                                    long uv = quad.packedUV(v);
+                                    wrapped.addVertex(
+                                        x + p.x(),
+                                        y + p.y(),
+                                        z + p.z(),
+                                        vertexColor,
+                                        net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
+                                        net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
+                                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                                        lightCoords,
+                                        normal.x(),
+                                        normal.y(),
+                                        normal.z()
+                                    );
+                                }
+                            },
+                            blockState,
+                            fluidState
+                        );
+                    });
                 }
                 poseStack.popPose();
             }
@@ -166,7 +193,7 @@ public class StructurePipRenderer extends PictureInPictureRenderer<StructurePipR
         int height = this.textureView.getHeight(0);
         GlitchPostEffect effect = ALRPostEffects.getGlitchPostEffect();
         GpuTextureView processed = effect.process(this.textureView, width, height);
-        guiState.addBlitToCurrentLayer(new BlitRenderState(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+        guiState.addBlitToCurrentLayer(new BlitRenderState(net.minecraft.client.gui.GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
             TextureSetup.singleTexture(processed, effect.getSampler()), state.pose(),
             state.x0(), state.y0(), state.x1(), state.y1(), 0,
             width / (float) effect.getGlitchOutputTarget().width,

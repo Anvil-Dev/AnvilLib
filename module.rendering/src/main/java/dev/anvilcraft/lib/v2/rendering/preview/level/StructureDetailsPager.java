@@ -36,7 +36,7 @@ public final class StructureDetailsPager {
             for (Component line : this.source) {
                 for (var sequence : font.getSplitter().splitLines(line, this.width, Style.EMPTY)) {
                     MutableComponent text = Component.empty();
-                    sequence.visit((style, value) -> {
+                    sequence.visitUnbounded((style, value) -> {
                         text.append(Component.literal(value).withStyle(style));
                         return Optional.empty();
                     }, Style.EMPTY);

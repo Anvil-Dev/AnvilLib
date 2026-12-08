@@ -27,7 +27,7 @@ permissions:
 
 # Each development line owns its Maven coordinates and their version indexes.
 concurrency:
-  group: anvillib-snapshots-26.3
+  group: anvillib-snapshots-26.4
   queue: max
 
 jobs:

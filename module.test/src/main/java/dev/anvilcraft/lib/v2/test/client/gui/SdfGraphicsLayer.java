@@ -2,7 +2,6 @@ package dev.anvilcraft.lib.v2.test.client.gui;
 
 import dev.anvilcraft.lib.v2.rendering.sdf.SdfGraphics;
 import dev.anvilcraft.lib.v2.test.AnvilLibTest;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
@@ -18,13 +17,9 @@ public class SdfGraphicsLayer implements GuiLayer {
     private float timer;
 
     @Override
-    public void render(
-            @NonNull GuiGraphicsExtractor graphics,
-            @NonNull DeltaTracker tracker
-    ) {
-        this.timer += tracker.getGameTimeDeltaTicks();
-
+    public void render(@NonNull GuiGraphicsExtractor graphics) {
         var minecraft = Minecraft.getInstance();
+        this.timer += minecraft.getDeltaTracker().getGameTimeDeltaTicks();
         if (!(minecraft.gui.screen() instanceof ChatScreen)) return;
         int xMouse  = (int)minecraft.mouseHandler.getScaledXPos(minecraft.getWindow());
         int yMouse  = (int)minecraft.mouseHandler.getScaledYPos(minecraft.getWindow());

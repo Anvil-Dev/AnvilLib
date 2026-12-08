@@ -84,15 +84,15 @@ public class Dropdown extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphicsExtractor, int mouseX, int mouseY, float partialTick) {
-        int hoveredIndex = this.getEntryIndexAt(mouseX, mouseY);
+    protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphicsExtractor) {
+        int hoveredIndex = this.getEntryIndexAt(guiGraphicsExtractor.mouseX(), guiGraphicsExtractor.mouseY());
 
         int x1 = this.getX();
         int y1 = this.getY();
         int x2 = x1 + this.getWidth();
         int y2 = y1 + this.getHeight();
 
-        int borderColor = this.isHoveredOrFocused() ? 0xFFE0E0E0 : 0xFF909090;
+        int borderColor = (this.isHovered() || this.isFocused()) ? 0xFFE0E0E0 : 0xFF909090;
         int bgColor = this.active ? 0xCC202020 : 0xCC151515;
         guiGraphicsExtractor.fill(x1, y1, x2, y2, borderColor);
         guiGraphicsExtractor.fill(x1 + 1, y1 + 1, x2 - 1, y2 - 1, bgColor);

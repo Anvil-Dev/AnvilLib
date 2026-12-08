@@ -34,7 +34,7 @@ public class GlCommandEncoderMixin implements ALRCommandEncoderBackendExtension 
 
     @Override
     public void alrDispatchWorkgroupsIndirect(GpuBufferSlice parameters) {
-        GlStateManager._glBindBuffer(GL46.GL_DISPATCH_INDIRECT_BUFFER, ((GlBuffer) parameters.buffer()).handle);
+        GL46.glBindBuffer(GL46.GL_DISPATCH_INDIRECT_BUFFER, ((GlBuffer) parameters.buffer()).handle());
         ARBComputeShader.glDispatchComputeIndirect(parameters.offset());
         this.lastPipeline = null;
     }

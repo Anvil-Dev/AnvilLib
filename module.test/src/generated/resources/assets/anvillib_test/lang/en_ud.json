@@ -112,6 +112,8 @@
   "anvillib_test.configuration.performance.test_short": "ʇɹoɥS ʇsǝ⟘",
   "anvillib_test.configuration.performance.test_string": "ᵷuᴉɹʇS ʇsǝ⟘",
   "anvillib_test.configuration.performance.tooltip": "ǝɔuɐɯɹoɟɹǝԀ",
+  "anvillib_test.configuration.preview_fraction": "uoᴉʇɔɐɹℲ ʍǝᴉʌǝɹԀ",
+  "anvillib_test.configuration.preview_scale": "ǝꞁɐɔS ʍǝᴉʌǝɹԀ",
   "anvillib_test.configuration.section.anvillib.test.client.toml": "uoᴉʇɐɹnᵷᴉɟuoƆ ʇuǝᴉꞁƆ ʇsǝ⟘ qᴉꞁꞁᴉʌuⱯ",
   "anvillib_test.configuration.section.anvillib.test.client.toml.title": "uoᴉʇɐɹnᵷᴉɟuoƆ ʇuǝᴉꞁƆ ʇsǝ⟘ qᴉꞁꞁᴉʌuⱯ",
   "anvillib_test.configuration.section.anvillib.test.local.toml": "uoᴉʇɐɹnᵷᴉɟuoƆ ꞁɐɔoꞀ ʇsǝ⟘ qᴉꞁꞁᴉʌuⱯ",
@@ -153,12 +155,12 @@
   "item.anvillib_test.test_cached_rendering": "ᵷuᴉɹǝpuǝᴚ pǝɥɔɐƆ ʇsǝ⟘",
   "item.anvillib_test.test_item": "ɯǝʇI ʇsǝ⟘",
   "item.anvillib_test.test_occlusion": "uoᴉsnꞁɔɔO ʇsǝ⟘",
-  "key.anvillib_test.flexible_screen": "uǝǝɹɔS ꞁoɹʇuoƆ ǝꞁqᴉxǝꞁℲ",
   "itemGroup.anvillib_test.test_tab": "qɐ⟘ ʇsǝ⟘",
+  "key.anvillib_test.flexible_screen": "uǝǝɹɔS ꞁoɹʇuoƆ ǝꞁqᴉxǝꞁℲ",
   "key.anvillib_test.wheel_hold": "pꞁoH ꞁǝǝɥM",
   "key.anvillib_test.wheel_hold_annular": "(ɹɐꞁnuuⱯ) pꞁoH ꞁǝǝɥM",
   "key.anvillib_test.wheel_tap": "dɐ⟘ ꞁǝǝɥM",
   "key.anvillib_test.wheel_tap_annular": "(ɹɐꞁnuuⱯ) dɐ⟘ ꞁǝǝɥM",
-  "key.category.anvillib_test.flexible": "ǝꞁqᴉxǝꞁℲ-ʇsǝ⟘ qᴉꞀꞁᴉʌuⱯ",
-  "key.categories.anvillib_test.wheel": "ꞁǝǝɥM-ʇsǝ⟘ qᴉꞀꞁᴉʌuⱯ"
+  "key.categories.anvillib_test.wheel": "ꞁǝǝɥM-ʇsǝ⟘ qᴉꞀꞁᴉʌuⱯ",
+  "key.category.anvillib_test.flexible": "ǝꞁqᴉxǝꞁℲ-ʇsǝ⟘ qᴉꞀꞁᴉʌuⱯ"
 }

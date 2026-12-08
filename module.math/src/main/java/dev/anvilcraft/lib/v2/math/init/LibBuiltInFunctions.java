@@ -199,8 +199,7 @@ public enum LibBuiltInFunctions implements IFunction, StringRepresentable {
 
     public static final Codec<LibBuiltInFunctions> CODEC = StringRepresentable.fromEnum(LibBuiltInFunctions::values);
     public static final StreamCodec<RegistryFriendlyByteBuf, LibBuiltInFunctions> STREAM_CODEC = ByteBufCodecs
-        .fromCodec(CODEC)
-        .cast();
+        .fromCodecWithRegistries(CODEC);
     private static final Map<String, LibBuiltInFunctions> BY_NAME = Arrays
         .stream(LibBuiltInFunctions.values())
         .collect(Collectors.toUnmodifiableMap(LibBuiltInFunctions::getSerializedName, function -> function));

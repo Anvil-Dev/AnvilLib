@@ -1,8 +1,8 @@
 # AnvilLib [中文](README.md) | **English**
 
-[![Minecraft](https://img.shields.io/badge/Minecraft-26.3-green.svg)](https://minecraft.net/)
-[![Maven Central](https://img.shields.io/maven-central/v/dev.anvilcraft.lib/anvillib-neoforge-26.3)](https://central.sonatype.com/search?q=anvillib)
-[![NeoForge](https://img.shields.io/badge/NeoForge-26.3.x-orange.svg)](https://neoforged.net/)
+[![Minecraft](https://img.shields.io/badge/Minecraft-26.4-green.svg)](https://minecraft.net/)
+[![Maven Central](https://img.shields.io/maven-central/v/dev.anvilcraft.lib/anvillib-neoforge-26.4)](https://central.sonatype.com/search?q=anvillib)
+[![NeoForge](https://img.shields.io/badge/NeoForge-26.4.x-orange.svg)](https://neoforged.net/)
 [![License](https://img.shields.io/badge/License-MIT%20License-blue.svg)](https://opensource.org/licenses/MIT)
 
 **AnvilLib** is a NeoForge mod library developed by [Anvil Dev](https://github.com/Anvil-Dev), providing Minecraft mod developers with a
@@ -66,7 +66,7 @@ public class MyModConfig {
 MyModConfig config = ConfigManager.register("my_mod", MyModConfig::new);
 ```
 
-**Sidebar configuration screen (26.3):**
+**Sidebar configuration screen (26.3+):**
 
 Add `screenStyle = ConfigScreenStyle.SIDEBAR` to `@Config` and register the
 configuration with `ConfigManager.register` as usual. First-level
@@ -114,7 +114,7 @@ public record ExamplePayload(Item item, int count) {
 
 Provides slanted model outlines and precise crosshair picking, including parent models, reversed outline shells, weighted variants, multipart models, resource reloads and dynamic block entity parts.
 Enable a namespace with `CubeSelection.enableNamespace("your_mod")`; `registerTargetExclusion` registers, replaces or removes runtime exclusions by ID without discarding the model cache.
-Shared geometry, BVH raycasts and background outline work have bounded memory and work budgets. The 26.3 port uses `CuboidModelElement`, `BlockStateModel` and extracted outline render states.
+Shared geometry, BVH raycasts and background outline work have bounded memory and work budgets. The 26.4 port uses `CuboidModelElement`, `BlockStateModel` and extracted outline render states.
 
 ### RPC Module
 
@@ -343,7 +343,7 @@ public boolean mouseReleased(double mouseX, double mouseY, int button) {
 
 ### Main Module
 
-`anvillib-neoforge-26.3` is the aggregate artifact. It bundles and re-exports:
+`anvillib-neoforge-26.4` is the aggregate artifact. It bundles and re-exports:
 
 - `config`
 - `integration`
@@ -354,7 +354,7 @@ public boolean mouseReleased(double mouseX, double mouseY, int button) {
 - `registrum`
 - `wheel`
 
-`anvillib-test-neoforge-26.3` is a development/testing module and is not part of the aggregate runtime artifact.
+`anvillib-test-neoforge-26.4` is a development/testing module and is not part of the aggregate runtime artifact.
 
 ## Dependency Integration
 
@@ -367,19 +367,19 @@ repositories {
 
 dependencies {
     // Full library
-    implementation "dev.anvilcraft.lib:anvillib-neoforge-26.3:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-neoforge-26.4:2.0.0"
 
     // Or import individual modules as needed
-    implementation "dev.anvilcraft.lib:anvillib-config-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-codec-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-integration-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-math-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-network-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-recipe-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-moveable-entity-block-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-registrum-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-wheel-neoforge-26.3:2.0.0"
-    implementation "dev.anvilcraft.lib:anvillib-ui-neoforge-26.3:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-config-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-codec-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-integration-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-math-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-network-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-recipe-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-moveable-entity-block-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-registrum-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-wheel-neoforge-26.4:2.0.0"
+    implementation "dev.anvilcraft.lib:anvillib-ui-neoforge-26.4:2.0.0"
 }
 ```
 
@@ -391,14 +391,14 @@ repositories {
 }
 
 dependencies {
-    implementation("dev.anvilcraft.lib:anvillib-neoforge-26.3:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-neoforge-26.4:2.0.0")
 
     // Optional single-module example
-    implementation("dev.anvilcraft.lib:anvillib-codec-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-math-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-network-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-wheel-neoforge-26.3:2.0.0")
-    implementation("dev.anvilcraft.lib:anvillib-ui-neoforge-26.3:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-codec-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-math-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-network-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-wheel-neoforge-26.4:2.0.0")
+    implementation("dev.anvilcraft.lib:anvillib-ui-neoforge-26.4:2.0.0")
 }
 ```
 
@@ -421,8 +421,8 @@ gradlew.bat build
 ## Requirements
 
 - Java 25+
-- Minecraft 26.3
-- NeoForge 26.3.x
+- Minecraft 26.4
+- NeoForge 26.4.x
 
 ## License
 

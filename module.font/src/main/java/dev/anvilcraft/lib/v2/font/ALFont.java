@@ -39,7 +39,7 @@ public class ALFont {
         return Mth.ceil(atlas().measureText(str) * scale());
     }
 
-    public int width(FormattedText text) { return width(text.getString()); }
+    public int width(FormattedText text) { return width(text.getString(1048576)); }
 
     public int width(FormattedCharSequence text) { return width(flatten(text)); }
 
@@ -81,7 +81,7 @@ public class ALFont {
     }
 
     public FormattedText substrByWidth(FormattedText text, int maxWidth) {
-        return FormattedText.of(plainSubstrByWidth(text.getString(), maxWidth));
+        return FormattedText.of(plainSubstrByWidth(text.getString(1048576), maxWidth));
     }
 
     // ── Line splitting ──────────────────────────────────────────
@@ -89,7 +89,7 @@ public class ALFont {
     public List<FormattedCharSequence> split(FormattedText input, int maxWidth) {
         SdfGlyphAtlas a = atlas();
         float s = scale();
-        List<String> lines = wrapLines(a, input.getString(), maxWidth, s);
+        List<String> lines = wrapLines(a, input.getString(1048576), maxWidth, s);
         List<FormattedCharSequence> result = new ArrayList<>(lines.size());
         for (String line : lines) {
             result.add(FormattedCharSequence.forward(line, Style.EMPTY));

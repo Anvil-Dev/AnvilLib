@@ -340,6 +340,8 @@ public abstract class StreamCodecUtil {
         ByteBufCodecs.optional(StreamCodecUtil.ITEM_PREDICATE),
         EntityEquipmentPredicate::body,
         ByteBufCodecs.optional(StreamCodecUtil.ITEM_PREDICATE),
+        EntityEquipmentPredicate::saddle,
+        ByteBufCodecs.optional(StreamCodecUtil.ITEM_PREDICATE),
         EntityEquipmentPredicate::mainhand,
         ByteBufCodecs.optional(StreamCodecUtil.ITEM_PREDICATE),
         EntityEquipmentPredicate::offhand,
@@ -433,11 +435,11 @@ public abstract class StreamCodecUtil {
     public static <T> StreamCodec<RegistryFriendlyByteBuf, T> codec2Stream(Codec<T> codec) {
         return StreamCodec.of(
             (buffer, value) -> {
-                RegistryOps<Tag> context = buffer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+                RegistryOps<Tag> context = buffer.registries().createSerializationContext(NbtOps.INSTANCE);
                 Tag tag = codec.encodeStart(context, value).getOrThrow();
                 buffer.writeNbt(tag);
             }, buffer -> {
-                RegistryOps<Tag> context = buffer.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+                RegistryOps<Tag> context = buffer.registries().createSerializationContext(NbtOps.INSTANCE);
                 return codec.decode(context, buffer.readNbt()).getOrThrow().getFirst();
             }
         );

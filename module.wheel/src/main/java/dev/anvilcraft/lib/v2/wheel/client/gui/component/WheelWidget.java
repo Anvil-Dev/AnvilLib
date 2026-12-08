@@ -18,7 +18,6 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Util;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Mth;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fStack;
 import org.joml.Vector2f;
@@ -673,13 +672,13 @@ public class WheelWidget extends AbstractWidget {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-        this.checkMousePos(mouseX, mouseY);
-        this.extractWidgetRenderState(guiGraphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        this.checkMousePos(guiGraphics.mouseX(), guiGraphics.mouseY());
+        this.extractWidgetRenderState(guiGraphics);
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
         this.renderClosingAnimation(guiGraphics);
         if (!this.shouldRender()) {
             return;
@@ -927,7 +926,7 @@ public class WheelWidget extends AbstractWidget {
      */
     private float settleProgress() {
         long elapsed = System.currentTimeMillis() - this.selectionChangeTime;
-        float p = Mth.clamp((elapsed - SETTLE_DELAY_MS) / (float) SETTLE_ANIM_MS, 0.0f, 1.0f);
+        float p = Math.clamp((elapsed - SETTLE_DELAY_MS) / (float) SETTLE_ANIM_MS, 0.0f, 1.0f);
         return p * p * (3.0f - 2.0f * p);
     }
 

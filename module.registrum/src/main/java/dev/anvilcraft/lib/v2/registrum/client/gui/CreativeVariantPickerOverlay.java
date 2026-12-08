@@ -4,7 +4,7 @@ import dev.anvilcraft.lib.v2.registrum.util.CreativeVariantPickerRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.Slot;
@@ -101,7 +101,7 @@ public final class CreativeVariantPickerOverlay {
         try {
             graphics.nextStratum();
             graphics.blit(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 this.grid.isScrollable() ? SCROLL_TEXTURE : TEXTURE,
                 left,
                 top,
@@ -230,7 +230,7 @@ public final class CreativeVariantPickerOverlay {
         boolean hovered = mouseX >= sliderLeft && mouseX < sliderLeft + SLIDER_WIDTH
             && mouseY >= sliderTop && mouseY < sliderTop + SLIDER_HEIGHT;
         graphics.blit(
-            RenderPipelines.GUI_TEXTURED,
+            GuiPipeline.TEXTURED,
             SLIDER_TEXTURE,
             sliderLeft,
             sliderTop,

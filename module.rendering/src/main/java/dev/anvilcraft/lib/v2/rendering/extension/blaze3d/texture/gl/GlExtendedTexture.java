@@ -16,6 +16,7 @@ public class GlExtendedTexture extends GlTexture implements ExtendedGpuTexture {
     private final ExtendedTextureFormat actualFormat;
 
     public GlExtendedTexture(
+        com.mojang.renderpearl.backend.opengl.GlDevice device,
         @Usage int usage,
         String label,
         ExtendedTextureFormat format,
@@ -27,6 +28,7 @@ public class GlExtendedTexture extends GlTexture implements ExtendedGpuTexture {
         FrameBufferCache frameBufferCache
     ) {
         super(
+            device,
             usage,
             label,
             switch (format) {

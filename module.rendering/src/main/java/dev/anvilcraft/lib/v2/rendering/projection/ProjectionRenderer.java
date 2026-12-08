@@ -6,7 +6,7 @@ import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
@@ -76,8 +76,34 @@ public final class ProjectionRenderer implements AutoCloseable {
                 }, pos.getX(), pos.getY(), pos.getZ(), view, pos, state,
                     mc.getModelManager().getBlockStateModelSet().get(state), state.getSeed(pos));
                 if (!state.getFluidState().isEmpty()) {
-                    fluids.tesselate(view.shifted(pos), BlockPos.ZERO, ignored -> new GhostConsumer(buffer, pos, alpha, vertexCount),
-                        state, state.getFluidState());
+                    VertexConsumer fluidVertices = new GhostConsumer(buffer, pos, alpha, vertexCount);
+                    fluids.tesselate(
+                        view.shifted(pos),
+                        BlockPos.ZERO,
+                        (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> {
+                            int vertexColor = net.minecraft.util.ARGB.scaleRGB(tintColor, brightness);
+                            org.joml.Vector3fc normal = quad.direction().getUnitVec3f();
+                            for (int v = 0; v < 4; v++) {
+                                org.joml.Vector3fc p = quad.position(v);
+                                long uv = quad.packedUV(v);
+                                fluidVertices.addVertex(
+                                    x + p.x(),
+                                    y + p.y(),
+                                    z + p.z(),
+                                    vertexColor,
+                                    net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
+                                    net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
+                                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                                    lightCoords,
+                                    normal.x(),
+                                    normal.y(),
+                                    normal.z()
+                                );
+                            }
+                        },
+                        state,
+                        state.getFluidState()
+                    );
                 }
                 vertexEnds[index] = vertexCount[0];
             }

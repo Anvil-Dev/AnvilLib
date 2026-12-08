@@ -1,10 +1,9 @@
 package dev.anvilcraft.lib.v2.ui.flexible;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextColor;
-import net.minecraft.util.Mth;
 
 import java.util.Optional;
 
@@ -30,7 +29,7 @@ public class ButtonRenderer extends Renderer<ButtonRenderer.Scope> {
      * 按整体透明度算出白色 ARGB 颜色，供九宫格本体与指针着色。
      */
     public static int color(float alpha) {
-        return (int) (Mth.clamp(alpha, 0.0F, 1.0F) * 255.0F) << 24 | 0xFFFFFF;
+        return (int) (Math.clamp(alpha, 0.0F, 1.0F) * 255.0F) << 24 | 0xFFFFFF;
     }
 
     /**
@@ -60,7 +59,7 @@ public class ButtonRenderer extends Renderer<ButtonRenderer.Scope> {
                 ButtonRenderer.this.variant.apply(this.self())
             );
             graphics.blitSprite(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 info.sprite(),
                 x,
                 y,

@@ -102,11 +102,37 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
                         for (ChunkSectionLayer targetLayer : ChunkSectionLayer.values()) {
                             var type = targetLayer == ChunkSectionLayer.TRANSLUCENT
                                 ? Sheets.translucentBlockItemSheet() : Sheets.cutoutBlockItemSheet();
-                            collector.submitCustomGeometry(pose, type, (matrix, vertices) ->
-                                fluids.tesselate(view.shifted(pos), BlockPos.ZERO,
-                                    layer -> layer == targetLayer ? new PosedConsumer(vertices, matrix)
-                                        : dev.anvilcraft.lib.v2.rendering.foundation.buffers.EmptyVertexConsumer.INSTANCE,
-                                    block, fluid));
+                            collector.submitCustomGeometry(pose, type, (matrix, vertices) -> {
+                                var wrapped = new PosedConsumer(vertices, matrix);
+                                fluids.tesselate(
+                                    view.shifted(pos),
+                                    BlockPos.ZERO,
+                                    (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> {
+                                        if (layer != targetLayer) return;
+                                        int vertexColor = net.minecraft.util.ARGB.scaleRGB(tintColor, brightness);
+                                        org.joml.Vector3fc normal = quad.direction().getUnitVec3f();
+                                        for (int v = 0; v < 4; v++) {
+                                            org.joml.Vector3fc p = quad.position(v);
+                                            long uv = quad.packedUV(v);
+                                            wrapped.addVertex(
+                                                x + p.x(),
+                                                y + p.y(),
+                                                z + p.z(),
+                                                vertexColor,
+                                                net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
+                                                net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
+                                                net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                                                lightCoords,
+                                                normal.x(),
+                                                normal.y(),
+                                                normal.z()
+                                            );
+                                        }
+                                    },
+                                    block,
+                                    fluid
+                                );
+                            });
                         }
                         pose.popPose();
                     }

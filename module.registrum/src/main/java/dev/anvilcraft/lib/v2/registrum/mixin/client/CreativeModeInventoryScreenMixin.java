@@ -1,17 +1,22 @@
 package dev.anvilcraft.lib.v2.registrum.mixin.client;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.anvilcraft.lib.v2.registrum.client.CreativeTabSectionRenderListener;
 import dev.anvilcraft.lib.v2.registrum.client.gui.CreativeVariantPickerOverlay;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSections;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -81,7 +86,7 @@ abstract class CreativeModeInventoryScreenMixin
     }
 
     @ModifyExpressionValue(
-        method = "selectTab",
+        method = "showTab",
         at = @At(
             value = "INVOKE",
             target = "Lnet/minecraft/world/item/CreativeModeTab;getDisplayItems()Ljava/util/Collection;"
@@ -93,17 +98,24 @@ abstract class CreativeModeInventoryScreenMixin
         return CreativeTabSections.arrange(tabId, items, true);
     }
 
-    @Override
-    protected void extractTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    @WrapMethod(method = "extractBackground")
+    private void anvillib$suppressCoveredBackgroundHover(GuiGraphicsExtractor graphics, Operation<Void> original) {
         CreativeVariantPickerOverlay overlay = this.anvillib$validVariantOverlay();
-        this.anvillib$hoveredPickerVariant = overlay == null ? null
-            : overlay.variantAt(this.leftPos, this.topPos, mouseX, mouseY).orElse(null);
-        if (overlay != null && overlay.contains(this.leftPos, this.topPos, mouseX, mouseY)) {
-            this.anvillib$hoveredSection = null;
-            this.hoveredSlot = null;
+        if (overlay != null && overlay.contains(this.leftPos, this.topPos, graphics.mouseX(), graphics.mouseY())) {
+            graphics.extractWithoutMouse(() -> original.call(graphics));
+            return;
         }
-        super.extractTooltip(graphics, mouseX, mouseY);
-        this.anvillib$renderTooltips(graphics, mouseX, mouseY, overlay);
+        original.call(graphics);
+    }
+
+    @Override
+    protected void extractSlots(GuiGraphicsExtractor graphics) {
+        CreativeVariantPickerOverlay overlay = this.anvillib$validVariantOverlay();
+        if (overlay != null && overlay.contains(this.leftPos, this.topPos, graphics.mouseX(), graphics.mouseY())) {
+            graphics.extractWithoutMouse(() -> super.extractSlots(graphics));
+            return;
+        }
+        super.extractSlots(graphics);
     }
 
     @Override
@@ -112,32 +124,42 @@ abstract class CreativeModeInventoryScreenMixin
         if (selectedTab == null || selectedTab.getType() != CreativeModeTab.Type.CATEGORY) return;
         Identifier tabId = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(selectedTab);
         if (tabId == null) return;
+        CreativeVariantPickerOverlay overlay = this.anvillib$validVariantOverlay();
+        boolean coveredByOverlay = overlay != null && overlay.contains(this.leftPos, this.topPos, mouseX, mouseY);
         int scrollRow = this.anvillib$scrollRow();
         for (CreativeTabSections.PlacedSection placedSection : CreativeTabSections.placedSections(tabId)) {
             this.anvillib$renderSection(graphics, placedSection, scrollRow, mouseX, mouseY);
         }
-        if (this.anvillib$hoveredSection != null) this.hoveredSlot = null;
+        if (coveredByOverlay) {
+            this.anvillib$hoveredSection = null;
+        }
     }
 
     // NeoForge 在容器提取物品提示之后才绘制创造栏页码。
     @Inject(method = "extractRenderState", at = @At("TAIL"))
     private void anvillib$renderVariantOverlay(
         GuiGraphicsExtractor graphics,
-        int mouseX,
-        int mouseY,
-        float partialTick,
         CallbackInfo ci
     ) {
-        CreativeVariantPickerOverlay overlay = this.anvillib$variantOverlay;
-        if (overlay == null) return;
-        overlay.render(
-            graphics,
-            this.leftPos,
-            this.topPos,
-            mouseX,
-            mouseY,
-            this.menu.getCarried()
-        );
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
+        CreativeVariantPickerOverlay overlay = this.anvillib$validVariantOverlay();
+        this.anvillib$hoveredPickerVariant = overlay == null ? null
+            : overlay.variantAt(this.leftPos, this.topPos, mouseX, mouseY).orElse(null);
+        if (overlay != null) {
+            if (overlay.contains(this.leftPos, this.topPos, mouseX, mouseY)) {
+                this.anvillib$hoveredSection = null;
+            }
+            overlay.render(
+                graphics,
+                this.leftPos,
+                this.topPos,
+                mouseX,
+                mouseY,
+                this.menu.getCarried()
+            );
+        }
+        this.anvillib$renderTooltips(graphics, mouseX, mouseY, overlay);
     }
 
     @Unique
@@ -153,20 +175,14 @@ abstract class CreativeModeInventoryScreenMixin
         }
         ItemStack variant = this.anvillib$hoveredPickerVariant;
         if (overlay == null || variant == null) return;
-        Slot previousHoveredSlot = this.hoveredSlot;
-        this.hoveredSlot = overlay.sourceSlot();
-        try {
-            overlay.renderTooltip(
-                graphics,
-                this.font,
-                this.getTooltipFromContainerItem(variant),
-                variant,
-                mouseX,
-                mouseY
-            );
-        } finally {
-            this.hoveredSlot = previousHoveredSlot;
-        }
+        overlay.renderTooltip(
+            graphics,
+            this.font,
+            Screen.getTooltipFromItem(this.minecraft, variant),
+            variant,
+            mouseX,
+            mouseY
+        );
     }
 
     @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true)
@@ -315,18 +331,19 @@ abstract class CreativeModeInventoryScreenMixin
         this.anvillib$consumedMouseButtons = 0;
     }
 
-    @Inject(method = "checkTabHovering", at = @At("HEAD"), cancellable = true)
-    private void anvillib$hideCoveredTabTooltip(
-        GuiGraphicsExtractor graphics,
-        CreativeModeTab tab,
-        int mouseX,
-        int mouseY,
-        CallbackInfoReturnable<Boolean> cir
-    ) {
-        CreativeVariantPickerOverlay overlay = this.anvillib$validVariantOverlay();
-        if (overlay != null && overlay.contains(this.leftPos, this.topPos, mouseX, mouseY)) {
-            cir.setReturnValue(false);
+    @Unique
+    @Nullable
+    private SlotWidget anvillib$findSlotWidget(Slot target) {
+        for (var child : this.children()) {
+            if (child instanceof SlotGroup group) {
+                for (SlotWidget widget : group.children()) {
+                    if (widget.slot() == target) {
+                        return widget;
+                    }
+                }
+            }
         }
+        return null;
     }
 
     @Unique
@@ -422,10 +439,11 @@ abstract class CreativeModeInventoryScreenMixin
         ContainerInput clickType
     ) {
         Slot sourceSlot = overlay.sourceSlot();
+        SlotWidget slotWidget = this.anvillib$findSlotWidget(sourceSlot);
         ItemStack original = sourceSlot.getItem();
         sourceSlot.set(variant);
         try {
-            this.slotClicked(sourceSlot, sourceSlot.index, button, clickType);
+            this.slotClicked(slotWidget, sourceSlot.index, button, clickType);
         } finally {
             sourceSlot.set(original);
         }
@@ -483,7 +501,7 @@ abstract class CreativeModeInventoryScreenMixin
         graphics.pose().pushMatrix();
         try {
             graphics.blit(
-                RenderPipelines.GUI_TEXTURED,
+                GuiPipeline.TEXTURED,
                 section.bannerTexture(),
                 bannerX,
                 bannerY,

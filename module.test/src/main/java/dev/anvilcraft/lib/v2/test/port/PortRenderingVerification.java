@@ -106,9 +106,9 @@ public final class PortRenderingVerification {
             PortVerification.check(java.util.Arrays.equals(actual, new float[]{3, 4, 5, 6}), "GPU 计算及缓冲读回结果");
             minecraft.gui.setScreen(new GuiTestScreen() {
                 @Override
-                public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-                    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-                    graphics.anvillib$text(AnvilLibFont.getSelectFont(), "AnvilLib 26.3 字体渲染", 10, 5, 0xFFFFFFFF);
+                public void extractRenderState(GuiGraphicsExtractor graphics) {
+                    super.extractRenderState(graphics);
+                    graphics.anvillib$text(AnvilLibFont.getSelectFont(), "AnvilLib 26.4 字体渲染", 10, 5, 0xFFFFFFFF);
                 }
             });
         }

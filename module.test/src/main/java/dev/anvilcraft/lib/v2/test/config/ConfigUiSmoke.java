@@ -44,8 +44,8 @@ import java.util.concurrent.CompletableFuture;
 @EventBusSubscriber(modid = AnvilLibTest.MOD_ID, value = Dist.CLIENT)
 public final class ConfigUiSmoke {
     private static final Logger LOGGER = LoggerFactory.getLogger(ConfigUiSmoke.class);
-    private static final KeyEvent ENTER = new KeyEvent(InputConstants.KEY_RETURN, SDLKeycode.SDLK_RETURN, 0);
-    private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, SDLKeycode.SDLK_ESCAPE, 0);
+    private static final KeyEvent ENTER = new KeyEvent(InputConstants.KEY_RETURN, SDLKeycode.SDLK_RETURN, 0, false);
+    private static final KeyEvent ESCAPE = new KeyEvent(InputConstants.KEY_ESCAPE, SDLKeycode.SDLK_ESCAPE, 0, false);
     private static int ticks;
     private static int stage;
     private static int checks;
@@ -191,7 +191,7 @@ public final class ConfigUiSmoke {
                 int tab = (int) field(editor, "selectedTab");
                 editor.mouseClicked(new MouseButtonEvent(20, 58, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false);
                 check((int) field(editor, "selectedTab") == tab, "modal blocks background navigation");
-                editor.keyPressed(new KeyEvent(InputConstants.KEY_TAB, SDLKeycode.SDLK_TAB, 0));
+                editor.keyPressed(new KeyEvent(InputConstants.KEY_TAB, SDLKeycode.SDLK_TAB, 0, false));
                 check(editor.children().contains(editor.getFocused()), "keyboard tab focus stays inside modal");
                 press(editor, Component.translatable("anvillib_config.ui.back").getString());
                 check(((List<?>) field(editor, "modalPath")).size() == 1, "back button returns one modal level");
@@ -293,7 +293,7 @@ public final class ConfigUiSmoke {
         if (finished) minecraft.execute(minecraft::stop);
     }
 
-    private static boolean checkClientSliders() {
+    private static boolean checkClientSliders() throws ReflectiveOperationException {
         if (clientSliderStage++ == 0) {
             List<AbstractWidget> sliders = all(editor).stream()
                 .filter(node -> node instanceof net.minecraft.client.OptionInstance.OptionInstanceSliderButton<?>)
@@ -311,6 +311,7 @@ public final class ConfigUiSmoke {
             check(ConfigUiExamples.client.previewScale == before, "undo restores the exact previous client value");
             press(editor, ConfigurationScreen.RESET.getString());
             check(ConfigUiExamples.client.previewScale == 1.37, "reset preserves an existing off-step default");
+            ((OptionsList) field(activePage(editor), "list")).setScrollAmount(Double.MAX_VALUE);
             return false; // Rebuilt widgets receive their positions on the next rendered frame.
         }
         AbstractWidget fraction = all(editor).stream()
@@ -358,7 +359,7 @@ public final class ConfigUiSmoke {
             }
             case 3 -> {
                 pressControl(editor, "Test Enum");
-                editor.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, SDLKeycode.SDLK_DOWN, 0));
+                editor.keyPressed(new KeyEvent(InputConstants.KEY_DOWN, SDLKeycode.SDLK_DOWN, 0, false));
                 editor.keyPressed(ENTER);
                 check(value("test_enum") == TestEnum.TEST2 && field(editor, "dropdownMenu") == null, "arrow keys and enter select an enum value");
                 press(editor, ConfigurationScreen.RESET.getString());

@@ -207,7 +207,7 @@ public final class SdfTextRenderer {
     ) {
         SdfGlyphAtlas atlas = getAtlas(font);
         float scale = scaleFor(atlas);
-        List<String> lines = wrapLines(atlas, text.getString(), width, scale);
+        List<String> lines = wrapLines(atlas, text.getString(1048576), width, scale);
         int lineHeight = Minecraft.getInstance().font.lineHeight;
         for (int i = 0; i < lines.size(); i++) {
             this.drawStringWithAtlas(graphics, atlas, lines.get(i), x, y + i * lineHeight, color);

@@ -20,7 +20,7 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import dev.anvilcraft.lib.v2.rendering.foundation.FeatureRendering;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.rendering.ALRPipelines;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.BufferLayout;
 import dev.anvilcraft.lib.v2.rendering.foundation.compound.CompoundSubmitNodeStorage;
@@ -269,10 +269,11 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         GpuBuffer indexBuffer = sequentialBuffer.getBuffer(indexCount);
         try (RenderPass bloomPass = commandEncoder.createRenderPass(
             () -> "BloomPostEffect BloomApply",
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
             outputTarget.getColorTextureView(),
             Optional.of(new org.joml.Vector4f())
         )) {
-            bloomPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.APPLY_BLOOM));
+            bloomPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.APPLY_BLOOM, bloomPass.activeSubpass()));
             bloomPass.setUniform("Transforms", transformUBO);
             bloomPass.setUniform("BloomParameters", bloomUBO);
             bloomPass.setUniform("DiffuseSampler", inputTarget.getColorTextureView(), inputSampler);
@@ -321,11 +322,12 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         GpuBuffer indexBuffer = sequentialBuffer.getBuffer(indexCount);
         try (RenderPass pass = commandEncoder.createRenderPass(
             () -> ("BloomPostEffect DownSample " + frameIndex),
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
             dst.getColorTextureView(),
             Optional.of(new org.joml.Vector4f())
         )) {
 
-            pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.DOWNSAMPLE));
+            pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.DOWNSAMPLE, pass.activeSubpass()));
             pass.setUniform("Transforms", transformUBO);
             pass.setUniform("BloomParameters", enhancedBloomParametersUBO);
             pass.setUniform("DiffuseSampler", src.getColorTextureView(), inputSampler);
@@ -374,11 +376,12 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         GpuBuffer indexBuffer = sequentialBuffer.getBuffer(indexCount);
         try (RenderPass pass = commandEncoder.createRenderPass(
             () -> ("BloomPostEffect UpSample " + frameIndex),
+            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
             dst.getColorTextureView(),
             Optional.of(new org.joml.Vector4f())
         )) {
 
-            pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.UPSAMPLE));
+            pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.UPSAMPLE, pass.activeSubpass()));
             pass.setUniform("Transforms", transformUBO);
             pass.setUniform("BloomParameters", enhancedBloomParametersUBO);
             pass.setUniform("DiffuseSampler", curr.getColorTextureView(), inputSampler);

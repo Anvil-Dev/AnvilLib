@@ -125,7 +125,6 @@ import net.neoforged.neoforge.data.event.GatherDataEvent;
 import net.neoforged.neoforge.data.loading.DatagenModLoader;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.fluids.BaseFlowingFluid;
-import net.neoforged.neoforge.fluids.FluidType;
 import net.neoforged.neoforge.registries.NewDatapackRegistryEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
@@ -1223,36 +1222,16 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
 
     // Fluids
 
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid() {
+    public FluidBuilder<BaseFlowingFluid, S> fluid() {
         return fluid(self());
     }
 
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(FluidBuilder.FluidTypeFactory typeFactory) {
-        return fluid(self(), typeFactory);
+    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(FluidBuilder.FluidFactory<T> fluidFactory) {
+        return fluid(self(), fluidFactory);
     }
 
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(NonNullSupplier<FluidType> fluidType) {
-        return fluid(self(), fluidType);
-    }
-
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(Identifier stillTexture, Identifier flowingTexture) {
+    public FluidBuilder<BaseFlowingFluid, S> fluid(Identifier stillTexture, Identifier flowingTexture) {
         return fluid(self(), stillTexture, flowingTexture);
-    }
-
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory
-    ) {
-        return fluid(self(), stillTexture, flowingTexture, typeFactory);
-    }
-
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType
-    ) {
-        return fluid(self(), stillTexture, flowingTexture, fluidType);
     }
 
     public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(
@@ -1263,56 +1242,16 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         return fluid(self(), stillTexture, flowingTexture, fluidFactory);
     }
 
-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory,
-        FluidBuilder.FluidFactory<T> fluidFactory
-    ) {
-        return fluid(self(), stillTexture, flowingTexture, typeFactory, fluidFactory);
-    }
-
-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType,
-        FluidBuilder.FluidFactory<T> fluidFactory
-    ) {
-        return fluid(self(), stillTexture, flowingTexture, fluidType, fluidFactory);
-    }
-
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name) {
+    public FluidBuilder<BaseFlowingFluid, S> fluid(String name) {
         return fluid(self(), name);
     }
 
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, FluidBuilder.FluidTypeFactory typeFactory) {
-        return fluid(self(), name, typeFactory);
+    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(String name, FluidBuilder.FluidFactory<T> fluidFactory) {
+        return fluid(self(), name, fluidFactory);
     }
 
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, NonNullSupplier<FluidType> fluidType) {
-        return fluid(self(), name, fluidType);
-    }
-
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture) {
+    public FluidBuilder<BaseFlowingFluid, S> fluid(String name, Identifier stillTexture, Identifier flowingTexture) {
         return fluid(self(), name, stillTexture, flowingTexture);
-    }
-
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory
-    ) {
-        return fluid(self(), name, stillTexture, flowingTexture, typeFactory);
-    }
-
-    public FluidBuilder<BaseFlowingFluid.Flowing, S> fluid(
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType
-    ) {
-        return fluid(self(), name, stillTexture, flowingTexture, fluidType);
     }
 
     public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(
@@ -1324,58 +1263,16 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         return fluid(self(), name, stillTexture, flowingTexture, fluidFactory);
     }
 
-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory,
-        FluidBuilder.FluidFactory<T> fluidFactory
-    ) {
-        return fluid(self(), name, stillTexture, flowingTexture, typeFactory, fluidFactory);
-    }
-
-    public <T extends BaseFlowingFluid> FluidBuilder<T, S> fluid(
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType,
-        FluidBuilder.FluidFactory<T> fluidFactory
-    ) {
-        return fluid(self(), name, stillTexture, flowingTexture, fluidType, fluidFactory);
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent) {
+    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent) {
         return fluid(parent, currentName());
     }
 
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, FluidBuilder.FluidTypeFactory typeFactory) {
-        return fluid(parent, currentName(), typeFactory);
+    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(P parent, FluidBuilder.FluidFactory<T> fluidFactory) {
+        return fluid(parent, currentName(), fluidFactory);
     }
 
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, NonNullSupplier<FluidType> fluidType) {
-        return fluid(parent, currentName(), fluidType);
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture) {
+    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent, Identifier stillTexture, Identifier flowingTexture) {
         return fluid(parent, currentName(), stillTexture, flowingTexture);
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(
-        P parent,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory
-    ) {
-        return fluid(parent, currentName(), stillTexture, flowingTexture, typeFactory);
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(
-        P parent,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType
-    ) {
-        return fluid(parent, currentName(), stillTexture, flowingTexture, fluidType);
     }
 
     public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(
@@ -1387,83 +1284,31 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         return fluid(parent, currentName(), stillTexture, flowingTexture, fluidFactory);
     }
 
+    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent, String name) {
+        return fluid(
+            parent,
+            name,
+            Identifier.fromNamespaceAndPath(getModid(), "block/" + name + "_still"),
+            Identifier.fromNamespaceAndPath(getModid(), "block/" + name + "_flow")
+        );
+    }
+
     public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(
         P parent,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory,
+        String name,
         FluidBuilder.FluidFactory<T> fluidFactory
     ) {
-        return fluid(parent, currentName(), stillTexture, flowingTexture, typeFactory, fluidFactory);
-    }
-
-    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(
-        P parent,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType,
-        FluidBuilder.FluidFactory<T> fluidFactory
-    ) {
-        return fluid(parent, currentName(), stillTexture, flowingTexture, fluidType, fluidFactory);
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name) {
         return fluid(
             parent,
             name,
-            Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_still"),
-            Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_flow")
+            Identifier.fromNamespaceAndPath(getModid(), "block/" + name + "_still"),
+            Identifier.fromNamespaceAndPath(getModid(), "block/" + name + "_flow"),
+            fluidFactory
         );
     }
 
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, FluidBuilder.FluidTypeFactory typeFactory) {
-        return fluid(
-            parent,
-            name,
-            Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_still"),
-            Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_flow"),
-            typeFactory
-        );
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, NonNullSupplier<FluidType> fluidType) {
-        return fluid(
-            parent,
-            name,
-            Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_still"),
-            Identifier.fromNamespaceAndPath(getModid(), "block/" + currentName() + "_flow"),
-            fluidType
-        );
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture) {
-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, FluidType::new)).fluidModel(
-            stillTexture,
-            flowingTexture
-        );
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(
-        P parent,
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory
-    ) {
-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, typeFactory)).fluidModel(
-            stillTexture,
-            flowingTexture
-        );
-    }
-
-    public <P> FluidBuilder<BaseFlowingFluid.Flowing, P> fluid(
-        P parent,
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType
-    ) {
-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, fluidType)).fluidModel(
+    public <P> FluidBuilder<BaseFlowingFluid, P> fluid(P parent, String name, Identifier stillTexture, Identifier flowingTexture) {
+        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback)).fluidModel(
             stillTexture,
             flowingTexture
         );
@@ -1477,34 +1322,6 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         FluidBuilder.FluidFactory<T> fluidFactory
     ) {
         return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, fluidFactory)).fluidModel(
-            stillTexture,
-            flowingTexture
-        );
-    }
-
-    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(
-        P parent,
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        FluidBuilder.FluidTypeFactory typeFactory,
-        FluidBuilder.FluidFactory<T> fluidFactory
-    ) {
-        return entry(
-            name,
-            callback -> FluidBuilder.create(this, parent, name, callback, typeFactory, fluidFactory)
-        ).fluidModel(stillTexture, flowingTexture);
-    }
-
-    public <T extends BaseFlowingFluid, P> FluidBuilder<T, P> fluid(
-        P parent,
-        String name,
-        Identifier stillTexture,
-        Identifier flowingTexture,
-        NonNullSupplier<FluidType> fluidType,
-        FluidBuilder.FluidFactory<T> fluidFactory
-    ) {
-        return entry(name, callback -> FluidBuilder.create(this, parent, name, callback, fluidType, fluidFactory)).fluidModel(
             stillTexture,
             flowingTexture
         );

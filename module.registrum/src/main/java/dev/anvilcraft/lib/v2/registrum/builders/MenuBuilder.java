@@ -14,12 +14,13 @@
 package dev.anvilcraft.lib.v2.registrum.builders;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
-import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.RegistrumDistExecutor;
 import dev.anvilcraft.lib.v2.registrum.util.entry.MenuEntry;
 import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
+import net.minecraft.client.core.registries.ClientRegistries;
+import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.core.registries.Registries;
@@ -29,7 +30,6 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
@@ -85,18 +85,16 @@ public class MenuBuilder<T extends AbstractContainerMenu, S extends Screen & Men
     protected @NonnullType MenuType<T> createEntry() {
         ForgeMenuFactory<T> factory = this.factory;
         final var supplier = this.asSupplier();
-        MenuType<T> ret = IMenuTypeExtension.create((windowId, inv, buf) -> factory.create(supplier.get(), windowId, inv, buf));
-        RegistrumDistExecutor.unsafeRunWhenOn(
-            Dist.CLIENT, () -> () -> {
-                ScreenFactory<T, S> screenFactory = this.screenFactory.get();
-                OneTimeEventReceiver.addModListener(
-                    this.getOwner(), RegisterMenuScreensEvent.class, event -> {
-                        event.register(ret, screenFactory::create);
-                    }
-                );
-            }
-        );
-        return ret;
+        return IMenuTypeExtension.create((windowId, inv, buf) -> factory.create(supplier.get(), windowId, inv, buf));
+    }
+
+    protected void registerScreen() {
+        NonNullSupplier<MenuScreens.ScreenConstructor<?, ?>> constructor = () -> {
+            ScreenFactory<T, S> screenFactory = this.screenFactory.get();
+            MenuScreens.ScreenConstructor<T, S> typed = screenFactory::create;
+            return typed;
+        };
+        getOwner().simple(this, getName(), ClientRegistries.MENU_SCREEN, constructor);
     }
 
     @Override
@@ -106,6 +104,7 @@ public class MenuBuilder<T extends AbstractContainerMenu, S extends Screen & Men
 
     @Override
     public MenuEntry<T> register() {
+        RegistrumDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerScreen);
         return (MenuEntry<T>) super.register();
     }
 }

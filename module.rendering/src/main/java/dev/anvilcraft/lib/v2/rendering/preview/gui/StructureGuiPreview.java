@@ -171,10 +171,10 @@ public final class StructureGuiPreview {
         var screen = this.session.screen();
         graphics.enableScissor(0, 0, screen.getImageWidth(), screen.getImageHeight());
         try {
-            StructureGuiSession.renderOnly(this.progress, () -> {
-                screen.extractBackground(graphics, -100000, -100000, 0);
-                screen.extractRenderState(graphics, -100000, -100000, 0);
-            });
+            StructureGuiSession.renderOnly(this.progress, () -> graphics.extractWithoutMouse(() -> {
+                screen.extractBackground(graphics);
+                screen.extractRenderState(graphics);
+            }));
         } catch (RuntimeException exception) {
             log.warn("Cannot render read-only structure menu", exception);
             this.clear();
