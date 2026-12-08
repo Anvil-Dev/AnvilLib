@@ -118,7 +118,7 @@ class ReleaseTests(unittest.TestCase):
                 release.seal()
             release.seal()
             release.seal()
-            self.assertEqual((len(tags), len(drafts), len(uploads), len(set(uploads))), (1, 1, 7, 7))
+            self.assertEqual((len(tags), len(drafts), len(uploads), len(set(uploads))), (1, 1, len(LINES), len(LINES)))
 
     def test_central_passes_the_release_version_to_gradle(self):
         receipt = "bce8fb04-e144-4d32-a5b9-7616a564ef19"
