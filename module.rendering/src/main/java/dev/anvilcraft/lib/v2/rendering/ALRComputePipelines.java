@@ -18,7 +18,7 @@ public class ALRComputePipelines {
         .withDefines(
             ShaderDefines.builder()
 //                .define("SPD_MAX_MIP_LEVELS", 5) // minium required value in spec of GL_MAX_IMAGE_UNITS is 8, spd use one for input tex, one for mid tex
-                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "2") // use max for HZB
+                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "1") // use min for HZB because minecraft uses reversed z
                 .define("FFX_SPD_OPTION_WAVE_INTEROP_LDS", 0) // weird inverted
                 .build()
         )
@@ -35,7 +35,7 @@ public class ALRComputePipelines {
         .withDefines(
             ShaderDefines.builder()
 //                .define("SPD_MAX_MIP_LEVELS", 4) // minium required value in spec of GL_MAX_IMAGE_UNITS is 8, spd use one for input tex
-                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "2") // use max for HZB
+                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "1") // use min for HZB because minecraft uses reversed z
                 .define("FFX_SPD_OPTION_WAVE_INTEROP_LDS", 0) // weird inverted
                 .build()
         )
@@ -52,7 +52,7 @@ public class ALRComputePipelines {
         .withDefines(
             ShaderDefines.builder()
 //                .define("SPD_MAX_MIP_LEVELS", 5) // minium required value in spec of GL_MAX_IMAGE_UNITS is 8, spd use one for input tex, one for mid tex
-                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "2") // use max for HZB
+                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "1") // use min for HZB because minecraft uses reversed z
                 .define("FFX_SPD_OPTION_WAVE_INTEROP_LDS", 1) // weird inverted
                 .build()
         )
@@ -69,7 +69,7 @@ public class ALRComputePipelines {
         .withDefines(
             ShaderDefines.builder()
 //                .define("SPD_MAX_MIP_LEVELS", 4) // minium required value in spec of GL_MAX_IMAGE_UNITS is 8, spd use one for input tex
-                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "2") // use max for HZB
+                .define("FFX_SPD_OPTION_DOWNSAMPLE_FILTER", "1") // use min for HZB because minecraft uses reversed z
                 .define("FFX_SPD_OPTION_WAVE_INTEROP_LDS", 1) // weird inverted
                 .build()
         )

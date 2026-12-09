@@ -127,7 +127,7 @@ public class DepthTexConverter implements AutoCloseable {
         this.convertParams.setSrcHeight(this.framebufferHeight);
         this.convertParams.setPaddedWidth(this.paddedWidth);
         this.convertParams.setPaddedHeight(this.paddedHeight);
-        this.convertParams.setPadValue(1);
+        this.convertParams.setPadValue(0);
 
         this.convertParams.upload(commandEncoder, this.convertParamsBuffer.slice());
     }

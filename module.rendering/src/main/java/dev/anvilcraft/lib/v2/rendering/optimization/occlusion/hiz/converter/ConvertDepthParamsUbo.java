@@ -38,7 +38,7 @@ public class ConvertDepthParamsUbo extends BufferObject<ConvertDepthParamsUbo> {
     private int srcHeight;
     private int paddedWidth;
     private int paddedHeight;
-    private float padValue = 1f;
+    private float padValue = 0f;
 
     protected ConvertDepthParamsUbo() {
         super(BufferLayout.STD140, ShaderBufferObjectUsage.UBO);

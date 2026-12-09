@@ -76,7 +76,7 @@ void main() {
         minPixel = min(minPixel, pixel);
         maxPixel = max(maxPixel, pixel);
         float depth = cbOcclusionTest.cameraPos.w > 0.5 ? ndc.z : ndc.z * 0.5 + 0.5;
-        nearestDepth = min(nearestDepth, 1.0 - depth);
+        nearestDepth = max(nearestDepth, depth);
         projected = true;
     }
 
@@ -131,7 +131,7 @@ void main() {
     int visible = 0;
     for (int y = lo.y; y <= hi.y && visible == 0; ++y) {
         for (int x = lo.x; x <= hi.x; ++x) {
-            if (nearestDepth <= imageLoad(uInputs[mip], ivec2(x, y)).r){
+            if (nearestDepth >= imageLoad(uInputs[mip], ivec2(x, y)).r){
                 visible = 1;
                 break;
             }
