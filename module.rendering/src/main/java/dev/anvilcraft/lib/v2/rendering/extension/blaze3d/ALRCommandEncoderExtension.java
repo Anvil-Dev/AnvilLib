@@ -16,6 +16,11 @@ public interface ALRCommandEncoderExtension {
         GpuBufferSlice parameters
     );
 
+    /**
+     * @deprecated The rendering API is moving away from exposing low-level synchronization state.
+     *     Synchronization will be managed internally by the rendering backend.
+     */
+    @Deprecated
     void alrMemoryBarrier(MemoryBarrierFlag... flags);
 
     ALRComputePass alrCreateComputePass();

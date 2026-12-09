@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
+@SuppressWarnings("resource")
 @Mixin(VulkanCommandEncoder.class)
 public abstract class VulkanCommandEncoderMixin implements ALRCommandEncoderBackendExtension, VulkanComputeEncoderAccess {
     @Shadow
@@ -141,30 +142,8 @@ public abstract class VulkanCommandEncoderMixin implements ALRCommandEncoderBack
 
     @Override
     public void alrMemoryBarrier(MemoryBarrierFlag... flags) {
-        this.alrAssertNotInRenderPass();
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            VkMemoryBarrier2.Buffer barrier = VkMemoryBarrier2.calloc(1, stack);
-            barrier.get(0)
-                .sType$Default()
-                .srcStageMask(KHRSynchronization2.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT_KHR)
-                .srcAccessMask(
-                    KHRSynchronization2.VK_ACCESS_2_MEMORY_READ_BIT_KHR
-                        | KHRSynchronization2.VK_ACCESS_2_MEMORY_WRITE_BIT_KHR
-                )
-                .dstStageMask(
-                    KHRSynchronization2.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT_KHR
-                        | KHRSynchronization2.VK_PIPELINE_STAGE_2_HOST_BIT_KHR
-                )
-                .dstAccessMask(
-                    KHRSynchronization2.VK_ACCESS_2_MEMORY_READ_BIT_KHR
-                        | KHRSynchronization2.VK_ACCESS_2_MEMORY_WRITE_BIT_KHR
-                        | KHRSynchronization2.VK_ACCESS_2_HOST_READ_BIT_KHR
-                );
-            VkDependencyInfo depInfo = VkDependencyInfo.calloc(stack)
-                .sType$Default()
-                .pMemoryBarriers(barrier);
-            KHRSynchronization2.vkCmdPipelineBarrier2KHR(this.commandBuffer(), depInfo);
-        }
+        // Memory barrier in vulkan backend is managed by pass backend
+        // any call to this method would be dropped silently
     }
 
     @Override

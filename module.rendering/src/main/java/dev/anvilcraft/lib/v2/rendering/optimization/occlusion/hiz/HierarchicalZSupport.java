@@ -11,11 +11,9 @@ import org.jetbrains.annotations.ApiStatus;
 /// units, or - on devices that cannot spare that many units - through a bindless
 /// image array:
 ///
-/// - The image unit form needs at least 15 units: the SPD pass binds the mid mip
-///   at unit 1 and thirteen mip views at units 2..14, and GLSL rejects a
-///   `layout(binding = N)` index that is not below `GL_MAX_IMAGE_UNITS`.
-///   {@link #REQUIRED_IMAGE_UNITS} is the smallest power of two that satisfies
-///   this requirement.
+/// - The OpenGL image unit form needs at least {@link #REQUIRED_IMAGE_UNITS}
+///   units: the SPD pass binds the mid mip at unit 2 and thirteen mip views
+///   at units 3 through 15.
 /// - The bindless fallback makes hierarchical-Z usable on devices with fewer
 ///   image units. Windows Intel image arrays use the per-element upload workaround.
 @ApiStatus.Internal

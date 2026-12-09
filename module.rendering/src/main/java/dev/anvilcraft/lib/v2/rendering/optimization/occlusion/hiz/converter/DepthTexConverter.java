@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.rendering.optimization.occlusion.hiz.converter;
 
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
@@ -11,16 +12,13 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import dev.anvilcraft.lib.v2.rendering.ALRComputePipelines;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRCommandEncoderExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceExtension;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ExtendedTextureFormat;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.MemoryBarrierFlag;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.ALRComputePass;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.ALRComputePipeline;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.TextureBinding;
 import lombok.Getter;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.ApiStatus;
 
-import java.util.List;
 import java.util.OptionalDouble;
 
 /// Accepts a DEPTH_32F texture and convert it to R32F format texture with padding
@@ -93,10 +91,10 @@ public class DepthTexConverter implements AutoCloseable {
             this.output.close();
         }
 
-        this.output = this.gpuDeviceExtension.alrCreateExtendedTexture(
+        this.output = this.gpuDevice.createTexture(
             "HierarchicalZ Converted Depth Image",
             GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
-            ExtendedTextureFormat.R32F,
+            GpuFormat.R32_FLOAT,
             this.paddedWidth,
             this.paddedHeight,
             1,

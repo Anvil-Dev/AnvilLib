@@ -114,11 +114,15 @@ public class ALRComputePipelines {
         // Image array layouts must fit the hardware even when their dispatch path is unused.
         if (HierarchicalZSupport.hasEnoughImageUnits(device)) {
             event.registerPipeline(FFX_SPD_DOWNSAMPLE_PASS_NO_LDS);
-            if (subgroup) event.registerPipeline(FFX_SPD_DOWNSAMPLE_PASS);
+            if (subgroup) {
+                event.registerPipeline(FFX_SPD_DOWNSAMPLE_PASS);
+            }
             event.registerPipeline(HIZ_OCCLUSION_TEST);
         } else if (HierarchicalZSupport.useBindlessTexturing(device)) {
             event.registerPipeline(FFX_SPD_DOWNSAMPLE_PASS_BINDLESS_NO_LDS);
-            if (subgroup) event.registerPipeline(FFX_SPD_DOWNSAMPLE_PASS_BINDLESS);
+            if (subgroup) {
+                event.registerPipeline(FFX_SPD_DOWNSAMPLE_PASS_BINDLESS);
+            }
             event.registerPipeline(HIZ_OCCLUSION_TEST_BINDLESS);
         }
     }

@@ -6,6 +6,7 @@ import dev.anvilcraft.lib.v2.rendering.event.RegisterComputePipelinesEvent;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.ALRComputeCapabilities;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.ALRComputePipeline;
+import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.vk.VulkanCompiledComputeShader;
 import lombok.extern.slf4j.Slf4j;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
@@ -23,7 +24,6 @@ import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.io.Reader;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 @Slf4j

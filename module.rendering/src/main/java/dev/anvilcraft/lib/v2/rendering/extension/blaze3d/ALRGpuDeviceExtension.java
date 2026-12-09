@@ -26,16 +26,6 @@ public interface ALRGpuDeviceExtension {
 
     ALRHIHeuristics alrhiCreateHeuristics();
 
-    GpuTexture alrCreateExtendedTexture(
-        @Nullable String label,
-        @GpuTexture.Usage int usage,
-        ExtendedTextureFormat format,
-        int width,
-        int height,
-        int depthOrLayers,
-        int mipLevels
-    );
-
     int alrGetUniformLocation(ALRComputeProgramInstance program, ALRComputePipeline owner, String name);
 
     BindlessTexturingSupport alrGetBindlessTexturingSupport();

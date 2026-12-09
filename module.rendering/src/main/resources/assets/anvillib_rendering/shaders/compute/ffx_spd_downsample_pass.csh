@@ -22,13 +22,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 // THE SOFTWARE.
 
-// SPD pass
-// SRV  0 : SPD_InputDownsampleSrc          : r_input_downsample_src
-// UAV  0 : SPD_InternalGlobalAtomic        : rw_internal_global_atomic
-// UAV  1 : SPD_InputDownsampleSrcMidMip    : rw_input_downsample_src_mid_mip
-// UAV  2 : SPD_InputDownsampleSrcMips      : rw_input_downsample_src_mips
-// CB   0 : cbSPD
-
 #ifndef SPD_MAX_MIP_LEVELS
 #define SPD_MAX_MIP_LEVELS 12
 #endif
@@ -56,7 +49,7 @@
 #endif
 
 
-layout (/*set = 0, */binding = 0, std140) uniform cbFSR1_t
+layout (binding = 0, std140) uniform cbFSR1_t
 {
     uint  mips;
     uint  numWorkGroups;
@@ -64,28 +57,16 @@ layout (/*set = 0, */binding = 0, std140) uniform cbFSR1_t
     vec2 invInputSize; // Only used for linear sampling mode
 } cbFSR1;
 
-// separate texture and sampler objects are unavailable in opengl
-//layout (/*set = 0, */binding = 1000) uniform sampler s_LinearClamp;
-//// SRVs
-//layout (/*set = 0, */binding = 0) uniform texture2DArray r_input_downsample_src;
-// in our usage case, those arrays only have one element, so replace it with a sampler2D
-layout (/*set = 0, */binding = 0) uniform sampler2D r_input_downsample_src;
+layout (binding = 1) uniform sampler2D r_input_downsample_src;
 
-// UAV declarations
-// replace huge binding slot in original shader 2000 to 2
-layout (/*set = 0, */binding = 0, std430) coherent buffer rw_internal_global_atomic_t
+// bind mip map 6 to this uniform
+layout (binding = 2, r32f) coherent uniform image2D rw_input_downsample_src_mid_mip;
+layout (binding = 3, r32f) uniform image2D rw_input_downsample_src_mips[SPD_MAX_MIP_LEVELS + 1];
+
+layout (binding = 4, std430) coherent buffer rw_internal_global_atomic_t
 {
     uint counter[6];
 } rw_internal_global_atomic;
-
-// replace huge binding slot in original shader 2001 to 3
-// bind mip map 6 to this uniform
-// change format from rgba32f to r32f because we are handling depth texture
-layout (/*set = 0, */binding = 1, r32f) coherent uniform image2D rw_input_downsample_src_mid_mip;
-
-// replace huge binding slot in original shader 2002 to 4
-// change format from rgba32f to r32f because we are handling depth texture
-layout (/*set = 0, */binding = 2, r32f) uniform image2D rw_input_downsample_src_mips[SPD_MAX_MIP_LEVELS + 1];
 
 uint Mips()
 {

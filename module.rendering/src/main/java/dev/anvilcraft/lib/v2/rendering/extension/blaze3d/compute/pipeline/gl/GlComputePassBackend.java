@@ -3,6 +3,7 @@ package dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.gl;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.backend.opengl.GlBuffer;
 import com.mojang.renderpearl.backend.opengl.GlConst;
+import com.mojang.renderpearl.backend.opengl.GlDevice;
 import com.mojang.renderpearl.backend.opengl.GlSampler;
 import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import com.mojang.renderpearl.backend.opengl.GlTexture;
@@ -17,18 +18,14 @@ import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindin
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.TextureBinding;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeProgramInstance;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeShaderManager;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ShaderResourceType;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.ExtendedGpuTexture;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.bindless.BindlessTexturingSupport;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.bindless.TextureHandle;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.gl.GlExtendedTextureConstants;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.gl.bindless.GlTextureHandle;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.jetbrains.annotations.ApiStatus;
-import org.lwjgl.opengl.ARBShaderAtomicCounters;
 import org.lwjgl.opengl.ARBShaderImageLoadStore;
 import org.lwjgl.opengl.ARBShaderStorageBufferObject;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GL46;
@@ -49,7 +46,6 @@ public class GlComputePassBackend implements ALRComputePassBackend {
     private final Int2ObjectMap<ImageState> imageBindings = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectMap<GpuBufferSlice> uniformBlockBindings = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectMap<GpuBufferSlice> shaderStorageBindings = new Int2ObjectOpenHashMap<>();
-    private final Int2ObjectMap<GpuBufferSlice> atomicCounterBindings = new Int2ObjectOpenHashMap<>();
     private final Int2ObjectMap<ImageArrayState> arrayOfImageBindings = new Int2ObjectOpenHashMap<>();
     private final List<BindlessImageArrayState> bindlessImageArrayBindings = new ArrayList<>();
     private final Map<TextureHandle, ResidentState> residentHandles = new HashMap<>();
@@ -129,11 +125,6 @@ public class GlComputePassBackend implements ALRComputePassBackend {
     }
 
     @Override
-    public void bindAtomicCounter(int bindingPoint, GpuBufferSlice resource) {
-        this.atomicCounterBindings.put(bindingPoint, resource);
-    }
-
-    @Override
     public void bindBindlessImageArray(BindlessImageArrayBinding binding, List<GpuTexture> textures) {
         Objects.requireNonNull(binding, "binding");
         Objects.requireNonNull(textures, "textures");
@@ -166,7 +157,6 @@ public class GlComputePassBackend implements ALRComputePassBackend {
         this.imageBindings.clear();
         this.uniformBlockBindings.clear();
         this.shaderStorageBindings.clear();
-        this.atomicCounterBindings.clear();
         this.bindlessImageArrayBindings.clear();
         if (failure != null) {
             throw failure;
@@ -197,9 +187,6 @@ public class GlComputePassBackend implements ALRComputePassBackend {
         for (Int2ObjectMap.Entry<GpuBufferSlice> entry : this.shaderStorageBindings.int2ObjectEntrySet()) {
             this.setupShaderStorage(entry.getIntKey(), entry.getValue());
         }
-        for (Int2ObjectMap.Entry<GpuBufferSlice> entry : this.atomicCounterBindings.int2ObjectEntrySet()) {
-            this.setupAtomicCounter(entry.getIntKey(), entry.getValue());
-        }
         for (Int2ObjectMap.Entry<ImageArrayState> entry : this.arrayOfImageBindings.int2ObjectEntrySet()) {
             this.setupArrayOfImage(entry.getIntKey(), entry.getValue());
         }
@@ -221,27 +208,16 @@ public class GlComputePassBackend implements ALRComputePassBackend {
                 }
             }
             int unit = bindingPointStart++;
-            if (texture instanceof ExtendedGpuTexture ext) {
-                ARBShaderImageLoadStore.glBindImageTexture(
-                    unit,
-                    ((GlTexture) texture).glId(),
-                    0,
-                    false,
-                    0,
-                    access,
-                    GlExtendedTextureConstants.toGlInternalId(ext.getActualFormat())
-                );
-            } else {
-                ARBShaderImageLoadStore.glBindImageTexture(
-                    unit,
-                    ((GlTexture) texture).glId(),
-                    0,
-                    false,
-                    0,
-                    access,
-                    GlConst.toGlInternalId(texture.getFormat())
-                );
-            }
+
+            ARBShaderImageLoadStore.glBindImageTexture(
+                unit,
+                ((GlTexture) texture).glId(),
+                0,
+                false,
+                0,
+                access,
+                GlConst.toGlInternalId(texture.getFormat())
+            );
         }
     }
 
@@ -266,23 +242,6 @@ public class GlComputePassBackend implements ALRComputePassBackend {
                     view.layered(),
                     view.layer()
                 );
-//                GlTexture texture = (GlTexture) view.texture();
-//                long handleId = ((GlTextureHandle) handle).handleId();
-//                String format = view.texture() instanceof ExtendedGpuTexture extendedTexture
-//                    ? extendedTexture.getActualFormat().name()
-//                    : view.texture().getFormat().name();
-//                System.out.println(
-//                    "ALR bindless image " + state.binding().name() + "[" + index + "]"
-//                        + ": label=\"" + view.texture().getLabel() + "\""
-//                        + ", glTexture=" + texture.glId()
-//                        + ", size=" + view.texture().getWidth(view.level()) + "x" + view.texture().getHeight(view.level())
-//                        + ", format=" + format
-//                        + ", level=" + view.level()
-//                        + ", layered=" + view.layered()
-//                        + ", layer=" + view.layer()
-//                        + ", handle=" + Long.toUnsignedString(handleId)
-//                        + " (0x" + Long.toUnsignedString(handleId, 16) + ")"
-//                );
                 this.ensureResident(handle, state.binding().write(), state.binding().read());
                 handles.add(handle);
             }
@@ -334,7 +293,11 @@ public class GlComputePassBackend implements ALRComputePassBackend {
         }
     }
 
-    private void setupTexture(int bindingPoint, TextureBinding.SamplerAndTexture resource, ALRComputeProgramInstance programInstance) {
+    private void setupTexture(
+        int bindingPoint,
+        TextureBinding.SamplerAndTexture resource,
+        ALRComputeProgramInstance programInstance
+    ) {
         int sampler = ((GlSampler) resource.sampler()).getId();
         int texture = ((GlTexture) resource.texture()).glId();
 
@@ -347,11 +310,11 @@ public class GlComputePassBackend implements ALRComputePassBackend {
 //
 //        GlStateManager._glUniform1i(uniformLocation, bindingPoint);
         if (bindingPoint < 12) {
-            GlStateManager stateManager = ((com.mojang.renderpearl.backend.opengl.GlDevice) this.backendExtension).stateManager();
+            GlStateManager stateManager = ((GlDevice) this.backendExtension).stateManager();
             stateManager._activeTexture(GL13.GL_TEXTURE0 + bindingPoint);
             stateManager._bindTexture(texture);
         } else {
-            int prev = org.lwjgl.opengl.GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+            int prev = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
             GL46.glActiveTexture(GL13.GL_TEXTURE0 + bindingPoint);
             GL46.glBindTexture(GL46.GL_TEXTURE_2D, texture);
             GL46.glActiveTexture(prev);
@@ -372,27 +335,16 @@ public class GlComputePassBackend implements ALRComputePassBackend {
             }
         }
 
-        if (state.resource() instanceof ExtendedGpuTexture ext) {
-            ARBShaderImageLoadStore.glBindImageTexture(
-                bindingPoint,
-                ((GlTexture) state.resource()).glId(),
-                0,
-                false,
-                0,
-                access,
-                GlExtendedTextureConstants.toGlInternalId(ext.getActualFormat())
-            );
-        } else {
-            ARBShaderImageLoadStore.glBindImageTexture(
-                bindingPoint,
-                ((GlTexture) state.resource()).glId(),
-                0,
-                false,
-                0,
-                access,
-                GlConst.toGlInternalId(state.resource().getFormat())
-            );
-        }
+        ARBShaderImageLoadStore.glBindImageTexture(
+            bindingPoint,
+            ((GlTexture) state.resource()).glId(),
+            0,
+            false,
+            0,
+            access,
+            GlConst.toGlInternalId(state.resource().getFormat())
+        );
+
     }
 
     private void setupUniformBlock(int bindingPoint, GpuBufferSlice resource) {
@@ -408,16 +360,6 @@ public class GlComputePassBackend implements ALRComputePassBackend {
     private void setupShaderStorage(int bindingPoint, GpuBufferSlice resource) {
         GL46.glBindBufferRange(
             ARBShaderStorageBufferObject.GL_SHADER_STORAGE_BUFFER,
-            bindingPoint,
-            ((GlBuffer) resource.buffer()).handle(),
-            resource.offset(),
-            resource.length()
-        );
-    }
-
-    private void setupAtomicCounter(int bindingPoint, GpuBufferSlice resource) {
-        GL46.glBindBufferRange(
-            ARBShaderAtomicCounters.GL_ATOMIC_COUNTER_BUFFER,
             bindingPoint,
             ((GlBuffer) resource.buffer()).handle(),
             resource.offset(),

@@ -51,8 +51,8 @@ public class ComputeSupport {
     );
 
     private final GpuBuffer addOutputCounter = device.createBuffer(
-        () -> "Test Compute Output Atomic Counter",
-        GpuBuffer.USAGE_COPY_SRC | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_MAP_READ | GpuBufferConstants.USAGE_ATOMIC_COUNTER,
+        () -> "Test Compute Output Counter SSBO",
+        GpuBuffer.USAGE_COPY_SRC | GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_MAP_READ | GpuBufferConstants.USAGE_SHADER_STORAGE,
         4
     );
 
@@ -121,13 +121,9 @@ public class ComputeSupport {
             pass.bindShaderStorage(0, addInputSSBO.slice());
             pass.bindShaderStorage(1, addOutputSSBO.slice());
             pass.bindUniformBlock(2, addParamUBO.slice());
-            pass.bindAtomicCounter(3, addOutputCounter.slice());
+            pass.bindShaderStorage(3, addOutputCounter.slice());
             pass.dispatchWorkgroups(Math.ceilDiv(input.length, 16), 1, 1);
-            pass.memoryBarrier(
-                MemoryBarrierFlag.SHADER_STORAGE_BARRIER,
-                MemoryBarrierFlag.ATOMIC_COUNTER_BARRIER,
-                MemoryBarrierFlag.BUFFER_UPDATE_BARRIER
-            );
+            pass.memoryBarrier(MemoryBarrierFlag.SHADER_STORAGE_BARRIER, MemoryBarrierFlag.BUFFER_UPDATE_BARRIER);
         }
         try (GpuFence fence = commandEncoder.createFence()) {
             commandEncoder.submit();

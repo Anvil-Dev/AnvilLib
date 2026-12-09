@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class VulkanConstMixin {
     @Inject(method = "bufferUsageToVk", at = @At("RETURN"), cancellable = true)
     private static void alrAddStorageBufferUsage(int usage, CallbackInfoReturnable<Integer> cir) {
-        if ((usage & (GpuBufferConstants.USAGE_SHADER_STORAGE | GpuBufferConstants.USAGE_ATOMIC_COUNTER)) != 0) {
+        if ((usage & GpuBufferConstants.USAGE_SHADER_STORAGE) != 0) {
             cir.setReturnValue(cir.getReturnValueI() | VK12.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
         }
     }

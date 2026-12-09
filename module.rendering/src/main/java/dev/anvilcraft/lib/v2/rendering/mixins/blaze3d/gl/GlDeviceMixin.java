@@ -10,7 +10,6 @@ import com.mojang.renderpearl.api.textures.GpuTexture;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceBackendExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRHICapabilities;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRHIHeuristics;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ExtendedTextureFormat;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.ALRDebugLabelExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.ALRComputePipeline;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeProgramInstance;
@@ -19,8 +18,6 @@ import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRCompu
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.query.GpuQueryObject;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.query.gl.GlSamplesQuery;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.bindless.BindlessTexturingSupport;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.gl.GlExtendedTexture;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.gl.GlExtendedTextureConstants;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.gl.bindless.GlBindlessTexturingSupport;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
@@ -165,92 +162,6 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
             windowsIntelGraphics
         );
         return windowsIntelGraphics;
-    }
-
-    @Override
-    public GpuTexture alrCreateExtendedTexture(
-        @Nullable String label,
-        int usage,
-        ExtendedTextureFormat format,
-        int width,
-        int height,
-        int depthOrLayers,
-        int mipLevels
-    ) {
-        GlStateManager.clearGlErrors();
-        GlStateManager stateManager = this.stateManager();
-        int id = stateManager._genTexture();
-        if (label == null) {
-            label = String.valueOf(id);
-        }
-
-        boolean isCubemap = (usage & 16) != 0;
-        int target;
-        if (isCubemap) {
-            GL11.glBindTexture(34067, id);
-            target = 34067;
-        } else {
-            stateManager._bindTexture(id);
-            target = 3553;
-        }
-
-        GL11.glTexParameteri(target, 33085, mipLevels - 1);
-        GL11.glTexParameteri(target, 33082, 0);
-        GL11.glTexParameteri(target, 33083, mipLevels - 1);
-
-        if (isCubemap) {
-            for (int cubeTarget : GlConst.CUBEMAP_TARGETS) {
-                for (int i = 0; i < mipLevels; i++) {
-                    GL11.glTexImage2D(
-                        cubeTarget,
-                        i,
-                        GlExtendedTextureConstants.toGlInternalId(format),
-                        width >> i,
-                        height >> i,
-                        0,
-                        GlExtendedTextureConstants.toGlExternalId(format),
-                        GlExtendedTextureConstants.toGlType(format),
-                        (java.nio.ByteBuffer) null
-                    );
-                }
-            }
-        } else {
-            for (int i = 0; i < mipLevels; i++) {
-                GL11.glTexImage2D(
-                    target,
-                    i,
-                    GlExtendedTextureConstants.toGlInternalId(format),
-                    width >> i,
-                    height >> i,
-                    0,
-                    GlExtendedTextureConstants.toGlExternalId(format),
-                    GlExtendedTextureConstants.toGlType(format),
-                    (java.nio.ByteBuffer) null
-                );
-            }
-        }
-
-        int error = GL11.glGetError();
-        if (error == 1285) {
-            throw new GpuOutOfMemoryException("Could not allocate texture of " + width + "x" + height + " for " + label);
-        } else if (error != 0) {
-            throw new IllegalStateException("OpenGL error " + error);
-        } else {
-            GlExtendedTexture texture = new GlExtendedTexture(
-                (com.mojang.renderpearl.backend.opengl.GlDevice) (Object) this,
-                usage,
-                label,
-                format,
-                width,
-                height,
-                depthOrLayers,
-                mipLevels,
-                id,
-                this.frameBufferCache
-            );
-            this.debugLabels.applyLabel(texture);
-            return texture;
-        }
     }
 
     @Override

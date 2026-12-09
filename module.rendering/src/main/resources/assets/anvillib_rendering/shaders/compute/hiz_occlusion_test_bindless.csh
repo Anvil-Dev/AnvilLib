@@ -19,17 +19,17 @@ layout(std140, binding = 0) uniform CB {
     mat4 CameraMat;// new Matrix4f(CameraRenderState#viewRotationMatrix)
 } cbOcclusionTest;
 
-layout(std430, binding = 0) buffer ShaderInput {
+layout(std430, binding = 1) buffer ShaderInput {
     ivec2 mipLayers[MAX_MIP_LEVELS + 1];
     AABB aabbs[];
 };
 
-layout(std430, binding = 1) buffer ShaderOutput {
+layout(std430, binding = 2) buffer ShaderOutput {
     int result[];
 };
 
 #ifdef HIZ_DEBUG
-layout(std430, binding = 2) buffer ShaderDebug {
+layout(std430, binding = 3) buffer ShaderDebug {
     vec4 debugs[];
 };
 #endif

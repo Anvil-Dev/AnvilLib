@@ -32,8 +32,6 @@ public interface ALRComputePassBackend {
 
     void bindShaderStorage(int bindingPoint, GpuBufferSlice resource);
 
-    void bindAtomicCounter(int bindingPoint, GpuBufferSlice resource);
-
     void bindArrayOfTexture(int bindingPoint, List<GpuTexture> resource, boolean read, boolean write);
 
     void bindBindlessImageArray(BindlessImageArrayBinding binding, List<GpuTexture> textures);

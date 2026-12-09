@@ -88,10 +88,6 @@ public class ALRComputePass implements AutoCloseable {
         this.backend.bindShaderStorage(bindingPoint, resource);
     }
 
-    public void bindAtomicCounter(int bindingPoint, GpuBufferSlice resource) {
-        this.backend.bindAtomicCounter(bindingPoint, resource);
-    }
-
     public void bindBindlessImageArray(
         BindlessImageArrayBinding binding,
         List<GpuTexture> textures
