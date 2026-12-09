@@ -43,6 +43,7 @@ configurations {
 
 dependencies {
     vulkanTestNatives "org.lwjgl:lwjgl:3.4.3-mojang:${lwjglNativesClassifier}"
+    vulkanTestNatives "org.lwjgl:lwjgl-jemalloc:3.4.3-mojang:${lwjglNativesClassifier}"
     vulkanTestNatives "org.lwjgl:lwjgl-shaderc:3.4.3-mojang:${lwjglNativesClassifier}"
     vulkanTestNatives "org.lwjgl:lwjgl-spvc:3.4.3-mojang:${lwjglNativesClassifier}"
 }
