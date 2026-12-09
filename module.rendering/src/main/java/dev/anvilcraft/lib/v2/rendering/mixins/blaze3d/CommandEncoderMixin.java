@@ -29,7 +29,10 @@ public class CommandEncoderMixin implements ALRCommandEncoderExtension {
     }
 
     private ALRCommandEncoderBackendExtension alrBackend() {
-        return (ALRCommandEncoderBackendExtension) this.backend;
+        if (this.backend instanceof ALRCommandEncoderBackendExtension extension) {
+            return extension;
+        }
+        throw new UnsupportedOperationException("Unsupported RenderPearl backend: " + this.backend.getClass().getName());
     }
 
     @Override

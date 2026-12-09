@@ -118,19 +118,51 @@ if (providers.gradleProperty('recipeTests').isPresent()) {
 if (providers.gradleProperty('portSmoke').isPresent()) {
     neoForge.runs.client {
         systemProperty 'anvillib.portSmoke', 'true'
+        if (providers.gradleProperty('alrForceOcclusion').isPresent()) {
+            systemProperty 'alrOcclusionCullingForceImplementation', providers.gradleProperty('alrForceOcclusion').get()
+        }
+        if (providers.gradleProperty('graphicsBackend').isPresent()) {
+            programArguments.addAll('--graphicsBackend', providers.gradleProperty('graphicsBackend').get())
+        }
+        if (providers.gradleProperty('vulkanValidation').isPresent()) {
+            programArguments.add('--vulkanValidation')
+        }
+        if (providers.gradleProperty('vulkanAllowCpu').isPresent()) {
+            systemProperty 'renderpearl.vulkan.allowcpudevice', 'true'
+        }
         gameDirectory = layout.buildDirectory.dir('port-smoke-run')
     }
     def result = layout.buildDirectory.file('port-smoke-run/port-smoke-result.txt')
     def clientLog = layout.buildDirectory.file('port-smoke-run/logs/latest.log')
+    def requestedBackend = providers.gradleProperty('graphicsBackend')
     tasks.named('runClient') {
         doFirst { result.get().asFile.delete() }
         doLast {
             if (!result.get().asFile.isFile() || !result.get().asFile.text.startsWith('PASS ')) {
                 throw new GradleException('Port smoke verification failed; inspect the client log and port-smoke-result.txt')
             }
-            if (clientLog.get().asFile.readLines().any { line ->
-                line.contains('runBloomDraws boom!') || line.contains('ALRPostEffects BloomPostEffect')
-                    || line.contains('Could not compile') || (line.contains('OpenGL debug message:') && line.contains('type=ERROR'))
+            def logLines = clientLog.get().asFile.readLines()
+            if (requestedBackend.isPresent()) {
+                def expectedMarker = switch (requestedBackend.get()) {
+                    case 'vulkan' -> 'Using graphics backend Vulkan'
+                    case 'opengl' -> 'Using graphics backend OpenGL'
+                    default -> throw new GradleException("Unsupported graphicsBackend property: ${requestedBackend.get()}")
+                }
+                if (!logLines.any { it.contains(expectedMarker) }) {
+                    throw new GradleException("Expected '${expectedMarker}' in latest.log")
+                }
+            }
+            if (logLines.any { line ->
+                boolean isEarlyDisplayLeak = line.contains('VUID-vkDestroyDevice-device-05137')
+                    && (line.contains('name = ScreenSize UBO,') || line.contains('name = shared_error,'))
+                line.contains('runBloomDraws boom!')
+                    || line.contains('ALRPostEffects BloomPostEffect')
+                    || line.contains('Could not compile')
+                    || line.contains('Could not compile COMPUTE shader')
+                    || ((line.contains('Validation Error') || line.contains('VUID-')) && !isEarlyDisplayLeak)
+                    || line.contains('Hi-Z submission failed')
+                    || line.contains('Hi-Z readback failed')
+                    || (line.contains('OpenGL debug message:') && line.contains('type=ERROR'))
             }) {
                 throw new GradleException('Rendering reported an error during the port smoke test; inspect latest.log')
             }

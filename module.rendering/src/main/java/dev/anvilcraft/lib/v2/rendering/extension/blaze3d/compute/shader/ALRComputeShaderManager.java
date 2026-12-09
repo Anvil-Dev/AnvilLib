@@ -95,6 +95,14 @@ public class ALRComputeShaderManager extends SimplePreparableReloadListener<ALRC
         return ComputeShaderPreprocessor.process(this.source.source, location.withPrefix("shaders/"), defines);
     }
 
+    public VulkanCompiledComputeShader compileVulkanSpv(Identifier location, ShaderDefines defines) {
+        return ComputeShaderPreprocessor.compileToVulkanSpv(
+            this.source.source,
+            location.withPrefix("shaders/"),
+            defines
+        );
+    }
+
     @Nullable
     public ALRComputeProgramInstance getShader(ALRComputeProgramInstanceKey location) {
         return this.shaderInstanceMap.get(location);

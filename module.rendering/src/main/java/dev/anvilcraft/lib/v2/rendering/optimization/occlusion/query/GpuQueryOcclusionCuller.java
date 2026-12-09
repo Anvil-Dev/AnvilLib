@@ -147,6 +147,25 @@ public class GpuQueryOcclusionCuller implements OcclusionCuller {
 
     @Override
     public void close() throws Exception {
-
+        try {
+            if (this.previousFrameState != null) {
+                this.previousFrameState.close();
+                this.previousFrameState = null;
+            }
+            if (this.currentFrameState != null) {
+                this.currentFrameState.close();
+                this.currentFrameState = null;
+            }
+        } finally {
+            try {
+                this.sampleQueryPool.destroyAll();
+            } finally {
+                try {
+                    this.queryInstancePool.destroyAll();
+                } finally {
+                    QueryInstance.CreationContext.closeSharedVertexBuffer();
+                }
+            }
+        }
     }
 }

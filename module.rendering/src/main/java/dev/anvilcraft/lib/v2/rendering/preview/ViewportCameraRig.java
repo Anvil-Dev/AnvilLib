@@ -106,13 +106,16 @@ public class ViewportCameraRig {
      */
     public Matrix4f buildProjectionMatrix() {
         var projectionMatrix = new Matrix4f();
+        var device = com.mojang.blaze3d.systems.RenderSystem.tryGetDevice();
+        boolean zZeroToOne = device != null && device.getDeviceInfo().isZZeroToOne();
         projectionMatrix.setOrtho(
             viewport.x(),
             viewport.z(),
             viewport.y(),
             viewport.w(),
             -1000,
-            3000
+            3000,
+            zZeroToOne
         );
         return projectionMatrix;
     }
