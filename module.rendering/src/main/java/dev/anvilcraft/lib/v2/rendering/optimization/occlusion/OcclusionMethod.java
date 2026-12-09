@@ -16,7 +16,8 @@ public enum OcclusionMethod {
     GPU_QUERY {
         @Override
         public boolean isSupported(GpuDevice device) {
-            return device.getDeviceInfo().backendName().equals("OpenGL");
+            String backendName = device.getDeviceInfo().backendName();
+            return backendName.equals("OpenGL") || backendName.equals("Vulkan");
         }
 
         @Override

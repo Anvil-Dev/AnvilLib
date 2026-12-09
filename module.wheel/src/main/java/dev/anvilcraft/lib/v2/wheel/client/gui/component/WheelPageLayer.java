@@ -94,7 +94,7 @@ public final class WheelPageLayer {
 
     public static void clear(RenderTarget target) {
         RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-            Objects.requireNonNull(target.getColorTexture()), CLEAR_COLOR, Objects.requireNonNull(target.getDepthTexture()), 1);
+            Objects.requireNonNull(target.getColorTexture()), CLEAR_COLOR, Objects.requireNonNull(target.getDepthTexture()), RenderSystem.DEFAULT_DEPTH_CLEAR_VALUE);
     }
 
     public static void endFrame() {

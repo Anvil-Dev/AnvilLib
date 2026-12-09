@@ -176,6 +176,13 @@ public final class QueryInstance implements GpuReusableResource {
             return vertexBuffer;
         }
 
+        public static void closeSharedVertexBuffer() {
+            if (vertexBuffer != null) {
+                vertexBuffer.close();
+                vertexBuffer = null;
+            }
+        }
+
         private static void prepareMesh(CreationContext context) {
             float x0 = 0;
             float y0 = 0;

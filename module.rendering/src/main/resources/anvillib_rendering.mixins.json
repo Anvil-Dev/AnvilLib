@@ -30,6 +30,10 @@
     "blaze3d.gl.GlTextureMixin",
     "blaze3d.gl.GlProgramMixin",
     "blaze3d.gl.GlBackendMixin",
+    "blaze3d.vk.VulkanCommandEncoderMixin",
+    "blaze3d.vk.VulkanConstMixin",
+    "blaze3d.vk.VulkanDeviceMixin",
+    "blaze3d.vk.VulkanGpuTextureMixin",
     "features.FeaturePhaseMixin",
     "features.FeatureVertexOutputMixin"
   ],

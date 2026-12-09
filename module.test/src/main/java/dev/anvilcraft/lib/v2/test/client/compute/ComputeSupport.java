@@ -92,6 +92,7 @@ public class ComputeSupport {
 
     private final AddParamUbo addParam = new AddParamUbo();
     private final BlurParamUbo blurParam = new BlurParamUbo();
+    private boolean closed;
 
     public float[] add(float[] input, float f) {
         if (!ALRComputeCapabilities.isComputeSupported()) {
@@ -149,6 +150,9 @@ public class ComputeSupport {
     }
 
     public void resize(int width, int height) {
+        if (this.closed) {
+            return;
+        }
         outputTextureView.close();
         outputTexture.close();
         outputTexture = device.createTexture(
@@ -163,6 +167,9 @@ public class ComputeSupport {
     }
 
     public GpuTextureView computeBlur() {
+        if (this.closed) {
+            return outputTextureView;
+        }
         GpuTexture colorTexture = Minecraft.getInstance().gameRenderer.mainRenderTarget().getColorTexture();
         int width = colorTexture.getWidth(0);
         int height = colorTexture.getHeight(0);
@@ -231,6 +238,21 @@ public class ComputeSupport {
         }
     }
 
+
+    public void close() {
+        if (this.closed) {
+            return;
+        }
+        this.closed = true;
+        this.addInputSSBO.close();
+        this.addOutputSSBO.close();
+        this.addOutputCounter.close();
+        this.addParamUBO.close();
+        this.theSampler.close();
+        this.outputTextureView.close();
+        this.outputTexture.close();
+        this.blurParamUBO.close();
+    }
 
     public static void init() {
     }

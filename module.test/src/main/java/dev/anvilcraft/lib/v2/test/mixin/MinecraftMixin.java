@@ -32,4 +32,14 @@ public class MinecraftMixin {
         ComputeSupport.init();
     }
 
+    @Inject(
+        method = "close",
+        at = @At("HEAD")
+    )
+    private void anvillibTest$closeComputeSupport(CallbackInfo ci) {
+        if (ComputeSupport.INSTANCE != null) {
+            ComputeSupport.INSTANCE.close();
+        }
+    }
+
 }

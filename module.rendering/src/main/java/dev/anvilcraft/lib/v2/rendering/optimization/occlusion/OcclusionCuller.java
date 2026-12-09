@@ -99,8 +99,12 @@ public interface OcclusionCuller extends AutoCloseable{
 
         String forcedImpl = ALROptions.OCCLUSION_CULLING_FORCE_IMPL;
         if (forcedImpl != null) {
+            instance = null;
             try {
-                instance = OcclusionMethod.valueOf(forcedImpl).createInstance(device);
+                OcclusionMethod method = OcclusionMethod.valueOf(forcedImpl);
+                if (method.isSupported(device)) {
+                    instance = method.createInstance(device);
+                }
             } catch (IllegalArgumentException _) {
                 instance = null;
             }

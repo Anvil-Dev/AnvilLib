@@ -385,6 +385,15 @@ public final class SdfGraphics {
                             );
     }
 
+    @ApiStatus.Internal
+    public static void close() {
+        if (ubo != null) {
+            ubo.close();
+            ubo = null;
+        }
+        encoder = null;
+    }
+
     public static void debug(boolean enable) {
         SdfGraphics.debug = enable;
     }

@@ -167,7 +167,22 @@ vec4 LoadSrcImage(ivec2 uv)
 
 void StoreSrcMip(vec4 value, ivec2 uv, uint mip)
 {
-    imageStore(rw_input_downsample_src_mips[mip], uv, value);
+    switch (mip) {
+        case 0u: imageStore(rw_input_downsample_src_mips[0], uv, value); break;
+        case 1u: imageStore(rw_input_downsample_src_mips[1], uv, value); break;
+        case 2u: imageStore(rw_input_downsample_src_mips[2], uv, value); break;
+        case 3u: imageStore(rw_input_downsample_src_mips[3], uv, value); break;
+        case 4u: imageStore(rw_input_downsample_src_mips[4], uv, value); break;
+        case 5u: imageStore(rw_input_downsample_src_mips[5], uv, value); break;
+        case 6u: imageStore(rw_input_downsample_src_mips[6], uv, value); break;
+        case 7u: imageStore(rw_input_downsample_src_mips[7], uv, value); break;
+        case 8u: imageStore(rw_input_downsample_src_mips[8], uv, value); break;
+        case 9u: imageStore(rw_input_downsample_src_mips[9], uv, value); break;
+        case 10u: imageStore(rw_input_downsample_src_mips[10], uv, value); break;
+        case 11u: imageStore(rw_input_downsample_src_mips[11], uv, value); break;
+        case 12u: imageStore(rw_input_downsample_src_mips[12], uv, value); break;
+        default: break;
+    }
 }
 
 vec4 LoadMidMip(ivec2 uv)

@@ -88,6 +88,9 @@ public class GpuDeviceMixin implements ALRGpuDeviceExtension {
 
     @Unique
     private ALRGpuDeviceBackendExtension alrBackend() {
-        return ((ALRGpuDeviceBackendExtension) this.backend);
+        if (this.backend instanceof ALRGpuDeviceBackendExtension extension) {
+            return extension;
+        }
+        throw new UnsupportedOperationException("Unsupported RenderPearl backend: " + this.backend.getClass().getName());
     }
 }

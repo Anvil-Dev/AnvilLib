@@ -107,6 +107,7 @@ public final class PortSmokeClient {
         } catch (Throwable error) {
             finished = true;
             LOGGER.error("PORT_SMOKE_FAILED", error);
+            PortRenderingVerification.cleanup();
             try {
                 java.nio.file.Files.writeString(minecraft.gameDirectory.toPath().resolve("port-smoke-result.txt"), "FAIL " + error);
             } catch (java.io.IOException ignored) { }

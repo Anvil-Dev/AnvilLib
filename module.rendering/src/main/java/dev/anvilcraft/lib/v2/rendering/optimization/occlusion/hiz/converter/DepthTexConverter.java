@@ -67,8 +67,8 @@ public class DepthTexConverter implements AutoCloseable {
         this.convertSampler = gpuDevice.createSampler(
             AddressMode.CLAMP_TO_EDGE,
             AddressMode.CLAMP_TO_EDGE,
-            FilterMode.LINEAR,
-            FilterMode.LINEAR,
+            FilterMode.NEAREST,
+            FilterMode.NEAREST,
             1,
             OptionalDouble.empty()
         );
