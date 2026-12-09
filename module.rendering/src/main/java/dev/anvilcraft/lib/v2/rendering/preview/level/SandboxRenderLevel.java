@@ -76,6 +76,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 /**
@@ -92,6 +93,7 @@ public class SandboxRenderLevel extends Level implements BlockAndTintGetter {
     private final TransientEntitySectionManager<Entity> entitySectionManager = new TransientEntitySectionManager<>(
         Entity.class, new LevelCallbackCallbacks()
     );
+    private final AtomicInteger entityIdCounter = new AtomicInteger();
     private final ChunkSource chunkSource = new SandboxChunkProvider(this);
     private final Holder<Biome> biome;
     private final RegistryAccess registryAccess;
@@ -244,6 +246,15 @@ public class SandboxRenderLevel extends Level implements BlockAndTintGetter {
     @Override
     protected LevelEntityGetter<Entity> getEntities() {
         return this.entitySectionManager.getEntityGetter();
+    }
+
+    @Override
+    public int getNextEntityId() {
+        int id = 0;
+        while (id == 0 || this.getEntities().get(id) != null) {
+            id = this.entityIdCounter.updateAndGet(previous -> previous == Integer.MIN_VALUE ? -1 : previous - 1);
+        }
+        return id;
     }
 
     @Override
