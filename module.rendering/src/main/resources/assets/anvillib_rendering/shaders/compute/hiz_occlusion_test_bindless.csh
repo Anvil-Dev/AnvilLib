@@ -61,7 +61,7 @@ void main() {
     );
     vec2 minPixel = vec2(1e30);
     vec2 maxPixel = vec2(-1e30);
-    float nearestDepth = 1.0;
+    float nearestDepth = 0.0;
     bool projected = false;
 
     for (int i = 0; i < 8; ++i) {
