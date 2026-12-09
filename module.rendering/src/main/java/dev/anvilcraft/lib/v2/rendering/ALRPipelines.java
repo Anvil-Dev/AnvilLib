@@ -7,11 +7,12 @@ import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormatElement;
-import dev.anvilcraft.lib.v2.rendering.bloom.TransformsUbo;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -26,7 +27,7 @@ public class ALRPipelines {
         .withVertexShader(AnvilLibRendering.location("core/blit"))
         .withColorTargetState(ColorTargetState.DEFAULT)
         .withBindGroupLayout(BindGroupLayout.builder().withUniform("Transforms", UniformType.UNIFORM_BUFFER).build())
-        .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX).withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
+        .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX).withPrimitiveTopology(PrimitiveTopology.QUADS)
         .withBindGroupLayout(BindGroupLayout.builder().withUniform("DiffuseSampler", UniformType.COMBINED_IMAGE_SAMPLER).build())
         .withCull(false)
         .buildSnippet();
@@ -75,7 +76,7 @@ public class ALRPipelines {
         .withVertexShader(AnvilLibRendering.location("core/sdf_graphics"))
         .withFragmentShader(AnvilLibRendering.location("core/sdf_graphics"))
         .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
-        .withVertexBinding(0, SDF_GRAPHICS_FORMAT).withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
+        .withVertexBinding(0, SDF_GRAPHICS_FORMAT).withPrimitiveTopology(PrimitiveTopology.QUADS)
         .withBindGroupLayout(BindGroupLayout.builder().withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER).build())
         .withBindGroupLayout(BindGroupLayout.builder().withUniform("Projection", UniformType.UNIFORM_BUFFER).build())
         .withBindGroupLayout(BindGroupLayout.builder().withUniform("SDFParameters", UniformType.UNIFORM_BUFFER).build())
@@ -84,7 +85,7 @@ public class ALRPipelines {
 
     public static final RenderPipeline OCCLUSION_QUERY = RenderPipeline.builder()
         .withLocation(AnvilLibRendering.location("occlusion_query"))
-        .withVertexBinding(0, DefaultVertexFormat.POSITION).withPrimitiveTopology(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS)
+        .withVertexBinding(0, DefaultVertexFormat.POSITION).withPrimitiveTopology(PrimitiveTopology.QUADS)
         .withBindGroupLayout(BindGroupLayout.builder().withUniform("Transforms", UniformType.UNIFORM_BUFFER).build())
         .withVertexShader(AnvilLibRendering.location("core/occlusion_query"))
         .withFragmentShader(AnvilLibRendering.location("core/occlusion_query"))
@@ -93,20 +94,20 @@ public class ALRPipelines {
         .withCull(false)
         .build();
 
-    public static final net.minecraft.client.gui.GuiPipeline SDF_GRAPHICS_GUI =
-        net.minecraft.client.gui.GuiPipeline.of(() -> SDF_GRAPHICS);
+    public static final GuiPipeline SDF_GRAPHICS_GUI =
+        GuiPipeline.of(() -> SDF_GRAPHICS);
 
     @ApiStatus.Internal
     @SubscribeEvent
     public static void on(RegisterRenderPipelinesEvent event) {
-        event.registerStaticPipeline(GLITCH, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
-        event.registerStaticPipeline(BLUR, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
-        event.registerStaticPipeline(APPLY_BLOOM, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
-        event.registerStaticPipeline(DOWNSAMPLE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
-        event.registerStaticPipeline(UPSAMPLE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(GLITCH, RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(BLUR, RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(APPLY_BLOOM, RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(DOWNSAMPLE, RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(UPSAMPLE, RenderPassLayouts.COLOR_ONLY);
 
-        event.registerStaticPipeline(SDF_GRAPHICS, net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY);
+        event.registerStaticPipeline(SDF_GRAPHICS, RenderPassLayouts.COLOR_ONLY);
 
-        event.registerStaticPipeline(OCCLUSION_QUERY, net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(OCCLUSION_QUERY, RenderPassLayouts.COLOR_DEPTH);
     }
 }

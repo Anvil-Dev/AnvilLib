@@ -7,11 +7,9 @@ import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceBackendExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.NamedUniformAccess;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.ExtendedGpuTexture;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.bindless.BindlessTexturingSupport;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.bindless.TextureHandle;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.bindless.TextureResidentScope;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.gl.GlExtendedTextureConstants;
 import it.unimi.dsi.fastutil.objects.Object2ReferenceLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ReferenceMap;
 import org.jetbrains.annotations.ApiStatus;
@@ -58,10 +56,6 @@ public class GlBindlessTexturingSupport implements BindlessTexturingSupport {
         GlTextureHandle handle = this.imageHandleCache.get(cacheKey);
 
         int format = GlConst.toGlInternalId(glTexture.getFormat());
-
-        if (glTexture instanceof ExtendedGpuTexture ext) {
-            format = GlExtendedTextureConstants.toGlConst(ext.getActualFormat());
-        }
 
         if (handle == null) {
             long handleId = ARBBindlessTexture.glGetImageHandleARB(glTexture.glId(), level, layered, layer, format);

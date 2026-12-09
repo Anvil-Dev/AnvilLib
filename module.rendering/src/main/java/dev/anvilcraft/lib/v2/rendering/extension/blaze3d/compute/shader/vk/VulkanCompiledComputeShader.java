@@ -1,4 +1,4 @@
-package dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader;
+package dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.vk;
 
 import org.jetbrains.annotations.ApiStatus;
 

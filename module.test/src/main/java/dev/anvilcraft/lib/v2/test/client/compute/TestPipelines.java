@@ -26,7 +26,7 @@ public class TestPipelines {
         .withShaderStorage("Input")
         .withShaderStorage("Output")
         .withUniformBlock("AddParameter")
-        .withAtomicCounter("Counter")
+        .withShaderStorage("Counter")
         .withShader(AnvilLibTest.of("compute/add.csh"))
         .build();
 

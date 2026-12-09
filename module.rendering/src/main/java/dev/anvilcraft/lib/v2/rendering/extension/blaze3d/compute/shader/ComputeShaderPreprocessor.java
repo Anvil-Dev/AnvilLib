@@ -1,9 +1,12 @@
 package dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader;
 
 import com.mojang.blaze3d.pipeline.ShaderSource;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
+import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.vk.VulkanCompiledComputeShader;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.PointerBuffer;
@@ -18,21 +21,27 @@ import org.lwjgl.vulkan.VK12;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
 
-/** Uses the game's shaderc preprocessor/compiler and Spvc reflection for OpenGL and Vulkan compute shaders. */
+/**
+ * Uses the game's shaderc preprocessor/compiler and Spvc reflection for OpenGL and Vulkan compute shaders.
+ */
 final class ComputeShaderPreprocessor {
     private static final int SPV_EXECUTION_MODEL_GL_COMPUTE = 5;
     private static final int SPV_DECORATION_BINDING = 33;
     private static final int SPV_DECORATION_DESCRIPTOR_SET = 34;
 
-    private ComputeShaderPreprocessor() {}
+    private ComputeShaderPreprocessor() {
+    }
 
     static String process(Map<Identifier, String> sources, Identifier id, ShaderDefines defines) {
-        return processWithTarget(sources, id, defines, Shaderc.shaderc_target_env_opengl, Shaderc.shaderc_env_version_opengl_4_5);
+        return processWithTarget(
+            sources,
+            id,
+            defines,
+            Shaderc.shaderc_target_env_opengl,
+            Shaderc.shaderc_env_version_opengl_4_5
+        );
     }
 
     static VulkanCompiledComputeShader compileToVulkanSpv(
@@ -47,25 +56,16 @@ final class ComputeShaderPreprocessor {
             Shaderc.shaderc_target_env_vulkan,
             Shaderc.shaderc_env_version_vulkan_1_2
         );
-        String vulkanGlsl = VulkanComputeGlslNormalizer.normalize(preprocessed);
-        byte[] spirvBytes = compileGlslToVulkanSpvBytes(id, vulkanGlsl);
+        byte[] spirvBytes = compileGlslToVulkanSpvBytes(id, preprocessed);
         List<VulkanCompiledComputeShader.ReflectedBinding> bindings = reflectSpirvBindings(id, spirvBytes);
         return new VulkanCompiledComputeShader(spirvBytes, bindings);
     }
 
-    private static String processWithTarget(
+    private static ShadercIncludeResolve createIncludeResolve(
         Map<Identifier, String> sources,
-        Identifier id,
-        ShaderDefines defines,
-        int targetEnv,
-        int envVersion
+        List<ShaderSource.CachedIncludeSource> allocated
     ) {
-        String source = sources.get(id);
-        if (source == null) throw new IllegalArgumentException("Missing compute shader: " + id);
-        List<ShaderSource.CachedIncludeSource> allocated = new ArrayList<>();
-        long compiler = Shaderc.shaderc_compiler_initialize();
-        long options = Shaderc.shaderc_compile_options_initialize();
-        try (ShadercIncludeResolve resolver = ShadercIncludeResolve.create((user, requested, kind, requesting, depth) -> {
+        return ShadercIncludeResolve.create((user, requested, kind, requesting, depth) -> {
             String path = MemoryUtil.memUTF8(requested);
             Identifier include;
             if (kind == Shaderc.shaderc_include_type_relative && !path.contains(":")) {
@@ -80,13 +80,37 @@ final class ComputeShaderPreprocessor {
                 : ShaderSource.CachedIncludeSource.create(include, normalizeIncludes(text));
             allocated.add(result);
             return result.includeResultPtr();
-        }); ShadercIncludeResultRelease release = ShadercIncludeResultRelease.create((user, result) -> {})) {
+        });
+    }
+
+    private static String processWithTarget(
+        Map<Identifier, String> sources,
+        Identifier id,
+        ShaderDefines defines,
+        int targetEnv,
+        int envVersion
+    ) {
+        String source = sources.get(id);
+        if (source == null) throw new IllegalArgumentException("Missing compute shader: " + id);
+        List<ShaderSource.CachedIncludeSource> allocated = new ArrayList<>();
+        long compiler = Shaderc.shaderc_compiler_initialize();
+        long options = Shaderc.shaderc_compile_options_initialize();
+        ShadercIncludeResultRelease release = ShadercIncludeResultRelease.create((_, _) -> {
+        });
+        //noinspection TryFinallyCanBeTryWithResources
+        try (ShadercIncludeResolve resolver = createIncludeResolve(sources, allocated)) {
             Shaderc.shaderc_compile_options_set_target_env(options, targetEnv, envVersion);
-            defines.values().forEach((name, value) -> Shaderc.shaderc_compile_options_add_macro_definition(options, name, value));
+            defines.values().forEach((name, value) -> Shaderc.shaderc_compile_options_add_macro_definition(
+                options,
+                name,
+                value
+            ));
             defines.flags().forEach(name -> Shaderc.shaderc_compile_options_add_macro_definition(options, name, ""));
             Shaderc.shaderc_compile_options_set_include_callbacks(options, resolver, release, 0L);
-            long result = Shaderc.shaderc_compile_into_preprocessed_text(compiler, normalizeIncludes(source),
-                Shaderc.shaderc_compute_shader, id.toString(), "main", options);
+            long result = Shaderc.shaderc_compile_into_preprocessed_text(
+                compiler, normalizeIncludes(source),
+                Shaderc.shaderc_compute_shader, id.toString(), "main", options
+            );
             try {
                 if (Shaderc.shaderc_result_get_compilation_status(result) != Shaderc.shaderc_compilation_status_success) {
                     throw new IllegalStateException(Shaderc.shaderc_result_get_error_message(result));
@@ -99,6 +123,7 @@ final class ComputeShaderPreprocessor {
             allocated.forEach(ShaderSource.CachedIncludeSource::close);
             Shaderc.shaderc_compile_options_release(options);
             Shaderc.shaderc_compiler_release(compiler);
+            release.close();
         }
     }
 
@@ -110,21 +135,6 @@ final class ComputeShaderPreprocessor {
                 options,
                 Shaderc.shaderc_target_env_vulkan,
                 Shaderc.shaderc_env_version_vulkan_1_2
-            );
-            Shaderc.shaderc_compile_options_set_binding_base(
-                options,
-                Shaderc.shaderc_uniform_kind_buffer,
-                VulkanComputeBindingLayout.UBO_BASE
-            );
-            Shaderc.shaderc_compile_options_set_binding_base(
-                options,
-                Shaderc.shaderc_uniform_kind_storage_buffer,
-                VulkanComputeBindingLayout.SSBO_BASE
-            );
-            Shaderc.shaderc_compile_options_set_binding_base(
-                options,
-                Shaderc.shaderc_uniform_kind_image,
-                VulkanComputeBindingLayout.IMAGE_BASE
             );
 
             long result = Shaderc.shaderc_compile_into_spv(
@@ -227,6 +237,16 @@ final class ComputeShaderPreprocessor {
                     bindings
                 );
                 bindings.sort(Comparator.comparingInt(VulkanCompiledComputeShader.ReflectedBinding::binding));
+                for (int i = 1; i < bindings.size(); i++) {
+                    var previous = bindings.get(i - 1);
+                    var current = bindings.get(i);
+                    if (previous.binding() == current.binding()) {
+                        throw new IllegalStateException(
+                            "Duplicate descriptor binding " + current.binding() + " in compute shader " + id
+                                + ": '" + previous.name() + "' and '" + current.name() + "'"
+                        );
+                    }
+                }
                 return List.copyOf(bindings);
             }
         } finally {

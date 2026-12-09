@@ -362,12 +362,12 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
                     pass.setPipeline(ALRComputePipelines.HIZ_OCCLUSION_TEST);
                 }
                 pass.bindUniformBlock(0, slot.testCBBuffer.slice());
-                pass.bindShaderStorage(0, slot.inputBuffer.slice());
-                pass.bindShaderStorage(1, slot.outputBuffer.slice());
+                pass.bindShaderStorage(1, slot.inputBuffer.slice());
+                pass.bindShaderStorage(2, slot.outputBuffer.slice());
                 if (this.bindlessTexturing) {
                     pass.bindBindlessImageArray("uInputs", textures);
                 } else {
-                    pass.bindArrayOfTexture(0, textures, true, false);
+                    pass.bindArrayOfTexture(3, textures, true, false);
                 }
                 pass.dispatchWorkgroups(Math.ceilDiv(elementCount, 32), 1, 1);
                 pass.memoryBarrier(MemoryBarrierFlag.SHADER_STORAGE_BARRIER, MemoryBarrierFlag.BUFFER_UPDATE_BARRIER);

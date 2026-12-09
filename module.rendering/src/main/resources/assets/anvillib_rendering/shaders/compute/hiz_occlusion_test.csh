@@ -18,22 +18,22 @@ layout(std140, binding = 0) uniform CB {
     mat4 CameraMat;// new Matrix4f(CameraRenderState#viewRotationMatrix)
 } cbOcclusionTest;
 
-layout(std430, binding = 0) buffer ShaderInput {
+layout(std430, binding = 1) buffer ShaderInput {
     ivec2 mipLayers[MAX_MIP_LEVELS + 1];
     AABB aabbs[];
 };
 
-layout(std430, binding = 1) buffer ShaderOutput {
+layout(std430, binding = 2) buffer ShaderOutput {
     int result[];
 };
 
+layout(binding = 3, r32f) readonly uniform image2D uInputs[MAX_MIP_LEVELS + 1];
+
 #ifdef HIZ_DEBUG
-layout(std430, binding = 2) buffer ShaderDebug {
+layout(std430, binding = 4) buffer ShaderDebug {
     vec4 debugs[];
 };
 #endif
-
-layout(binding = 0, r32f) readonly uniform image2D uInputs[MAX_MIP_LEVELS + 1];
 
 layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
 
@@ -52,7 +52,7 @@ float loadHiZ(int mip, ivec2 coord) {
         case 10: return imageLoad(uInputs[10], coord).r;
         case 11: return imageLoad(uInputs[11], coord).r;
         case 12: return imageLoad(uInputs[12], coord).r;
-        default: return 1.0;
+        default: return 0.0;
     }
 }
 
@@ -79,7 +79,7 @@ void main() {
     );
     vec2 minPixel = vec2(1e30);
     vec2 maxPixel = vec2(-1e30);
-    float nearestDepth = 1.0;
+    float nearestDepth = 0.0;
     bool projected = false;
 
     for (int i = 0; i < 8; ++i) {
@@ -94,7 +94,7 @@ void main() {
         minPixel = min(minPixel, pixel);
         maxPixel = max(maxPixel, pixel);
         float depth = cbOcclusionTest.cameraPos.w > 0.5 ? ndc.z : ndc.z * 0.5 + 0.5;
-        nearestDepth = min(nearestDepth, 1.0 - depth);
+        nearestDepth = max(nearestDepth, depth);
         projected = true;
     }
 
@@ -149,7 +149,7 @@ void main() {
     int visible = 0;
     for (int y = lo.y; y <= hi.y && visible == 0; ++y) {
         for (int x = lo.x; x <= hi.x; ++x) {
-            if (nearestDepth <= loadHiZ(mip, ivec2(x, y))){
+            if (nearestDepth >= loadHiZ(mip, ivec2(x, y))){
                 visible = 1;
                 break;
             }

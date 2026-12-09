@@ -1,14 +1,12 @@
 package dev.anvilcraft.lib.v2.rendering.mixins.blaze3d.vk;
 
 import com.mojang.renderpearl.api.device.DeviceInfo;
-import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanInstance;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceBackendExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRHICapabilities;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRHIHeuristics;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ExtendedTextureFormat;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.ALRComputePipeline;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.vk.VulkanComputeDeviceAccess;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.vk.VulkanComputeEncoderAccess;
@@ -16,12 +14,11 @@ import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.vk.Vul
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeProgramInstance;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeProgramInstanceKey;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeShaderManager;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.VulkanCompiledComputeShader;
+import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.vk.VulkanCompiledComputeShader;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.query.GpuQueryObject;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.query.vk.VulkanOcclusionQueryAllocator;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.query.vk.VulkanSamplesQuery;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.bindless.BindlessTexturingSupport;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.vk.VulkanExtendedTexture;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.util.Util;
@@ -192,29 +189,6 @@ public abstract class VulkanDeviceMixin implements ALRGpuDeviceBackendExtension,
             this.alr$heuristics = new ALRHIHeuristics(windowsIntel);
         }
         return this.alr$heuristics;
-    }
-
-    @Override
-    public GpuTexture alrCreateExtendedTexture(
-        @Nullable String label,
-        @GpuTexture.Usage int usage,
-        ExtendedTextureFormat format,
-        int width,
-        int height,
-        int depthOrLayers,
-        int mipLevels
-    ) {
-        String resolvedLabel = label != null ? label : "alr-extended-texture";
-        return new VulkanExtendedTexture(
-            this.alrVulkanDevice(),
-            usage,
-            resolvedLabel,
-            format,
-            width,
-            height,
-            depthOrLayers,
-            mipLevels
-        );
     }
 
     @Override

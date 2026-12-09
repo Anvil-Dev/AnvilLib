@@ -62,21 +62,6 @@ public class GpuDeviceMixin implements ALRGpuDeviceExtension {
     }
 
     @Override
-    public GpuTexture alrCreateExtendedTexture(
-        @Nullable String label,
-        @GpuTexture.Usage int usage,
-        ExtendedTextureFormat format,
-        int width,
-        int height,
-        int depthOrLayers,
-        int mipLevels
-    ){
-        return alrBackend().alrCreateExtendedTexture(
-            label, usage, format, width, height, depthOrLayers, mipLevels
-        );
-    }
-
-    @Override
     public int alrGetUniformLocation(ALRComputeProgramInstance program, ALRComputePipeline owner, String name) {
         return alrBackend().alrGetUniformLocation(program, owner, name);
     }

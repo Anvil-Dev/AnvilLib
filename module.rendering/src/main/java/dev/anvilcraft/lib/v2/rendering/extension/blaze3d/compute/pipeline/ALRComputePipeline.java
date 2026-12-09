@@ -3,7 +3,6 @@ package dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline;
 import com.google.common.collect.ImmutableList;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.BindlessImageArrayBinding;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.ComputeBindingLayout;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.AtomicCounterBinding;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.ImageArrayBinding;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.ImageBinding;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.ShaderStorageBinding;
@@ -207,10 +206,6 @@ public final class ALRComputePipeline {
 
         public Builder withShaderStorage(String name) {
             return this.withBinding(new ShaderStorageBinding(name));
-        }
-
-        public Builder withAtomicCounter(String name) {
-            return this.withBinding(new AtomicCounterBinding(name));
         }
 
         public ALRComputePipeline build() {

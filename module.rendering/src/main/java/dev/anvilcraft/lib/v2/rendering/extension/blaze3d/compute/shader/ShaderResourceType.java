@@ -4,6 +4,5 @@ public enum ShaderResourceType {
     TEXTURE_OR_IMAGE,
 //    IMAGE,
     UNIFORM_BLOCK,
-    SHADER_STORAGE,
-    ATOMIC_COUNTER
+    SHADER_STORAGE
 }

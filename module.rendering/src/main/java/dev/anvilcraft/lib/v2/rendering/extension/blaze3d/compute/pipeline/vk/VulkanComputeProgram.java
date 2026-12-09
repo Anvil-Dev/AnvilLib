@@ -4,7 +4,7 @@ import com.mojang.renderpearl.backend.vulkan.Destroyable;
 import com.mojang.renderpearl.backend.vulkan.VulkanDebug;
 import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
 import com.mojang.renderpearl.backend.vulkan.VulkanUtils;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.VulkanCompiledComputeShader;
+import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.vk.VulkanCompiledComputeShader;
 import org.jetbrains.annotations.ApiStatus;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;

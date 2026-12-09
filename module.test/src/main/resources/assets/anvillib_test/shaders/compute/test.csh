@@ -21,7 +21,9 @@ layout(std430, binding = 2) writeonly buffer Output {
 
 layout(binding = 3, rgba8) uniform image2D Img;
 
-layout(binding = 4, offset = 0) uniform atomic_uint InvocationCounter;
+layout(std430, binding = 4) buffer InvocationCounter {
+    uint invocationCount;
+};
 
 layout(binding = 5) uniform sampler2D TestTex;
 
@@ -40,5 +42,5 @@ void main() {
 
     b.result[idx] = sampled;
 
-    atomicCounterIncrement(InvocationCounter);
+    atomicAdd(invocationCount, 1u);
 }

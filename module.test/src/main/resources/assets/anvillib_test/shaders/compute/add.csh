@@ -15,7 +15,9 @@ layout(std140, binding = 2) uniform AddParameter {
     int arraySize;
 };
 
-layout(binding = 3) uniform atomic_uint Counter;
+layout(std430, binding = 3) buffer Counter {
+    uint count;
+};
 
 void main() {
     uint idx = gl_GlobalInvocationID.x;
@@ -23,5 +25,5 @@ void main() {
         return;
     }
     b.data[idx] = a.data[idx] + f1;
-    atomicCounterIncrement(Counter);
+    atomicAdd(count, 1u);
 }

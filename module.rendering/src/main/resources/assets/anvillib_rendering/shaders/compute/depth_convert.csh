@@ -27,7 +27,7 @@ void main() {
         result = vec4(uPadValue, 0, 0, 1);
     } else {
         // Minecraft uses reversed depth; keep the Hi-Z pyramid in conventional depth.
-        result = vec4(1.0 - texelFetch(Input, idx, 0).r, 0.0, 0.0, 1.0);
+        result = vec4(texelFetch(Input, idx, 0).r, 0.0, 0.0, 1.0);
     }
     imageStore(Output, idx, vec4(result.r, 0.0, 0.0, 1.0));
 }

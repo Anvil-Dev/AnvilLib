@@ -14,8 +14,7 @@ import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindin
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.TextureBinding;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeProgramInstance;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.ALRComputeShaderManager;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.VulkanCompiledComputeShader;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.VulkanComputeBindingLayout;
+import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.shader.vk.VulkanCompiledComputeShader;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.texture.vk.VulkanComputeTextureAccess;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -47,6 +46,7 @@ public final class VulkanComputePassBackend implements ALRComputePassBackend {
     private ALRComputePipeline pipeline;
     @Nullable
     private VulkanComputeProgram program;
+    private boolean dispatched;
     private boolean closed;
 
     public VulkanComputePassBackend(VulkanDevice device, VulkanCommandEncoder encoder) {
@@ -87,6 +87,7 @@ public final class VulkanComputePassBackend implements ALRComputePassBackend {
     public void dispatchWorkgroups(int groupCountX, int groupCountY, int groupCountZ) {
         VkCommandBuffer cmd = this.bindAndPrepare();
         VK12.vkCmdDispatch(cmd, groupCountX, groupCountY, groupCountZ);
+        this.dispatched = true;
     }
 
     @Override
@@ -96,6 +97,7 @@ public final class VulkanComputePassBackend implements ALRComputePassBackend {
             throw new IllegalStateException("Expected VulkanGpuBuffer for indirect compute dispatch, got " + buffer.buffer());
         }
         VK12.vkCmdDispatchIndirect(cmd, vkBuffer.vkBuffer(), buffer.offset());
+        this.dispatched = true;
     }
 
     @Override
@@ -107,37 +109,31 @@ public final class VulkanComputePassBackend implements ALRComputePassBackend {
     @Override
     public void bindTexture(int bindingPoint, TextureBinding.SamplerAndTexture resource) {
         this.assertOpen();
-        this.sampledTextures.put(VulkanComputeBindingLayout.TEXTURE_BASE + bindingPoint, resource);
+        this.sampledTextures.put(bindingPoint, resource);
     }
 
     @Override
     public void bindImage(int bindingPoint, GpuTexture resource, boolean read, boolean write) {
         this.assertOpen();
-        this.storageImages.put(VulkanComputeBindingLayout.IMAGE_BASE + bindingPoint, List.of(resource));
+        this.storageImages.put(bindingPoint, List.of(resource));
     }
 
     @Override
     public void bindUniformBlock(int bindingPoint, GpuBufferSlice resource) {
         this.assertOpen();
-        this.uniformBuffers.put(VulkanComputeBindingLayout.UBO_BASE + bindingPoint, resource);
+        this.uniformBuffers.put(bindingPoint, resource);
     }
 
     @Override
     public void bindShaderStorage(int bindingPoint, GpuBufferSlice resource) {
         this.assertOpen();
-        this.storageBuffers.put(VulkanComputeBindingLayout.SSBO_BASE + bindingPoint, resource);
-    }
-
-    @Override
-    public void bindAtomicCounter(int bindingPoint, GpuBufferSlice resource) {
-        this.assertOpen();
-        this.storageBuffers.put(VulkanComputeBindingLayout.ATOMIC_BASE + bindingPoint, resource);
+        this.storageBuffers.put(bindingPoint, resource);
     }
 
     @Override
     public void bindArrayOfTexture(int bindingPoint, List<GpuTexture> resource, boolean read, boolean write) {
         this.assertOpen();
-        this.storageImages.put(VulkanComputeBindingLayout.IMAGE_BASE + bindingPoint, List.copyOf(resource));
+        this.storageImages.put(bindingPoint, List.copyOf(resource));
     }
 
     @Override
@@ -162,6 +158,12 @@ public final class VulkanComputePassBackend implements ALRComputePassBackend {
         this.storageImages.clear();
         this.pipeline = null;
         this.program = null;
+        if (this.dispatched) {
+            this.encoderAccess.alrAssertNotInRenderPass();
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                VulkanCommandEncoder.memoryBarrier(this.encoderAccess.alrCommandBuffer(), stack);
+            }
+        }
     }
 
     private VkCommandBuffer bindAndPrepare() {

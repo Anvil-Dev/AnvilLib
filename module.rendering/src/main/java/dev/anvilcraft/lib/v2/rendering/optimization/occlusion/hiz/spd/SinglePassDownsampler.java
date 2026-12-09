@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.rendering.optimization.occlusion.hiz.spd;
 
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
@@ -13,7 +14,6 @@ import dev.anvilcraft.lib.v2.rendering.ALROptions;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRCommandEncoderExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRHICapabilities;
-import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ExtendedTextureFormat;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.MemoryBarrierFlag;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.ALRComputePass;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.pipeline.bindings.TextureBinding;
@@ -44,6 +44,7 @@ import java.util.OptionalDouble;
 /// The last tile consists of the 1x1 output from all thread groups.
 ///
 /// This way it is possible to reduce a 4096x4096 texture to 1x1 in a single dispatch call.
+@SuppressWarnings("resource")
 @ApiStatus.Internal
 public class SinglePassDownsampler implements AutoCloseable {
     private final Logger logger = LoggerFactory.getLogger("SinglePassDownsampler");
@@ -180,10 +181,10 @@ public class SinglePassDownsampler implements AutoCloseable {
             mipLayer.x = mipW;
             mipLayer.y = mipH;
 
-            GpuTexture texture = this.gpuDeviceExtension.alrCreateExtendedTexture(
+            GpuTexture texture = this.gpuDevice.createTexture(
                 "HierarchicalZ Mip Chain Image #" + i,
                 GpuTexture.USAGE_COPY_SRC | GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING,
-                ExtendedTextureFormat.R32F,
+                GpuFormat.R32_FLOAT,
                 mipW,
                 mipH,
                 1,
@@ -256,10 +257,10 @@ public class SinglePassDownsampler implements AutoCloseable {
                 pass.setPipeline(ALRComputePipelines.FFX_SPD_DOWNSAMPLE_PASS_NO_LDS);
             }
             pass.bindUniformBlock(0, spdParamsBuffer.slice());
-            pass.bindTexture(0, new TextureBinding.SamplerAndTexture(this.inputSampler, source));
-            pass.bindShaderStorage(0, spdGlobalAtomicCounterBuffer.slice());
-            pass.bindImage(1, midTex, true, true);
-            pass.bindArrayOfTexture(2, textures, true, true);
+            pass.bindTexture(1, new TextureBinding.SamplerAndTexture(this.inputSampler, source));
+            pass.bindImage(2, midTex, true, true);
+            pass.bindArrayOfTexture(3, textures, true, true);
+            pass.bindShaderStorage(4, spdGlobalAtomicCounterBuffer.slice());
 
             pass.dispatchWorkgroups(dispatchDimensionX, dispatchDimensionY, 1);
 
@@ -292,9 +293,9 @@ public class SinglePassDownsampler implements AutoCloseable {
                 pass.setPipeline(ALRComputePipelines.FFX_SPD_DOWNSAMPLE_PASS_BINDLESS_NO_LDS);
             }
             pass.bindUniformBlock(0, spdParamsBuffer.slice());
-            pass.bindTexture(0, new TextureBinding.SamplerAndTexture(this.inputSampler, source));
-            pass.bindShaderStorage(0, spdGlobalAtomicCounterBuffer.slice());
-            pass.bindImage(1, midTex, true, true);
+            pass.bindTexture(1, new TextureBinding.SamplerAndTexture(this.inputSampler, source));
+            pass.bindImage(2, midTex, true, true);
+            pass.bindShaderStorage(3, spdGlobalAtomicCounterBuffer.slice());
             pass.bindBindlessImageArray("rw_input_downsample_src_mips", textures);
 
             pass.dispatchWorkgroups(dispatchDimensionX, dispatchDimensionY, 1);
