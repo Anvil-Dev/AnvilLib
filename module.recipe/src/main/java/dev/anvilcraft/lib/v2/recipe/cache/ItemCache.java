@@ -341,7 +341,7 @@ public class ItemCache {
         Iterable<Holder<BlockEntityType<?>>> tagOrEmpty = BuiltInRegistries.BLOCK_ENTITY_TYPE.getTagOrEmpty(LibBlockEntityTags.ITEM_CACHE);
         List<ResourceKey<BlockEntityType<?>>> keys = new ArrayList<>();
         for (Holder<BlockEntityType<?>> holder : tagOrEmpty) {
-            ResourceKey<BlockEntityType<?>> key = holder.getKey();
+            ResourceKey<BlockEntityType<?>> key = holder.key();
             keys.add(key);
         }
         inTag = blockEntity -> {

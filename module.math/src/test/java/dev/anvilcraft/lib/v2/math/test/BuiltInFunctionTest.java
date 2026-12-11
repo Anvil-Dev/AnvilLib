@@ -236,9 +236,9 @@ class BuiltInFunctionTest {
             LibFunctionTypes.LAMBDA
         )) {
             assertEquals(
-                holder.getKey(),
-                LibRegistries.FUNCTION_TYPE.getResourceKey(IFunction.typeOf(holder.getKey())).orElseThrow(),
-                () -> "type() 与注册键对不上: " + holder.getKey()
+                holder.key(),
+                LibRegistries.FUNCTION_TYPE.getResourceKey(IFunction.typeOf(holder.key())).orElseThrow(),
+                () -> "type() 与注册键对不上: " + holder.key()
             );
         }
     }

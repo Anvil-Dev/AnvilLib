@@ -151,7 +151,7 @@ public class CreativeTabBuilder<P> extends AbstractBuilder<CreativeModeTab, Crea
     public final CreativeTabBuilder<P> withTabsBefore(DeferredHolder<CreativeModeTab, CreativeModeTab>... tabs) {
         @SuppressWarnings("unchecked") ResourceKey<CreativeModeTab>[] array = (ResourceKey<CreativeModeTab>[]) new ResourceKey[tabs.length];
         for (int i = 0; i < tabs.length; i++) {
-            array[i] = tabs[i].getKey();
+            array[i] = tabs[i].key();
         }
         this.withTabsBefore(array);
         return this;
@@ -161,7 +161,7 @@ public class CreativeTabBuilder<P> extends AbstractBuilder<CreativeModeTab, Crea
     public final CreativeTabBuilder<P> withTabsAfter(DeferredHolder<CreativeModeTab, CreativeModeTab>... tabs) {
         @SuppressWarnings("unchecked") ResourceKey<CreativeModeTab>[] array = (ResourceKey<CreativeModeTab>[]) new ResourceKey[tabs.length];
         for (int i = 0; i < tabs.length; i++) {
-            array[i] = tabs[i].getKey();
+            array[i] = tabs[i].key();
         }
         this.withTabsAfter(array);
         return this;

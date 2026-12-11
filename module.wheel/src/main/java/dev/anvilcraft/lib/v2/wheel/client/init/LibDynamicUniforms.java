@@ -9,7 +9,7 @@ import dev.anvilcraft.lib.v2.rendering.foundation.buffers.DynamicUniformStorage;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderHudEvent;
 import org.joml.Vector2fc;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -102,7 +102,7 @@ public class LibDynamicUniforms {
     }
 
     @SubscribeEvent
-    public static void endFrame(RenderGuiEvent.Post event) {
+    public static void endFrame(RenderHudEvent.Post event) {
         AnvilLibWheel.getLibDynamicUniforms().reset();
     }
 

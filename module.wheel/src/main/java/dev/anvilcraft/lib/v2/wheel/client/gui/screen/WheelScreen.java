@@ -24,8 +24,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix4f;
@@ -198,8 +198,8 @@ public class WheelScreen extends Screen {
     }
 
     @SubscribeEvent
-    public static void hideFocusCrosshair(RenderGuiLayerEvent.Pre event) {
-        if (event.getName().equals(VanillaGuiLayers.CROSSHAIR) && Minecraft.getInstance().gui.screen() instanceof WheelScreen screen
+    public static void hideFocusCrosshair(RenderHudLayerEvent.Pre event) {
+        if (event.getName().equals(VanillaHudLayers.CROSSHAIR) && Minecraft.getInstance().gui.screen() instanceof WheelScreen screen
             && (screen.focusProgress > 0 || screen.minecraft.hasControlDown())) {
             event.setCanceled(true);
         }

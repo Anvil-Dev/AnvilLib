@@ -54,6 +54,11 @@ public class MenuEntry<T extends AbstractContainerMenu> extends RegistryEntry<Me
     }
 
     public void open(ServerPlayer player, Component displayName, MenuConstructor provider, Consumer<RegistryFriendlyByteBuf> extraData) {
-        player.openMenu(new SimpleMenuProvider(provider, displayName), extraData);
+        player.openMenu(new SimpleMenuProvider(provider, displayName) {
+            @Override
+            public void writeClientSideData(ServerPlayer player, AbstractContainerMenu menu, RegistryFriendlyByteBuf buffer) {
+                extraData.accept(buffer);
+            }
+        });
     }
 }

@@ -57,7 +57,7 @@ public record NamedFunction(String name) implements IFunction {
 
     @Override
     public IFunction.Type<? extends IFunction> type() {
-        return IFunction.typeOf(LibFunctionTypes.NAMED.getKey());
+        return IFunction.typeOf(LibFunctionTypes.NAMED.key());
     }
 
     public static class Type implements IFunction.Type<NamedFunction> {
