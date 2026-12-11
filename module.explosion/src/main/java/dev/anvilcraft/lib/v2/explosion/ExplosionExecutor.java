@@ -47,8 +47,8 @@ public class ExplosionExecutor {
     /// 脆弱的方块列表，在范围内的这些方块会被完全破坏
     @SuppressWarnings("deprecation")
     private List<Predicate<Block>> frangibleBlocks = new ArrayList<>(List.of(
-        block -> block.builtInRegistryHolder().is(Tags.Blocks.GLASS_BLOCKS),
-        block -> block.builtInRegistryHolder().is(Tags.Blocks.GLASS_PANES),
+        block -> block.builtInRegistryHolder().is(Tags.BlockItems.GLASS_BLOCKS.block()),
+        block -> block.builtInRegistryHolder().is(Tags.BlockItems.GLASS_PANES.block()),
         block -> block.builtInRegistryHolder().is(BlockTags.LEAVES),
         block -> block.builtInRegistryHolder().is(BlockTags.REPLACEABLE)
     ));

@@ -7,10 +7,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import net.neoforged.neoforge.client.gui.GuiLayer;
+import net.neoforged.neoforge.client.gui.HudLayer;
 import org.jspecify.annotations.NonNull;
 
-public class SdfGraphicsLayer implements GuiLayer {
+public class SdfGraphicsLayer implements HudLayer {
 
     public static final Identifier LOCATION = AnvilLibTest.of("sdf_graphics");
 

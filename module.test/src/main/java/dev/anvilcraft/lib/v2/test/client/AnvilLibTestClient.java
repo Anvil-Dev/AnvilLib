@@ -17,7 +17,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
 import java.util.Arrays;
@@ -43,7 +43,7 @@ public class AnvilLibTestClient {
     }
 
     @SubscribeEvent
-    public static void onRegisterGuiLayers(RegisterGuiLayersEvent e) {
+    public static void onRegisterGuiLayers(RegisterHudLayersEvent e) {
         e.registerAboveAll(SdfGraphicsLayer.LOCATION, new SdfGraphicsLayer());
     }
 

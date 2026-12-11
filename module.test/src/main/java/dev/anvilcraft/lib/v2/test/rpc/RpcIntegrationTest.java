@@ -36,7 +36,7 @@ public class RpcIntegrationTest {
     @SubscribeEvent
     public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!ENABLE_AUTO_TEST) return;
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        ServerPlayer player = event.getEntity();
 
         LOGGER.info("Starting RPC integration test for player: {}", player.getName().getString());
         TestRpcMethods.clearLog();

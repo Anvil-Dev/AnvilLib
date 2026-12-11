@@ -1,6 +1,6 @@
 [versions]
 minecraft = "26.4"
-neoForge = "26.4.0.0-beta"
+neoForge = "26.4.0.16-beta"
 modDevGradle = "2.0.150"
 lombok = "9.2.0"
 machete = "2.0.1"

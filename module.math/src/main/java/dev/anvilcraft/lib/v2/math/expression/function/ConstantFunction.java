@@ -68,7 +68,7 @@ public record ConstantFunction(double value) implements IFunction {
 
     @Override
     public IFunction.Type<? extends IFunction> type() {
-        return IFunction.typeOf(LibFunctionTypes.CONSTANT.getKey());
+        return IFunction.typeOf(LibFunctionTypes.CONSTANT.key());
     }
 
     public static class Type implements IFunction.Type<ConstantFunction> {

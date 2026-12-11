@@ -9,7 +9,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
 import java.util.List;
 import java.util.Optional;
@@ -172,16 +171,7 @@ public final class CreativeVariantPickerOverlay {
         try {
             graphics.nextStratum();
             graphics.item(stack, itemX, itemY);
-            Font itemFont = IClientItemExtensions.of(stack).getFont(
-                stack,
-                IClientItemExtensions.FontContext.ITEM_COUNT
-            );
-            graphics.itemDecorations(
-                itemFont == null ? Minecraft.getInstance().font : itemFont,
-                stack,
-                itemX,
-                itemY
-            );
+            graphics.itemDecorations(Minecraft.getInstance().font, stack, itemX, itemY);
         } finally {
             graphics.pose().popMatrix();
         }

@@ -266,7 +266,7 @@ public enum LibBuiltInFunctions implements IFunction, StringRepresentable {
 
     @Override
     public IFunction.Type<? extends IFunction> type() {
-        return IFunction.typeOf(LibBuiltInFunctions.TYPE.getKey());
+        return IFunction.typeOf(LibBuiltInFunctions.TYPE.key());
     }
 
     /**

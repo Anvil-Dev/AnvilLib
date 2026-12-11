@@ -888,7 +888,7 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      * @author Gugle
      */
     public S defaultCreativeTab(RegistryEntry<CreativeModeTab, CreativeModeTab> tab) {
-        return defaultCreativeTab(tab.getKey());
+        return defaultCreativeTab(tab.key());
     }
 
     /**

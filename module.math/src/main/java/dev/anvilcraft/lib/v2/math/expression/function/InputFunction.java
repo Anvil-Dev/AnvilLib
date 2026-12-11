@@ -53,7 +53,7 @@ public record InputFunction(int index) implements IFunction {
 
     @Override
     public IFunction.Type<? extends IFunction> type() {
-        return IFunction.typeOf(LibFunctionTypes.INPUT.getKey());
+        return IFunction.typeOf(LibFunctionTypes.INPUT.key());
     }
 
     public static class Type implements IFunction.Type<InputFunction> {
