@@ -13,6 +13,7 @@ plugins {
 
 include 'renderdoc-loader'
 include 'module.codec'
+include 'module.fluid'
 include 'module.collision'
 include 'module.cube'
 include 'module.config'
@@ -38,6 +39,7 @@ include 'module.test'
 
 project(':renderdoc-loader').name = 'renderdoc-loader-internal'
 project(':module.codec').name = 'anvillib-codec-neoforge-26.4'
+project(':module.fluid').name = 'anvillib-fluid-neoforge-26.4'
 project(':module.collision').name = 'anvillib-collision-neoforge-26.4'
 project(':module.config').name = 'anvillib-config-neoforge-26.4'
 project(':module.explosion').name = 'anvillib-explosion-neoforge-26.4'

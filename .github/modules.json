@@ -1,5 +1,6 @@
 [
   { "module": "codec",                 "needs": [] },
+  { "module": "fluid", "needs": [] },
   { "module": "collision",             "needs": [] },
   { "module": "cube",                  "needs": [] },
   { "module": "config",                "needs": [] },
