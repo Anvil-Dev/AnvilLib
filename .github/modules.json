@@ -3,6 +3,7 @@
   { "module": "collision",             "needs": [] },
   { "module": "cube",                  "needs": [] },
   { "module": "config",                "needs": [] },
+  { "module": "blueprint", "needs": [] },
   { "module": "integration",           "needs": [] },
   { "module": "moveable-entity-block", "needs": [] },
   { "module": "network",               "needs": [] },
