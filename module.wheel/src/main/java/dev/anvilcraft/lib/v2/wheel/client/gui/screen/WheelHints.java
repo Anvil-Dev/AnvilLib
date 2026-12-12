@@ -16,13 +16,13 @@ final class WheelHints {
     private WheelHints() {
     }
 
-    static void render(GuiGraphics graphics, float radius, boolean paged, boolean focused,
+    static void render(GuiGraphics graphics, float radius, boolean paged, boolean canFocus, boolean focused,
                        @Nullable WheelFocusSelection directions, int entryIndex) {
         var client = Minecraft.getInstance();
         var font = client.font;
         int width = graphics.guiWidth();
         int height = graphics.guiHeight();
-        var lines = font.split(message(paged, focused, directions, entryIndex), Math.max(1, width - 20));
+        var lines = font.split(message(paged, canFocus, focused, directions, entryIndex), Math.max(1, width - 20));
         int lineHeight = font.lineHeight + 1;
         int textHeight = lines.size() * lineHeight;
         int hudHeight = Math.max(Math.max(client.gui.leftHeight, client.gui.rightHeight) + 9, 68);
@@ -38,7 +38,9 @@ final class WheelHints {
         }
     }
 
-    static Component message(boolean paged, boolean focused, @Nullable WheelFocusSelection directions, int entryIndex) {
+    static Component message(
+        boolean paged, boolean canFocus, boolean focused, @Nullable WheelFocusSelection directions, int entryIndex
+    ) {
         if (focused && directions != null) {
             Component variant = entryIndex < 0 ? null : directions.variantLabel(entryIndex);
             if (variant != null) {
@@ -47,6 +49,9 @@ final class WheelHints {
             return Component.translatable(PREFIX + "direction", POINTER);
         }
         Component choice = Component.translatable(PREFIX + (paged ? "pages" : "choose"), SCROLL, POINTER);
+        if (!canFocus) {
+            return choice;
+        }
         return Component.translatable(PREFIX + (focused ? "release" : "hold"), choice, CTRL);
     }
 }
