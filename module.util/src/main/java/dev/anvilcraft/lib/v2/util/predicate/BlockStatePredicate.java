@@ -164,7 +164,9 @@ public class BlockStatePredicate {
      * @return 是否可确定不匹配
      */
     public boolean cannotMatch(BlockState state) {
-        return this.blocks.size() > 0 && !state.is(this.blocks);
+        // 只有空的直接集合表示省略方块条件，空标签仍有限制作用。
+        boolean unrestricted = this.blocks instanceof HolderSet.Direct<?> && this.blocks.size() == 0;
+        return !unrestricted && !state.is(this.blocks);
     }
 
     public boolean testEntity(LevelAccessor level, BlockState state, @Nullable BlockEntity entity) {
@@ -215,6 +217,7 @@ public class BlockStatePredicate {
         return !this.nbts.isEmpty();
     }
 
+    @EqualsAndHashCode.Exclude
     private @Nullable List<BlockState> statesCache;
 
     public List<BlockState> getStatesCache() {
