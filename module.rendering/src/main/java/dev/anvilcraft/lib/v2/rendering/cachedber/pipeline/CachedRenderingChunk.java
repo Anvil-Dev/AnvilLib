@@ -203,11 +203,16 @@ public class CachedRenderingChunk implements VertexBufferHost {
             if (renderType.sortOnUpload() != translucent) continue;
             GpuBuffer vb = buffers.get(renderType);
             if (vb == null) continue;
-            renderLayer(renderType, vb, cameraPosition);
+            renderLayer(renderType, vb, cameraPosition, null);
             if (ALRRenderTypeExtension.isRenderingBloomed(renderType)) {
-                ALRPostEffects.getBloomPostEffect().beginBloomDraw();
-                renderLayer(renderType, vb, cameraPosition);
-                ALRPostEffects.getBloomPostEffect().endBloomDraw();
+                RenderTarget customTarget = CachedBlockEntityRenderingPipeline.customBloomTarget(renderType);
+                if (customTarget != null) {
+                    renderLayer(renderType, vb, cameraPosition, customTarget);
+                } else {
+                    ALRPostEffects.getBloomPostEffect().beginBloomDraw();
+                    renderLayer(renderType, vb, cameraPosition, null);
+                    ALRPostEffects.getBloomPostEffect().endBloomDraw();
+                }
             }
         }
     }
@@ -221,7 +226,8 @@ public class CachedRenderingChunk implements VertexBufferHost {
     private void renderLayer(
         RenderType renderType,
         GpuBuffer vertexBuffer,
-        Vec3 cameraPosition
+        Vec3 cameraPosition,
+        @Nullable RenderTarget targetOverride
     ) {
         MeshData.SortState sortState = this.meshSorting.get(renderType);
         int indexCount = indexCountMap.getInt(renderType);
@@ -236,8 +242,8 @@ public class CachedRenderingChunk implements VertexBufferHost {
                 -(float) cameraPosition.y,
                 -(float) cameraPosition.z + chunkPos.getMinBlockZ());
             IndexGenerationResult indices = getIndexBuffer(renderType, cameraPosition, sortState, indexCount);
-            RenderTarget target = ALRPostEffects.getBloomPostEffect().isDrawingBloom()
-                ? ALRPostEffects.getBloomPostEffect().getBloomInputTarget() : minecraft.gameRenderer.mainRenderTarget();
+            RenderTarget target = targetOverride != null ? targetOverride : (ALRPostEffects.getBloomPostEffect().isDrawingBloom()
+                ? ALRPostEffects.getBloomPostEffect().getBloomInputTarget() : minecraft.gameRenderer.mainRenderTarget());
             var prepared = renderType.prepare();
             var previousColor = RenderSystem.outputColorTextureOverride;
             var previousDepth = RenderSystem.outputDepthTextureOverride;
