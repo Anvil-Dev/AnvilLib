@@ -38,6 +38,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 
+/** 轮盘界面，子类可自定义控件布局并按菜单内的条目索引同步预览。 */
 @EventBusSubscriber(modid = AnvilLibWheel.MOD_ID, value = Dist.CLIENT)
 public class WheelScreen extends Screen {
     private static final float WHEEL_INNER_RADIUS_SCALE = 0.135f;
@@ -104,7 +105,8 @@ public class WheelScreen extends Screen {
         long now = Util.getMillis();
         float step = (now - this.lastFocusUpdate) / (float) FOCUS_FADE_MS;
         this.lastFocusUpdate = now;
-        this.focusProgress = Mth.clamp(this.focusProgress + (this.minecraft.hasControlDown() ? step : -step), 0f, 1f);
+        boolean focused = this.model.focusEnabled() && this.minecraft.hasControlDown();
+        this.focusProgress = Mth.clamp(this.focusProgress + (focused ? step : -step), 0f, 1f);
         float focus = this.updateFocusCenter();
         this.updateDirectionSelection(mouseX, mouseY);
         this.wheelWidget.setAlpha(1 - focus);
@@ -117,7 +119,8 @@ public class WheelScreen extends Screen {
         }
         if (this.minecraft.gui.screen() == this && this.wheelWidget.shouldRender() && !this.wheelWidget.isClosingAnimationStarted()) {
             WheelHints.render(guiGraphics, this.wheelWidget.visibleRadius(), this.pageCountForCurrentMenu() > 1,
-                this.minecraft.hasControlDown(), this.isChoosingDirection() ? this.model.focusSelection() : null, this.selectedEntryIndex());
+                this.model.focusEnabled(), focused, this.isChoosingDirection() ? this.model.focusSelection() : null,
+                this.selectedEntryIndex());
         }
     }
 
@@ -132,7 +135,8 @@ public class WheelScreen extends Screen {
 
     /** 按住 Ctrl 时，方向菜单以世界轴决定朝向，以滚轮切换同一朝向的变体。 */
     public boolean isChoosingDirection() {
-        return this.focusDirections != null && this.menuStack.size() == 1 && this.minecraft.hasControlDown();
+        return this.model.focusEnabled() && this.focusDirections != null && this.menuStack.size() == 1
+            && this.minecraft.hasControlDown();
     }
 
     private void updateDirectionSelection(int mouseX, int mouseY) {
@@ -158,7 +162,11 @@ public class WheelScreen extends Screen {
         this.wheelWidget.setPointerSelectionEnabled(false);
     }
 
-    private int selectedEntryIndex() {
+    /** 当前页转换到菜单中的选中索引，未选中时返回 -1。 */
+    protected final int selectedEntryIndex() {
+        if (this.wheelWidget == null) {
+            return -1;
+        }
         int slot = this.wheelWidget.getCurrentSectionIndex();
         return slot < 0 ? -1 : this.currentPageIndex * this.model.slotsPerPage() + slot;
     }
@@ -200,7 +208,7 @@ public class WheelScreen extends Screen {
     @SubscribeEvent
     public static void hideFocusCrosshair(RenderGuiLayerEvent.Pre event) {
         if (event.getName().equals(VanillaGuiLayers.CROSSHAIR) && Minecraft.getInstance().gui.screen() instanceof WheelScreen screen
-            && (screen.focusProgress > 0 || screen.minecraft.hasControlDown())) {
+            && screen.model.focusEnabled() && (screen.focusProgress > 0 || screen.minecraft.hasControlDown())) {
             event.setCanceled(true);
         }
     }
@@ -235,11 +243,25 @@ public class WheelScreen extends Screen {
             this.frostedBackground.close();
         }
         this.frostedBackground = new WheelFrostedBackground();
+        int index = this.menuStack.size() == 1 ? this.initialEntryIndex() : -1;
+        boolean select = index >= 0 && index < this.model.rootEntries().size()
+            && this.model.rootEntries().get(index).isSelectable(this.openMode);
+        if (select) {
+            this.currentPageIndex = index / this.model.slotsPerPage();
+        }
         this.rebuildWheelWidget();
+        if (select) {
+            this.wheelWidget.setCurrentIndex(index % this.model.slotsPerPage());
+            var window = this.minecraft.getWindow();
+            this.holdSelectionAt(this.minecraft.mouseHandler.getScaledXPos(window), this.minecraft.mouseHandler.getScaledYPos(window));
+        }
     }
 
     @Override
     public void removed() {
+        if (this.wheelWidget != null) {
+            this.wheelWidget.setFrostedBackground(null);
+        }
         if (this.frostedBackground != null) {
             this.frostedBackground.close();
             this.frostedBackground = null;
@@ -297,7 +319,15 @@ public class WheelScreen extends Screen {
         return true;
     }
 
+    /** 关闭动画期间保持最后一次预览，避免重复执行选项。 */
+    protected final boolean isClosing() {
+        return this.wheelWidget != null && this.wheelWidget.isClosingAnimationStarted();
+    }
+
     private void triggerSelectedOrClose() {
+        if (this.isClosing()) {
+            return;
+        }
         if (this.wheelWidget == null) {
             this.onClose();
             return;
@@ -347,20 +377,30 @@ public class WheelScreen extends Screen {
             .toList();
     }
 
-    private void rebuildWheelWidget() {
-        this.retainSelection = false;
-        List<WheelEntry> entries = this.currentMenuEntries();
-        WheelPageModel page = this.currentPage();
-        this.wheelWidget = new WheelWidget(
+    /** 每次初始化根菜单时需要恢复的选项，默认不预选。 */
+    protected int initialEntryIndex() {
+        return -1;
+    }
+
+    /** 子类可按当前窗口尺寸调整半径、文字缩放与指针死区。翻页和动画由界面统一管理。 */
+    protected WheelWidget createWheelWidget(List<WheelWidget.RawSection> sections) {
+        return new WheelWidget(
             0,
             0,
             this.width,
             this.height,
             Math.min(this.width, this.height) * WHEEL_INNER_RADIUS_SCALE,
             Math.min(this.width, this.height) * WHEEL_OUTER_RADIUS_SCALE,
-            this.sectionsForPage(page),
+            sections,
             this.model.deadZone()
         );
+    }
+
+    private void rebuildWheelWidget() {
+        this.retainSelection = false;
+        List<WheelEntry> entries = this.currentMenuEntries();
+        WheelPageModel page = this.currentPage();
+        this.wheelWidget = this.createWheelWidget(this.sectionsForPage(page));
         this.wheelWidget.setFrostedBackground(this.frostedBackground);
         this.wheelWidget.setPageLayers(
             this.model.pageCount(entries), this.currentPageIndex,
