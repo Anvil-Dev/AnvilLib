@@ -180,7 +180,7 @@ public class CachedRenderingChunk implements VertexBufferHost {
         for (PreparedLayer layer : this.preparedLayers) {
             if (!ALRRenderTypeExtension.isRenderingBloomed(layer.type())) continue;
             bloom.drawBloomed((collector, pose) -> {
-                RenderTarget target = bloom.getBloomInputTarget();
+                RenderTarget target = CachedBlockEntityRenderingPipeline.bloomTarget(layer.type(), bloom.getBloomInputTarget());
                 try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                     () -> "Cached block entity bloom", target.getColorTextureView(), Optional.empty(),
                     target.getDepthTextureView(), OptionalDouble.empty())) {
