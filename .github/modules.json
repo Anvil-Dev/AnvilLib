@@ -6,6 +6,7 @@
   { "module": "integration",           "needs": [] },
   { "module": "moveable-entity-block", "needs": [] },
   { "module": "network",               "needs": [] },
+  { "module": "power", "needs": [] },
   { "module": "rendering",             "needs": [] },
 
   { "module": "space-select",          "needs": ["network"] },
