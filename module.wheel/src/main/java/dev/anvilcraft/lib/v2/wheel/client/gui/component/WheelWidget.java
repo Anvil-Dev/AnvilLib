@@ -128,7 +128,7 @@ public class WheelWidget extends AbstractWidget {
         List<RawSection> sections,
         int deadZone
     ) {
-        this(x, y, width, height, Component.empty(), ringInnerRadius, ringOuterRadius, textScale, sections, deadZone);
+        this(x, y, width, height, ringInnerRadius, ringOuterRadius, textScale, 0f, sections, deadZone);
     }
 
     public WheelWidget(
