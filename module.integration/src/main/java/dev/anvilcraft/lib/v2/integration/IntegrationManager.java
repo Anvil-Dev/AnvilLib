@@ -67,8 +67,12 @@ public class IntegrationManager {
     @SuppressWarnings("DataFlowIssue")
     public void load(String modid, ModInfo info) {
         for (IntegrationInstance instance : instances.get(modid)) {
-            if (FMLLoader.getDist().isDedicatedServer() && !instance.containsType(IntegrationType.DEDICATED_SERVER)) return;
-            if (!instance.is(info)) continue;
+            if (FMLLoader.getDist().isDedicatedServer() && !instance.containsType(IntegrationType.DEDICATED_SERVER)) {
+                continue;
+            }
+            if (!instance.is(info)) {
+                continue;
+            }
             instance.newInstance();
             log.info("Loading integration {} for {}.", instance.getInstance(), modid);
             instance.invoke();
