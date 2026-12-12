@@ -32,6 +32,8 @@ public final class CubeSelection {
     private static final Set<String> NAMESPACES = ConcurrentHashMap.newKeySet();
     private static final Set<Block> EXCLUDED = ConcurrentHashMap.newKeySet();
     private static final Map<Identifier, Predicate<BlockState>> TARGET_EXCLUSIONS = new ConcurrentHashMap<>();
+    private static final Map<Block, TargetProvider> TARGET_PROVIDERS = new ConcurrentHashMap<>();
+    private static final Map<Identifier, Predicate<BlockState>> OUTLINE_EXCLUSIONS = new ConcurrentHashMap<>();
     private static final Map<Block, Dynamic> DYNAMIC = new ConcurrentHashMap<>();
     private static final OutlineCache OUTLINES = new OutlineCache();
     private static final Long2ObjectOpenHashMap<Target> FRAME = new Long2ObjectOpenHashMap<>();
@@ -56,7 +58,7 @@ public final class CubeSelection {
 
     /**
      * 注册运行时目标排除规则；同一 id 再次注册会替换旧规则，不同 id 的规则互不覆盖。
-     * 任意规则返回 true 时，target 返回 null，精确拾取与默认模型高亮均回退原版。
+     * 任意规则返回 true 时，模型拾取与默认描边均回退原版。自定义拾取回调可选择按显示状态检查规则。
      *
      * <p>规则不影响模型烘焙和 modelParts，可读取接入方当前的资源包配置。
      * 每次目标查询都会在帧缓存之前检查规则，因此修改配置或注销规则后即可恢复已加载的模型。
@@ -198,8 +200,45 @@ public final class CubeSelection {
         return extended.containsKey(state) || dynamic != null && reach(dynamic.bounds) > 0;
     }
 
+    /** 自定义描边器可单独关闭默认描边，保留精确拾取和预览几何。相同标识会替换原规则。 */
+    public static void registerOutlineExclusion(Identifier id, Predicate<BlockState> exclusion) {
+        OUTLINE_EXCLUSIONS.put(id, exclusion);
+    }
+
+    static boolean isOutlineExcluded(BlockState state) {
+        for (Predicate<BlockState> exclusion : OUTLINE_EXCLUSIONS.values()) {
+            if (exclusion.test(state)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 为需要临时切换渲染上下文的方块注册拾取逻辑。同一方块后注册的回调会替换原回调。
+     * 回调优先于原方块的选取模式和排除规则，返回 {@code null} 时结束模型拾取。
+     */
+    public static void registerTargetProvider(Block block, TargetProvider provider) {
+        TARGET_PROVIDERS.put(block, provider);
+    }
+
+    /** 拾取回调可在自定义上下文中调用 {@link CubeSelection#modelTarget}，避免再次分派给自身。 */
+    @FunctionalInterface
+    public interface TargetProvider {
+        @Nullable Target target(ClientLevel level, BlockPos pos, BlockState state, float fraction);
+    }
+
     /** 精确拾取入口；仅描边模式保留方块原有射线选取。 */
     public static @Nullable Target target(ClientLevel level, BlockPos pos, BlockState state, float fraction) {
+        TargetProvider provider = TARGET_PROVIDERS.get(state.getBlock());
+        if (provider != null) {
+            return provider.target(level, pos, state, fraction);
+        }
+        return modelTarget(level, pos, state, fraction);
+    }
+
+    /** 按显示方块自身的选取模式和排除规则求解模型，不调用自定义拾取回调。 */
+    public static @Nullable Target modelTarget(ClientLevel level, BlockPos pos, BlockState state, float fraction) {
         if (mode(state.getBlock(), rules) != CubeSelectionRules.Mode.MODEL) {
             return null;
         }
