@@ -58,10 +58,6 @@ public class BlockCache {
      */
     private final HashMap<BlockPos, BlockState> cache = new HashMap<>();
 
-    /**
-     * 缓存的方块实体映射表
-     */
-    private final HashMap<BlockPos, BlockEntity> cacheEntity = new HashMap<>();
 
     private final Set<BlockPos> deferredNeighborUpdates = new HashSet<>();
     private final Map<BlockPos, BlockState> batchSources = new HashMap<>();
@@ -87,7 +83,7 @@ public class BlockCache {
             BlockState otherSource = this.getSourceState(other);
             if (otherSource.is(source.getBlock()) && otherSource.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
                 && otherSource.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == opposite) {
-                this.deferredNeighborUpdates.add(pos);
+                this.deferredNeighborUpdates.add(pos.immutable());
                 this.deferredNeighborUpdates.add(other);
                 this.setSingleBlock(pos, target.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, half));
                 this.setSingleBlock(other, transform.apply(otherSource).setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, opposite));
@@ -130,10 +126,14 @@ public class BlockCache {
      * @return 方块状态
      */
     public BlockState getBlockState(BlockPos pos) {
-        this.cache.computeIfAbsent(pos, level::getBlockState);
-        this.cacheEntity.computeIfAbsent(pos, level::getBlockEntity);
-        this.simulatedEntity.computeIfAbsent(pos, level::getBlockEntity);
-        return this.simulated.computeIfAbsent(pos, level::getBlockState);
+        BlockState state = this.simulated.get(pos);
+        if (state == null) {
+            BlockPos key = pos.immutable();
+            state = this.level.getBlockState(key);
+            this.cache.put(key, state);
+            this.simulated.put(key, state);
+        }
+        return state;
     }
 
     /**
@@ -143,10 +143,14 @@ public class BlockCache {
      * @return 方块实体
      */
     public @Nullable BlockEntity getBlockEntity(BlockPos pos) {
-        this.cache.computeIfAbsent(pos, level::getBlockState);
-        this.cacheEntity.computeIfAbsent(pos, level::getBlockEntity);
-        this.simulated.computeIfAbsent(pos, level::getBlockState);
-        return this.simulatedEntity.computeIfAbsent(pos, level::getBlockEntity);
+        // 模拟删除会显式写入 null，世界中暂未加载的实体则允许下次重试。
+        if (this.simulatedEntity.containsKey(pos)) {
+            return this.simulatedEntity.get(pos);
+        }
+        if (!this.getBlockState(pos).hasBlockEntity()) {
+            return null;
+        }
+        return this.simulatedEntity.computeIfAbsent(pos.immutable(), this.level::getBlockEntity);
     }
 
     /**
@@ -169,7 +173,7 @@ public class BlockCache {
                                           && oldOtherState.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
                                           && oldOtherState.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == otherHalf;
             if (isMatchingOtherHalf) {
-                this.deferredNeighborUpdates.add(pos);
+                this.deferredNeighborUpdates.add(pos.immutable());
                 this.deferredNeighborUpdates.add(otherPos);
                 if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
                     BlockState firstState = state.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, oldHalf);
@@ -187,8 +191,8 @@ public class BlockCache {
     }
 
     private void setSingleBlock(BlockPos pos, BlockState state) {
+        pos = pos.immutable();
         this.getSourceState(pos);
-        this.getBlockState(pos);
         this.simulated.put(pos, state);
         if (state.getBlock() instanceof EntityBlock entityBlock) {
             this.simulatedEntity.put(pos, entityBlock.newBlockEntity(pos, state));
@@ -215,8 +219,8 @@ public class BlockCache {
      * @param entity 方块实体
      */
     public void setBlockEntity(BlockPos pos, @Nullable BlockEntity entity) {
-        this.getBlockEntity(pos);
-        this.simulatedEntity.put(pos, entity);
+        this.getBlockState(pos);
+        this.simulatedEntity.put(pos.immutable(), entity);
     }
 
     /**
@@ -226,7 +230,6 @@ public class BlockCache {
      */
     public void removeBlock(BlockPos pos) {
         this.setBlock(pos, Blocks.AIR);
-        this.setBlockEntity(pos, null);
     }
 
     /**
