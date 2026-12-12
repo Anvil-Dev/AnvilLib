@@ -15,6 +15,7 @@ public final class WheelMenuBuilder {
     private int deadZone = 15;
     private WheelSelectionEffect selectionEffect = WheelSelectionEffect.ANNULAR_SECTOR;
     private int selectionEffectColor = WheelMenuModel.DEFAULT_SELECTION_EFFECT_COLOR;
+    private boolean focusEnabled = true;
     private @Nullable BlockPos focusTarget;
     private @Nullable WheelFocusSelection focusSelection;
 
@@ -45,6 +46,12 @@ public final class WheelMenuBuilder {
 
     public WheelMenuBuilder selectionEffectColor(int selectionEffectColor) {
         this.selectionEffectColor = selectionEffectColor;
+        return this;
+    }
+
+    /** 普通选项轮盘可关闭 Ctrl 聚焦，同时保留准星和选择提示。 */
+    public WheelMenuBuilder withoutFocus() {
+        this.focusEnabled = false;
         return this;
     }
 
@@ -109,6 +116,7 @@ public final class WheelMenuBuilder {
             this.deadZone,
             this.selectionEffect,
             this.selectionEffectColor,
+            this.focusEnabled,
             this.focusTarget,
             this.focusSelection
         );
