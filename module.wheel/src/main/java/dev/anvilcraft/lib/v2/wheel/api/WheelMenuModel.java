@@ -16,6 +16,7 @@ public final class WheelMenuModel {
     private final int deadZone;
     private final WheelSelectionEffect selectionEffect;
     private final int selectionEffectColor;
+    private final boolean focusEnabled;
     private final @Nullable BlockPos focusTarget;
     private final @Nullable WheelFocusSelection focusSelection;
 
@@ -25,6 +26,7 @@ public final class WheelMenuModel {
         int deadZone,
         WheelSelectionEffect selectionEffect,
         int selectionEffectColor,
+        boolean focusEnabled,
         @Nullable BlockPos focusTarget,
         @Nullable WheelFocusSelection focusSelection
     ) {
@@ -36,6 +38,7 @@ public final class WheelMenuModel {
         this.deadZone = deadZone;
         this.selectionEffect = Objects.requireNonNull(selectionEffect, "selectionEffect");
         this.selectionEffectColor = selectionEffectColor;
+        this.focusEnabled = focusEnabled;
         this.focusTarget = focusTarget;
         this.focusSelection = focusSelection;
     }
@@ -64,7 +67,7 @@ public final class WheelMenuModel {
         WheelSelectionEffect selectionEffect,
         int selectionEffectColor
     ) {
-        return new WheelMenuModel(rootEntries, slotsPerPage, deadZone, selectionEffect, selectionEffectColor, null, null);
+        return new WheelMenuModel(rootEntries, slotsPerPage, deadZone, selectionEffect, selectionEffectColor, true, null, null);
     }
 
     public List<WheelEntry> rootEntries() {
@@ -85,6 +88,10 @@ public final class WheelMenuModel {
 
     public int selectionEffectColor() {
         return this.selectionEffectColor;
+    }
+
+    public boolean focusEnabled() {
+        return this.focusEnabled;
     }
 
     public @Nullable BlockPos focusTarget() {
