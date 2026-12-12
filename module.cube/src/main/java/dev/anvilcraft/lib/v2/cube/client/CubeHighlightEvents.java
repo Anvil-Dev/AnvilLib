@@ -10,6 +10,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShapeRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -28,14 +29,18 @@ public final class CubeHighlightEvents {
         ClientLevel level = minecraft.level;
         if (level == null || minecraft.options.hideGui) return;
         BlockPos pos = event.getTarget().getBlockPos();
+        BlockState state = level.getBlockState(pos);
+        if (CubeSelection.isOutlineExcluded(state)) {
+            return;
+        }
         // 1.21.8 分两次发出事件，按原版规则只在对应的透明度阶段绘制。
         if (!level.getWorldBorder().isWithinBounds(pos)
-            || net.neoforged.neoforge.client.ClientHooks.isInTranslucentBlockOutlinePass(level, pos, level.getBlockState(pos))
+            || net.neoforged.neoforge.client.ClientHooks.isInTranslucentBlockOutlinePass(level, pos, state)
                 != event.isForTranslucentBlocks()) return;
         float partial = event.getDeltaTracker().getGameTimeDeltaPartialTick(
             !level.tickRateManager().isEntityFrozen(event.getCamera().getEntity()));
         partial = CubeSelection.frameFraction(level, partial);
-        CubeSelection.Target target = CubeSelection.outlineTarget(level, pos, level.getBlockState(pos), partial);
+        CubeSelection.Target target = CubeSelection.outlineTarget(level, pos, state, partial);
         if (target == null) return;
         PoseStack stack = event.getPoseStack();
         Vec3 camera = event.getCamera().getPosition();
