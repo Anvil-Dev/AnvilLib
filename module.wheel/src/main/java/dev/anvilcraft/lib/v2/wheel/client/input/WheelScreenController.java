@@ -3,7 +3,9 @@ package dev.anvilcraft.lib.v2.wheel.client.input;
 import dev.anvilcraft.lib.v2.wheel.api.WheelMenuModel;
 import dev.anvilcraft.lib.v2.wheel.client.gui.screen.WheelScreen;
 import net.minecraft.client.Minecraft;
-import org.jetbrains.annotations.Nullable;
+import org.jspecify.annotations.Nullable;
+
+import java.util.function.Supplier;
 
 public final class WheelScreenController {
     @Nullable
@@ -14,6 +16,11 @@ public final class WheelScreenController {
     }
 
     public void onHoldKeyPressed(WheelMenuModel menuModel) {
+        this.openHold(() -> WheelScreen.hold(menuModel));
+    }
+
+    /** 按住快捷键时按需创建自定义长按轮盘，松开时仍由同一控制器触发选项。 */
+    public void openHold(Supplier<? extends WheelScreen> factory) {
         Minecraft minecraft = Minecraft.getInstance();
         if (this.currentHoldScreen != null && minecraft.screen != this.currentHoldScreen) {
             this.currentHoldScreen = null;
@@ -21,7 +28,7 @@ public final class WheelScreenController {
         if (this.currentHoldScreen != null) {
             return;
         }
-        WheelScreen screen = WheelScreen.hold(menuModel);
+        WheelScreen screen = factory.get();
         this.currentHoldScreen = screen;
         minecraft.setScreen(screen);
     }
