@@ -4,6 +4,7 @@
   { "module": "cube",                  "needs": [] },
   { "module": "config",                "needs": [] },
   { "module": "integration",           "needs": [] },
+  { "module": "heat", "needs": [] },
   { "module": "moveable-entity-block", "needs": [] },
   { "module": "network",               "needs": [] },
   { "module": "rendering",             "needs": [] },
