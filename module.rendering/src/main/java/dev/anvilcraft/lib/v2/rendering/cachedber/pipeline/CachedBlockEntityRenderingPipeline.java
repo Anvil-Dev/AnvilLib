@@ -1,10 +1,12 @@
 package dev.anvilcraft.lib.v2.rendering.cachedber.pipeline;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.anvilcraft.lib.v2.rendering.cachedber.renderer.CachedBlockEntityRenderDispatcher;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.StringUtil;
 import net.minecraft.world.level.ChunkPos;
@@ -24,6 +26,8 @@ import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Queue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * @author ZhuRuoLing
@@ -44,6 +48,21 @@ public class CachedBlockEntityRenderingPipeline {
     @Getter
     private static boolean cameraMoved = true;
     private static int glMaxLabelLength = 0;
+    private static final Map<RenderType, Supplier<RenderTarget>> BLOOM_TARGETS = new ConcurrentHashMap<>();
+
+    /**
+     * 为已启用泛光的缓存渲染层指定独立的颜色和深度目标。未注册的层继续写入默认泛光缓冲。
+     * 同一渲染层重复注册时替换原提供器。绘制时提供的目标须包含有效的颜色和深度附件，
+     * 目标的尺寸、清理及释放由调用方管理。
+     */
+    public static void registerBloomTarget(RenderType type, Supplier<RenderTarget> target) {
+        BLOOM_TARGETS.put(type, target);
+    }
+
+    static @Nullable RenderTarget customBloomTarget(RenderType type) {
+        Supplier<RenderTarget> target = BLOOM_TARGETS.get(type);
+        return target == null ? null : target.get();
+    }
 
     public static void create() {
         if (GL.getCapabilities().GL_KHR_debug) {
