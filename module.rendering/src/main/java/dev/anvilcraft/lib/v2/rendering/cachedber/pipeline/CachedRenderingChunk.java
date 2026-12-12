@@ -203,9 +203,23 @@ public class CachedRenderingChunk implements VertexBufferHost {
             if (vb == null) continue;
             renderLayer(renderType, vb, cameraPosition);
             if (ALRRenderTypeExtension.isRenderingBloomed(renderType)) {
-                ALRPostEffects.getBloomPostEffect().beginBloomDraw();
-                renderLayer(renderType, vb, cameraPosition);
-                ALRPostEffects.getBloomPostEffect().endBloomDraw();
+                RenderTarget customTarget = CachedBlockEntityRenderingPipeline.customBloomTarget(renderType);
+                if (customTarget != null) {
+                    var previousColor = RenderSystem.outputColorTextureOverride;
+                    var previousDepth = RenderSystem.outputDepthTextureOverride;
+                    try {
+                        RenderSystem.outputColorTextureOverride = customTarget.getColorTextureView();
+                        RenderSystem.outputDepthTextureOverride = customTarget.getDepthTextureView();
+                        renderLayer(renderType, vb, cameraPosition);
+                    } finally {
+                        RenderSystem.outputColorTextureOverride = previousColor;
+                        RenderSystem.outputDepthTextureOverride = previousDepth;
+                    }
+                } else {
+                    ALRPostEffects.getBloomPostEffect().beginBloomDraw();
+                    renderLayer(renderType, vb, cameraPosition);
+                    ALRPostEffects.getBloomPostEffect().endBloomDraw();
+                }
             }
         }
     }
