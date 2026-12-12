@@ -177,7 +177,9 @@ public final class CubeSelection {
     public static OutlineCache outlines() { return OUTLINES; }
     public static int searchRadius() { return radius; }
     /** 当前快照是否需要执行模型精确拾取；仅描边的几何不会启动邻格补扫。 */
-    public static boolean active() { return pickingActive; }
+    public static boolean active() {
+        return pickingActive || !TARGET_PROVIDERS.isEmpty();
+    }
 
     static @Nullable ModelSelection modelForState(BlockState state) { return models.get(state); }
 
