@@ -17,6 +17,7 @@
   { "module": "math",       "needs": ["util"] },
   { "module": "multiblock", "needs": ["codec", "config", "network", "util"] },
   { "module": "recipe",     "needs": ["codec", "config", "util"] },
+  { "module": "storage", "needs": ["util"] },
   { "module": "registrum",  "needs": ["util"] },
   { "module": "sync",       "needs": ["codec", "network", "util"] },
   { "module": "ui",         "needs": ["util"] },
