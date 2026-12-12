@@ -66,8 +66,12 @@ public class IntegrationManager {
 
     public void load(String modid, ModInfo info) {
         for (IntegrationInstance instance : instances.get(modid)) {
-            if (FMLLoader.getCurrent().getDist().isDedicatedServer() && !instance.containsType(IntegrationType.DEDICATED_SERVER)) return;
-            if (!instance.is(info)) continue;
+            if (FMLLoader.getCurrent().getDist().isDedicatedServer() && !instance.containsType(IntegrationType.DEDICATED_SERVER)) {
+                continue;
+            }
+            if (!instance.is(info)) {
+                continue;
+            }
             instance.newInstance();
             log.info("Loading integration {} for {}.", instance.getInstance(), modid);
             instance.invoke();
