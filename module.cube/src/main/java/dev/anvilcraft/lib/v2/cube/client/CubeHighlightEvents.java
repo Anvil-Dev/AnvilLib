@@ -23,7 +23,9 @@ public final class CubeHighlightEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void highlight(ExtractBlockOutlineRenderStateEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.gui.hud.isHidden()) return;
+        if (minecraft.gui.hud.isHidden() || CubeSelection.isOutlineExcluded(event.getBlockState())) {
+            return;
+        }
         BlockPos pos = event.getBlockPos();
         float partial = CubeSelection.frameFraction(event.getLevel(), minecraft.getDeltaTracker().getGameTimeDeltaPartialTick(true));
         CubeSelection.Target target = CubeSelection.outlineTarget(event.getLevel(), pos, event.getBlockState(), partial);
