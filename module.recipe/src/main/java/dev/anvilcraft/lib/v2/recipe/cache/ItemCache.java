@@ -20,6 +20,7 @@ import dev.anvilcraft.lib.v2.recipe.util.Range;
 import dev.anvilcraft.lib.v2.util.predicate.IItemStackPredicate;
 import dev.anvilcraft.lib.v2.util.predicate.ItemIngredientPredicate;
 import dev.anvilcraft.lib.v2.util.predicate.ItemPredicate;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import lombok.Getter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderSet;
@@ -37,6 +38,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.items.IItemHandler;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -45,6 +47,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -87,28 +90,51 @@ public class ItemCache {
 
     // 独立保存创建顺序，确保范围索引不会改变槽位同步顺序。
     private final List<ICacheInputOutputImpl> inputCache = new ArrayList<>();
+    private final BitSet firstSourceQueries = new BitSet();
     private final List<ICacheInputOutputImpl> outputCache = new ArrayList<>();
     private final Map<Range, InputGroup> inputIndex = new HashMap<>();
     private int inputRevision;
 
     private static final class InputGroup {
         private final List<ICacheInputOutputImpl> entries = new ArrayList<>();
-        private @Nullable Map<HolderSet<Item>, List<ICacheInputOutputImpl>> byItems = new HashMap<>();
+        private final Map<Optional<HolderSet<Item>>, IntArrayList> byItems = new HashMap<>();
+        private final IntArrayList custom = new IntArrayList();
         private ImmutableSet<ICacheElement> sources = ImmutableSet.of();
         private int revision = -1;
 
-        private List<ICacheInputOutputImpl> candidates(Predicate<ItemStack> predicate) {
-            // 原料数量、组件和来源仍由完整的键比较。自定义谓词可以定义自己的相等规则，
-            // 同一范围混入这类查询后按原顺序查找，避免依赖第三方的哈希值。
-            if (this.byItems != null && predicate instanceof IItemStackPredicate.TestIgnoreCountPredicate wrapped
+        private IntArrayList candidates(Predicate<ItemStack> predicate) {
+            // 只索引内置原料集合。组件、数量、来源和第三方谓词始终使用原来的键比较。
+            if (predicate instanceof IItemStackPredicate.TestIgnoreCountPredicate wrapped
                 && (wrapped.self() instanceof ItemIngredientPredicate || wrapped.self() instanceof ItemPredicate)) {
-                @Nullable HolderSet<Item> items = wrapped.self().items().orElse(null);
-                if (items instanceof HolderSet.Direct<?> || items != null && items.getClass() == HolderSet.Named.class) {
-                    return this.byItems.computeIfAbsent(items, ignored -> new ArrayList<>(1));
+                var items = wrapped.self().items();
+                if (items.isEmpty() || items.get() instanceof HolderSet.Direct<?> || items.get().getClass() == HolderSet.Named.class) {
+                    return this.byItems.computeIfAbsent(items, ignored -> new IntArrayList(1));
                 }
             }
-            this.byItems = null;
-            return this.entries;
+            return this.custom;
+        }
+
+        private @Nullable ICacheInputOutputImpl find(IntArrayList candidates, InputKey key, Range range) {
+            if (candidates == this.custom) {
+                return findByKey(this.entries, key, range);
+            }
+            // 自定义谓词可以定义自己的相等规则，按插入顺序合并两组序号以保留首次命中语义。
+            int indexed = 0;
+            int other = 0;
+            while (indexed < candidates.size() || other < this.custom.size()) {
+                int next;
+                if (other == this.custom.size()
+                    || indexed < candidates.size() && candidates.getInt(indexed) < this.custom.getInt(other)) {
+                    next = candidates.getInt(indexed++);
+                } else {
+                    next = this.custom.getInt(other++);
+                }
+                ICacheInputOutputImpl entry = this.entries.get(next);
+                if (entry.equals(key, range)) {
+                    return entry;
+                }
+            }
+            return null;
         }
     }
 
@@ -518,13 +544,16 @@ public class ItemCache {
         this.ensureOpen();
         Range range1 = Range.of(pos, range);
         InputGroup group = this.inputIndex.computeIfAbsent(range1, ignored -> new InputGroup());
-        List<ICacheInputOutputImpl> candidates = group.candidates(predicate);
+        IntArrayList candidates = group.candidates(predicate);
         InputKey key = new InputKey(predicate, sourceFilter);
-        @Nullable ICacheInputOutputImpl found = findByKey(candidates, key, range1);
+        @Nullable ICacheInputOutputImpl found = group.find(candidates, key, range1);
         if (found != null) {
             return found;
         }
-        this.grow(pos, range);
+        // 基类在首次查询后已经扫描了整个范围，子类仍可为每种新原料执行自己的扫描逻辑。
+        if (group.revision < 0 || this.getClass() != ItemCache.class) {
+            this.grow(pos, range);
+        }
         // 只共享不可变的槽位集合。槽内物品、实体预留和来源谓词在计数与扣料时重新检查。
         if (group.revision != this.inputRevision) {
             ImmutableSet.Builder<ICacheElement> sources = ImmutableSet.builder();
@@ -535,16 +564,15 @@ public class ItemCache {
             }
             group.sources = sources.build();
             group.revision = this.inputRevision;
+            this.firstSourceQueries.set(this.inputCache.size());
         }
         ICacheInputOutputImpl input = new ICacheInputOutputImpl(
             key, this, pos, range1, group.sources,
             element -> sourceFilter.test(element) && predicate.test(element.getStack())
         );
         this.inputCache.add(input);
+        candidates.add(group.entries.size());
         group.entries.add(input);
-        if (candidates != group.entries) {
-            candidates.add(input);
-        }
         return input;
     }
 
@@ -632,34 +660,47 @@ public class ItemCache {
      * 结束缓存并同步所有更改
      */
     public void endCache() {
-        if (this.committed) return;
+        if (this.committed) {
+            return;
+        }
         this.committed = true;
         List<ICacheElement> elements = new ArrayList<>();
-        for (ICacheInputOutputImpl input : this.inputCache) {
-            input.prepareSync(elements);
+        // 每次查询都要提交自己的操作，共用的槽位集合只在首次出现时加入同步队列。
+        for (int index = 0; index < this.inputCache.size(); index++) {
+            this.inputCache.get(index).prepareSync(this.firstSourceQueries.get(index) ? elements : null);
         }
         for (ICacheInputOutputImpl output : this.outputCache) {
             output.prepareSync(elements);
         }
         Set<ICacheElement> synchronizedElements = Collections.newSetFromMap(new IdentityHashMap<>(1));
         for (ICacheElement element : elements) {
-            if (synchronizedElements.add(element)) element.sync();
+            if (synchronizedElements.add(element)) {
+                element.sync();
+            }
         }
         Map<Map.Entry<ItemStack, Vec3>, Integer> map = new LinkedHashMap<>();
         List<SpawnOperation> pending = List.copyOf(this.spawnList);
         this.spawnList.clear();
         for (SpawnOperation spawnOperation : pending) {
             ItemStack stack = spawnOperation.stack().copyWithCount(1);
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty()) {
+                continue;
+            }
             int count = spawnOperation.count();
-            if (count <= 0) continue;
+            if (count <= 0) {
+                continue;
+            }
             Vec3 spawnPos = spawnOperation.pos();
             Map.Entry<ItemStack, Vec3> key = Map.entry(stack, spawnPos);
             for (Map.Entry<ItemStack, Vec3> mapKey : map.keySet()) {
                 ItemStack stack1 = mapKey.getKey();
                 Vec3 pos = mapKey.getValue();
-                if (!ItemStack.isSameItemSameComponents(stack, stack1)) continue;
-                if (!pos.closerThan(spawnPos, 0.25)) continue;
+                if (!ItemStack.isSameItemSameComponents(stack, stack1)) {
+                    continue;
+                }
+                if (!pos.closerThan(spawnPos, 0.25)) {
+                    continue;
+                }
                 key = mapKey;
                 break;
             }
@@ -676,7 +717,9 @@ public class ItemCache {
                 stack1.setCount(newCount);
                 ItemEntity entity = new ItemEntity(this.level, pos.x, pos.y, pos.z, stack1, 0, 0, 0);
                 NeoForge.EVENT_BUS.post(new ItemCacheEvent.SpawnItemEntity(this, entity));
-                if (!entity.isRemoved() && !entity.getItem().isEmpty()) this.level.addFreshEntity(entity);
+                if (!entity.isRemoved() && !entity.getItem().isEmpty()) {
+                    this.level.addFreshEntity(entity);
+                }
                 count -= newCount;
             }
         }

@@ -237,9 +237,12 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
         this.elements.forEach(ICacheElement::sync);
     }
 
-    public void prepareSync(Collection<ICacheElement> elements) {
+    /** 结算当前查询的预留与掉落记录。共享槽位已加入同步队列时，调用方可省略收集集合。 */
+    public void prepareSync(@Nullable Collection<ICacheElement> elements) {
         this.prepareSync();
-        elements.addAll(this.elements);
+        if (elements != null) {
+            elements.addAll(this.elements);
+        }
     }
 
     private void prepareSync() {
