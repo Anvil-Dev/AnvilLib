@@ -93,13 +93,14 @@ public class ShapelessMatcher {
         boolean dynamic = false;
         for (IRecipePredicate<?> predicate : predicates) {
             HasItemIngredient ingredient = (HasItemIngredient) predicate;
-            // 子谓词可能在其他原料扣除后才成立，只有普通原料能按初始库存判定缺料。
+            // 范围重叠时按首次发现的顺序扣料，即使子谓词需要推迟判断，也要按配方顺序建立查询。
+            var input = ingredient.getItem(ctx);
             if (!ingredient.getItem().subPredicates().isEmpty()) {
                 dynamic = true;
                 continue;
             }
             int count = ingredient.getItem().count();
-            Optional<Map<ICacheElement, Integer>> available = ingredient.getItem(ctx).availableElements();
+            Optional<Map<ICacheElement, Integer>> available = input.availableElements();
             if (available.isEmpty()) {
                 return ItemMatchPlan.BACKTRACK;
             }
