@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.recipe.cache.item;
 
+import com.google.common.collect.ImmutableSet;
 import dev.anvilcraft.lib.v2.recipe.cache.ItemCache;
 import dev.anvilcraft.lib.v2.recipe.cache.item.operation.InputOutputOperation;
 import dev.anvilcraft.lib.v2.recipe.cache.item.operation.SpawnOperation;
@@ -34,26 +35,27 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
     /**
      * 元素集合
      */
-    private final Set<ICacheElement> elements = new LinkedHashSet<>();
-
+    private final ImmutableSet<ICacheElement> elements;
     private final Predicate<ICacheElement> sourceFilter;
-    private final Deque<List<ItemConsumption>> consumedOperations = new ArrayDeque<>();
-    private final Map<InputOutputOperation, List<ItemConsumption>> consumptionByOperation = new IdentityHashMap<>();
+    private @Nullable Operations operations;
 
-    /**
-     * 增加模拟栈
-     */
-    private final Deque<InputOutputOperation> growSimulateStack = new ArrayDeque<>();
+    private Operations operations() {
+        if (this.operations == null) {
+            this.operations = new Operations();
+        }
+        return this.operations;
+    }
 
-    /**
-     * 减少模拟栈
-     */
-    private final Deque<InputOutputOperation> shrinkSimulateStack = new ArrayDeque<>();
+    // 同一输入可能被多个原料共享。接受批次按预留顺序读取，回滚则按相反顺序撤销。
+    private record Reservation(Set<ICacheElement> elements, List<ItemConsumption> receipt) {
+    }
 
-    /**
-     * 生成模拟栈
-     */
-    private final Deque<SpawnOperation> spawnSimulateStack = new ArrayDeque<>();
+    private static final class Operations {
+        private final Deque<Reservation> consumed = new ArrayDeque<>(1);
+        private final Deque<Reservation> shrinks = new ArrayDeque<>(1);
+        private final Deque<InputOutputOperation> grows = new ArrayDeque<>(1);
+        private final Deque<SpawnOperation> spawns = new ArrayDeque<>(1);
+    }
 
     /**
      * 位置
@@ -95,7 +97,7 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
         this.cache = cache;
         this.pos = pos;
         this.range = range;
-        this.elements.addAll(elements);
+        this.elements = ImmutableSet.copyOf(elements);
         this.sourceFilter = sourceFilter;
     }
 
@@ -108,23 +110,30 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
     @Override
     public int shrink(int count) {
         this.cache.ensureOpen();
-        if (count < 0) throw new IllegalArgumentException("Cannot consume a negative item count");
+        if (count < 0) {
+            throw new IllegalArgumentException("Cannot consume a negative item count");
+        }
         Set<ICacheElement> elements = new LinkedHashSet<>();
         List<ItemConsumption> consumed = new ArrayList<>();
         for (ICacheElement element : this.elements) {
-            if (count == 0) break;
-            if (!this.cache.isAvailable(element) || !this.sourceFilter.test(element)) continue;
+            if (count == 0) {
+                break;
+            }
+            if (!this.cache.isAvailable(element) || !this.sourceFilter.test(element)) {
+                continue;
+            }
             ItemConsumption consumption = element.consume(count);
             count -= consumption.count();
             consumed.add(consumption);
             elements.add(element);
-            if (count <= 0) break;
+            if (count <= 0) {
+                break;
+            }
         }
-        InputOutputOperation operation = new InputOutputOperation(elements);
-        List<ItemConsumption> receipt = List.copyOf(consumed);
-        this.shrinkSimulateStack.push(operation);
-        this.consumedOperations.addLast(receipt);
-        this.consumptionByOperation.put(operation, receipt);
+        Reservation reservation = new Reservation(elements, consumed);
+        Operations history = this.operations();
+        history.shrinks.push(reservation);
+        history.consumed.addLast(reservation);
         return count;
     }
 
@@ -135,13 +144,15 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
      */
     @Override
     public int rollbackShrink() {
-        InputOutputOperation pop = this.shrinkSimulateStack.pop();
+        Operations history = this.operations();
+        Reservation reservation = history.shrinks.pop();
         int count = 0;
-        for (ICacheElement element : pop.elements()) {
+        for (ICacheElement element : reservation.elements()) {
             count += element.rollbackShrink();
         }
-        List<ItemConsumption> receipt = this.consumptionByOperation.remove(pop);
-        this.consumedOperations.removeIf(candidate -> candidate == receipt);
+        if (history.consumed.peekLast() == reservation) {
+            history.consumed.removeLast();
+        }
         return count;
     }
 
@@ -157,21 +168,25 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
         this.cache.ensureOpen();
         Set<ICacheElement> elements = new LinkedHashSet<>();
         for (ICacheElement element : this.elements) {
-            if (!this.cache.isAvailable(element)) continue;
+            if (!this.cache.isAvailable(element)) {
+                continue;
+            }
             int previousCount = stack.getCount();
             ItemStack remaining = element.grow(stack, false);
             if (remaining.getCount() < previousCount) {
                 elements.add(element);
             }
             stack = remaining;
-            if (stack.isEmpty()) break;
+            if (stack.isEmpty()) {
+                break;
+            }
         }
-        this.growSimulateStack.push(new InputOutputOperation(elements));
+        this.operations().grows.push(new InputOutputOperation(elements));
         if (spawn) {
-            this.spawnSimulateStack.push(new SpawnOperation(stack.copy(), stack.getCount(), this.pos));
+            this.operations().spawns.push(new SpawnOperation(stack.copy(), stack.getCount(), this.pos));
             return ItemStack.EMPTY;
         } else {
-            this.spawnSimulateStack.push(new SpawnOperation(ItemStack.EMPTY, 0, this.pos));
+            this.operations().spawns.push(new SpawnOperation(ItemStack.EMPTY, 0, this.pos));
             return stack;
         }
     }
@@ -183,7 +198,7 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
      */
     @Override
     public ItemStack rollbackGrow() {
-        InputOutputOperation operation = this.growSimulateStack.pop();
+        InputOutputOperation operation = this.operations().grows.pop();
         ItemStack stack = ItemStack.EMPTY;
         for (ICacheElement element : operation.elements()) {
             ItemStack stack1 = element.rollbackGrow();
@@ -193,7 +208,7 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
                 stack.grow(stack1.getCount());
             }
         }
-        SpawnOperation spawnOperation = this.spawnSimulateStack.pop();
+        SpawnOperation spawnOperation = this.operations().spawns.pop();
         if (stack.isEmpty()) {
             stack = spawnOperation.stack().copyWithCount(spawnOperation.count());
         } else {
@@ -207,9 +222,10 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
      */
     @Override
     public void clearStack() {
-        this.growSimulateStack.clear();
-        this.shrinkSimulateStack.clear();
-        this.consumptionByOperation.clear();
+        if (this.operations != null) {
+            this.operations.grows.clear();
+            this.operations.shrinks.clear();
+        }
     }
 
     /**
@@ -227,10 +243,13 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
     }
 
     private void prepareSync() {
+        if (this.operations == null) {
+            return;
+        }
         this.clearStack();
-        this.cache.pushSpawnList(this.spawnSimulateStack);
-        this.spawnSimulateStack.clear();
-        this.consumedOperations.clear();
+        this.cache.pushSpawnList(this.operations.spawns);
+        this.operations.spawns.clear();
+        this.operations.consumed.clear();
     }
 
     /**
@@ -240,7 +259,12 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
      */
     @Override
     public int getCount() {
-        long count = this.elements.stream().filter(this.cache::isAvailable).filter(this.sourceFilter).mapToLong(ICacheElement::getCount).sum();
+        long count = 0;
+        for (ICacheElement element : this.elements) {
+            if (this.cache.isAvailable(element) && this.sourceFilter.test(element)) {
+                count += element.getCount();
+            }
+        }
         return (int) Math.min(Integer.MAX_VALUE, count);
     }
 
@@ -269,9 +293,11 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
 
     @Override
     public List<ItemStack> getConsumedItems() {
-        List<ItemConsumption> receipt = this.consumedOperations.peekFirst();
-        if (receipt == null) return List.of();
-        return receipt.stream().filter(item -> item.count() > 0).map(ItemConsumption::stack).toList();
+        @Nullable Reservation reservation = this.operations == null ? null : this.operations.consumed.peekFirst();
+        if (reservation == null) {
+            return List.of();
+        }
+        return reservation.receipt().stream().filter(item -> item.count() > 0).map(ItemConsumption::stack).toList();
     }
 
     @Override
@@ -281,20 +307,28 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
 
     @Override
     public void clearConsumedItems() {
-        this.consumedOperations.pollFirst();
+        if (this.operations != null) {
+            this.operations.consumed.pollFirst();
+        }
     }
 
     @Override
     public void restoreConsumedItems() {
-        List<ItemConsumption> receipt = this.consumedOperations.peekFirst();
-        if (receipt == null) throw new IllegalStateException("There is no item reservation to restore");
-        receipt.forEach(ItemConsumption::restore);
+        @Nullable Reservation reservation = this.operations == null ? null : this.operations.consumed.peekFirst();
+        if (reservation == null) {
+            throw new IllegalStateException("There is no item reservation to restore");
+        }
+        reservation.receipt().forEach(ItemConsumption::restore);
     }
 
     @Override
     public Optional<Map<ICacheElement, Integer>> availableElements() {
-        Map<ICacheElement, Integer> available = new IdentityHashMap<>();
-        this.elements.stream().filter(this.cache::isAvailable).filter(this.sourceFilter).forEach(element -> available.put(element, element.getCount()));
+        Map<ICacheElement, Integer> available = new IdentityHashMap<>(this.elements.size());
+        for (ICacheElement element : this.elements) {
+            if (this.cache.isAvailable(element) && this.sourceFilter.test(element)) {
+                available.put(element, element.getCount());
+            }
+        }
         return Optional.of(Collections.unmodifiableMap(available));
     }
 }

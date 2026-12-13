@@ -28,9 +28,17 @@ public class ShapelessMatcher {
      * @return 是否不兼容
      */
     public static boolean incompatible(List<IRecipePredicate<?>> predicates, InWorldRecipeContext ctx) {
+        // 单个条件无需检查槽位竞争，也没有可供回溯的其他排列。
+        if (predicates.size() <= 1) {
+            return ShapelessMatcher.compatible(predicates, ctx);
+        }
         ItemMatchPlan plan = ShapelessMatcher.checkItemCapacity(predicates, ctx);
-        if (plan == ItemMatchPlan.IMPOSSIBLE) return false;
-        if (plan == ItemMatchPlan.LINEAR) return ShapelessMatcher.compatible(predicates, ctx);
+        if (plan == ItemMatchPlan.IMPOSSIBLE) {
+            return false;
+        }
+        if (plan == ItemMatchPlan.LINEAR) {
+            return ShapelessMatcher.compatible(predicates, ctx);
+        }
         return ShapelessMatcher.backtrack(predicates, ctx);
     }
 
