@@ -5,6 +5,7 @@ import dev.anvilcraft.lib.v2.recipe.cache.ItemCache;
 import dev.anvilcraft.lib.v2.recipe.cache.item.operation.InputOutputOperation;
 import dev.anvilcraft.lib.v2.recipe.cache.item.operation.SpawnOperation;
 import dev.anvilcraft.lib.v2.recipe.util.Range;
+import dev.anvilcraft.lib.v2.util.predicate.ItemIngredientPredicate;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -327,9 +329,20 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
 
     @Override
     public Optional<Map<ICacheElement, Integer>> availableElements() {
+        return Optional.of(this.collectElements(this.sourceFilter));
+    }
+
+    /** 默认物品原料按原查询的来源估算容量，避免重新查询时混入扩大范围后发现的槽位。 */
+    @ApiStatus.Internal
+    public Map<ICacheElement, Integer> potentialElements(ItemIngredientPredicate item) {
+        var required = new ItemIngredientPredicate(item.items(), item.count(), item.components(), Map.of());
+        return this.collectElements(element -> required.testIgnoreCount(element.getStack()));
+    }
+
+    private Map<ICacheElement, Integer> collectElements(Predicate<ICacheElement> filter) {
         @Nullable Map<ICacheElement, Integer> available = null;
         for (ICacheElement element : this.elements) {
-            if (this.cache.isAvailable(element) && this.sourceFilter.test(element)) {
+            if (this.cache.isAvailable(element) && filter.test(element)) {
                 if (available == null) {
                     // 预留和回滚会改变可用槽位，只复用上次的命中数来估计容量。
                     available = new IdentityHashMap<>(this.previousMatchCount);
@@ -338,6 +351,6 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
             }
         }
         this.previousMatchCount = available == null ? 0 : available.size();
-        return Optional.of(available == null ? Map.of() : Collections.unmodifiableMap(available));
+        return available == null ? Map.of() : Collections.unmodifiableMap(available);
     }
 }

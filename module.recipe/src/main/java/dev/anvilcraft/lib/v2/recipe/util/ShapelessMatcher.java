@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.recipe.util;
 
 import dev.anvilcraft.lib.v2.recipe.cache.ItemCache;
 import dev.anvilcraft.lib.v2.recipe.cache.item.ICacheElement;
+import dev.anvilcraft.lib.v2.recipe.cache.item.ICacheInputOutputImpl;
 import dev.anvilcraft.lib.v2.recipe.predicate.IRecipePredicate;
 import dev.anvilcraft.lib.v2.recipe.predicate.item.HasItemIngredient;
 import net.minecraft.core.HolderSet;
@@ -12,7 +13,6 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -79,7 +79,8 @@ public class ShapelessMatcher {
             }
         }
         // 默认缓存的每个物理槽只存一种物品。自定义缓存可能让不同原料共享同一来源。
-        if (distinctSingleItems(predicates) && ctx.computeIfAbsent(ItemCache.ITEM_CACHE).getClass() == ItemCache.class) {
+        boolean defaultCache = ctx.computeIfAbsent(ItemCache.ITEM_CACHE).getClass() == ItemCache.class;
+        if (defaultCache && distinctSingleItems(predicates)) {
             for (var predicate : predicates) {
                 if (!predicate.test(ctx)) {
                     return ItemMatchPlan.IMPOSSIBLE;
@@ -95,16 +96,22 @@ public class ShapelessMatcher {
             HasItemIngredient ingredient = (HasItemIngredient) predicate;
             // 范围重叠时按首次发现的顺序扣料，即使子谓词需要推迟判断，也要按配方顺序建立查询。
             var input = ingredient.getItem(ctx);
-            if (!ingredient.getItem().subPredicates().isEmpty()) {
+            var item = ingredient.getItem();
+            Map<ICacheElement, Integer> slots;
+            if (item.subPredicates().isEmpty()) {
+                var available = input.availableElements();
+                if (available.isEmpty()) {
+                    return ItemMatchPlan.BACKTRACK;
+                }
+                slots = available.orElseThrow();
+            } else {
+                // 扣料只能减少同类物品的数量，但可能让子谓词成立。这里只计算上限，回溯时再判断完整条件。
                 dynamic = true;
-                continue;
+                if (!defaultCache || !(input instanceof ICacheInputOutputImpl cached)) {
+                    continue;
+                }
+                slots = cached.potentialElements(item);
             }
-            int count = ingredient.getItem().count();
-            Optional<Map<ICacheElement, Integer>> available = input.availableElements();
-            if (available.isEmpty()) {
-                return ItemMatchPlan.BACKTRACK;
-            }
-            var slots = available.orElseThrow();
             if (slots.isEmpty()) {
                 return ItemMatchPlan.IMPOSSIBLE;
             }
@@ -118,6 +125,7 @@ public class ShapelessMatcher {
                 capacities.put(entry.getKey(), entry.getValue());
                 capacity += entry.getValue();
             }
+            int count = item.count();
             if (count > capacity) {
                 return ItemMatchPlan.IMPOSSIBLE;
             }
