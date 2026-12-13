@@ -1,8 +1,11 @@
 package dev.anvilcraft.lib.v2.recipe.util;
 
+import dev.anvilcraft.lib.v2.recipe.cache.ItemCache;
 import dev.anvilcraft.lib.v2.recipe.cache.item.ICacheElement;
 import dev.anvilcraft.lib.v2.recipe.predicate.IRecipePredicate;
 import dev.anvilcraft.lib.v2.recipe.predicate.item.HasItemIngredient;
+import net.minecraft.core.HolderSet;
+import net.minecraft.world.item.Item;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -74,6 +77,15 @@ public class ShapelessMatcher {
             if (predicate.getClass() != HasItemIngredient.class) {
                 return ItemMatchPlan.BACKTRACK;
             }
+        }
+        // 默认缓存的每个物理槽只存一种物品。自定义缓存可能让不同原料共享同一来源。
+        if (distinctSingleItems(predicates) && ctx.computeIfAbsent(ItemCache.ITEM_CACHE).getClass() == ItemCache.class) {
+            for (var predicate : predicates) {
+                if (!predicate.test(ctx)) {
+                    return ItemMatchPlan.IMPOSSIBLE;
+                }
+            }
+            return ItemMatchPlan.LINEAR;
         }
         Map<ICacheElement, Integer> capacities = new IdentityHashMap<>();
         Map<Set<ICacheElement>, Long> demands = new HashMap<>();
@@ -147,6 +159,19 @@ public class ShapelessMatcher {
             totalCapacity -= Math.max(0, exclusive - group.getValue());
         }
         return totalDemand > totalCapacity ? ItemMatchPlan.IMPOSSIBLE : ItemMatchPlan.BACKTRACK;
+    }
+
+    private static boolean distinctSingleItems(List<IRecipePredicate<?>> predicates) {
+        Set<Item> seen = Collections.newSetFromMap(new IdentityHashMap<>(predicates.size()));
+        for (var predicate : predicates) {
+            var ingredient = ((HasItemIngredient) predicate).getItem();
+            if (!ingredient.subPredicates().isEmpty()
+                || !(ingredient.items().orElse(null) instanceof HolderSet.Direct<Item> types)
+                || types.size() != 1 || !types.get(0).isBound() || !seen.add(types.get(0).value())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
