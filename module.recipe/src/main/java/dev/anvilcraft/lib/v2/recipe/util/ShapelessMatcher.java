@@ -5,6 +5,8 @@ import dev.anvilcraft.lib.v2.recipe.cache.item.ICacheElement;
 import dev.anvilcraft.lib.v2.recipe.cache.item.ICacheInputOutputImpl;
 import dev.anvilcraft.lib.v2.recipe.predicate.IRecipePredicate;
 import dev.anvilcraft.lib.v2.recipe.predicate.item.HasItemIngredient;
+import net.minecraft.advancements.critereon.ItemDamagePredicate;
+import net.minecraft.advancements.critereon.ItemSubPredicates;
 import net.minecraft.core.HolderSet;
 import net.minecraft.world.item.Item;
 
@@ -174,9 +176,14 @@ public class ShapelessMatcher {
         Set<Item> seen = Collections.newSetFromMap(new IdentityHashMap<>(predicates.size()));
         for (var predicate : predicates) {
             var ingredient = ((HasItemIngredient) predicate).getItem();
-            if (!ingredient.subPredicates().isEmpty()
-                || !(ingredient.items().orElse(null) instanceof HolderSet.Direct<Item> types)
+            if (!(ingredient.items().orElse(null) instanceof HolderSet.Direct<Item> types)
                 || types.size() != 1 || !types.get(0).isBound() || !seen.add(types.get(0).value())) {
+                return false;
+            }
+            // 其他原料只会扣除不同物品，无法改变这件工具的耐久。自定义子谓词仍需回溯。
+            var conditions = ingredient.subPredicates();
+            if (!conditions.isEmpty()
+                && (conditions.size() != 1 || !(conditions.get(ItemSubPredicates.DAMAGE) instanceof ItemDamagePredicate))) {
                 return false;
             }
         }
