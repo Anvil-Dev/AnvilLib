@@ -48,8 +48,8 @@ public class InWorldRecipeManager {
 
     private final Map<IRecipeTrigger, PrunePlan> plans = new HashMap<>();
 
-    // RecipeHolder 的相等判定只比较 ID。弱键按实例区分同名的新配方，也允许移除的配方被回收。
-    private final Set<RecipeHolder<InWorldRecipe>> registered = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
+    // 同一实例可直接写入其他触发器，只有注册所在的触发器能使用其方块约束。
+    private final Map<IRecipeTrigger, Set<RecipeHolder<InWorldRecipe>>> registered = new HashMap<>();
 
     /** 附属模组可直接修改候选集合及其视图，改动后下一次查询会按新顺序重建索引。 */
     public final Multimap<IRecipeTrigger, RecipeHolder<InWorldRecipe>> recipeHolders = Multimaps.newSortedSetMultimap(
@@ -58,8 +58,11 @@ public class InWorldRecipeManager {
 
     /** 注册成功的配方才参与方块剪枝，直接写入集合的配方始终执行完整匹配。 */
     public void register(RecipeHolder<InWorldRecipe> recipe) {
-        if (this.recipeHolders.put(recipe.value().trigger(), recipe)) {
-            this.registered.add(recipe);
+        IRecipeTrigger trigger = recipe.value().trigger();
+        if (this.recipeHolders.put(trigger, recipe)) {
+            // RecipeHolder 仅按 ID 判等。弱键按实例区分同名配方，并允许移除的实例被回收。
+            this.registered.computeIfAbsent(trigger, ignored -> Collections.newSetFromMap(new MapMaker().weakKeys().makeMap()))
+                .add(recipe);
         }
     }
 
@@ -70,7 +73,7 @@ public class InWorldRecipeManager {
             if (holders.isEmpty()) {
                 return PrunePlan.EMPTY;
             }
-            plan = new PrunePlan(List.copyOf(holders), this.registered);
+            plan = new PrunePlan(List.copyOf(holders), this.registered.getOrDefault(trigger, Set.of()));
             this.plans.put(trigger, plan);
         }
         return plan;
