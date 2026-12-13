@@ -4,7 +4,6 @@ import dev.anvilcraft.lib.v2.recipe.cache.item.ICacheElement;
 import dev.anvilcraft.lib.v2.recipe.predicate.IRecipePredicate;
 import dev.anvilcraft.lib.v2.recipe.predicate.item.HasItemIngredient;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -39,18 +38,26 @@ public class ShapelessMatcher {
         if (plan == ItemMatchPlan.LINEAR) {
             return ShapelessMatcher.compatible(predicates, ctx);
         }
-        return ShapelessMatcher.backtrack(predicates, ctx);
+        return ShapelessMatcher.backtrack(predicates, ctx, new boolean[predicates.size()], predicates.size());
     }
 
-    private static boolean backtrack(List<IRecipePredicate<?>> predicates, InWorldRecipeContext ctx) {
-        if (predicates.isEmpty()) return true;
+    private static boolean backtrack(
+        List<IRecipePredicate<?>> predicates, InWorldRecipeContext ctx, boolean[] used, int remaining
+    ) {
         for (int i = 0; i < predicates.size(); i++) {
+            if (used[i]) {
+                continue;
+            }
             IRecipePredicate<?> predicate = predicates.get(i);
-            if (!predicate.test(ctx)) continue;
-            List<IRecipePredicate<?>> next = new ArrayList<>(predicates);
-            next.remove(i);
+            if (!predicate.test(ctx)) {
+                continue;
+            }
             ctx.push(predicate);
-            if (next.isEmpty() || ShapelessMatcher.backtrack(next, ctx)) return true;
+            used[i] = true;
+            if (remaining == 1 || ShapelessMatcher.backtrack(predicates, ctx, used, remaining - 1)) {
+                return true;
+            }
+            used[i] = false;
             ctx.pop(predicate);
         }
         return false;
@@ -63,8 +70,12 @@ public class ShapelessMatcher {
     }
 
     private static ItemMatchPlan checkItemCapacity(List<IRecipePredicate<?>> predicates, InWorldRecipeContext ctx) {
+        // 子谓词可能只在前一步扣料后才接受剩余物品，初始候选不能作为容量上限。
         for (IRecipePredicate<?> predicate : predicates) {
-            if (predicate.getClass() != HasItemIngredient.class) return ItemMatchPlan.BACKTRACK;
+            if (predicate.getClass() != HasItemIngredient.class
+                || !((HasItemIngredient) predicate).getItem().subPredicates().isEmpty()) {
+                return ItemMatchPlan.BACKTRACK;
+            }
         }
         Map<ICacheElement, Integer> capacities = new IdentityHashMap<>();
         Map<Set<ICacheElement>, Long> demands = new HashMap<>();
@@ -72,35 +83,66 @@ public class ShapelessMatcher {
         for (IRecipePredicate<?> predicate : predicates) {
             HasItemIngredient ingredient = (HasItemIngredient) predicate;
             int count = ingredient.getItem().count();
-            if (count < 1) return ItemMatchPlan.BACKTRACK;
             Optional<Map<ICacheElement, Integer>> available = ingredient.getItem(ctx).availableElements();
-            if (available.isEmpty()) return ItemMatchPlan.BACKTRACK;
-            Set<ICacheElement> candidates = Collections.newSetFromMap(new IdentityHashMap<>());
+            if (available.isEmpty()) {
+                return ItemMatchPlan.BACKTRACK;
+            }
+            var slots = available.orElseThrow();
+            if (slots.isEmpty()) {
+                return ItemMatchPlan.IMPOSSIBLE;
+            }
+            Set<ICacheElement> candidates = Collections.newSetFromMap(new IdentityHashMap<>(slots.size()));
             long capacity = 0;
-            for (Map.Entry<ICacheElement, Integer> entry : available.orElseThrow().entrySet()) {
-                if (entry.getValue() <= 0) continue;
+            for (Map.Entry<ICacheElement, Integer> entry : slots.entrySet()) {
+                if (entry.getValue() <= 0) {
+                    continue;
+                }
                 candidates.add(entry.getKey());
                 capacities.put(entry.getKey(), entry.getValue());
                 capacity += entry.getValue();
             }
-            if (count > capacity) return ItemMatchPlan.IMPOSSIBLE;
+            if (count > capacity) {
+                return ItemMatchPlan.IMPOSSIBLE;
+            }
             demands.merge(candidates, (long) count, Long::sum);
             totalDemand += count;
         }
         long totalCapacity = 0;
-        for (int capacity : capacities.values()) totalCapacity += capacity;
-        if (totalDemand > totalCapacity) return ItemMatchPlan.IMPOSSIBLE;
-        Set<ICacheElement> assigned = Collections.newSetFromMap(new IdentityHashMap<>());
-        boolean independent = true;
+        for (int capacity : capacities.values()) {
+            totalCapacity += capacity;
+        }
+        if (totalDemand > totalCapacity) {
+            return ItemMatchPlan.IMPOSSIBLE;
+        }
+        Set<ICacheElement> assigned = Collections.newSetFromMap(new IdentityHashMap<>(capacities.size()));
+        Set<ICacheElement> shared = Collections.newSetFromMap(new IdentityHashMap<>(1));
         for (Map.Entry<Set<ICacheElement>, Long> group : demands.entrySet()) {
             long capacity = 0;
             for (ICacheElement element : group.getKey()) {
                 capacity += capacities.get(element);
-                if (!assigned.add(element)) independent = false;
+                if (!assigned.add(element)) {
+                    shared.add(element);
+                }
             }
-            if (group.getValue() > capacity) return ItemMatchPlan.IMPOSSIBLE;
+            if (group.getValue() > capacity) {
+                return ItemMatchPlan.IMPOSSIBLE;
+            }
         }
-        return independent ? ItemMatchPlan.LINEAR : ItemMatchPlan.BACKTRACK;
+        if (shared.isEmpty()) {
+            return ItemMatchPlan.LINEAR;
+        }
+
+        // 专用槽中多出的原料无法满足其他组的需求。扣除这些余量可以在排列回溯前排除缺料配方。
+        for (var group : demands.entrySet()) {
+            long exclusive = 0;
+            for (ICacheElement element : group.getKey()) {
+                if (!shared.contains(element)) {
+                    exclusive += capacities.get(element);
+                }
+            }
+            totalCapacity -= Math.max(0, exclusive - group.getValue());
+        }
+        return totalDemand > totalCapacity ? ItemMatchPlan.IMPOSSIBLE : ItemMatchPlan.BACKTRACK;
     }
 
     /**
@@ -111,8 +153,21 @@ public class ShapelessMatcher {
      * @return 是否兼容
      */
     public static boolean compatible(List<IRecipePredicate<?>> predicates, InWorldRecipeContext ctx) {
+        if (predicates.isEmpty()) {
+            return true;
+        }
+        if (predicates.size() == 1) {
+            IRecipePredicate<?> predicate = predicates.getFirst();
+            if (!predicate.test(ctx)) {
+                return false;
+            }
+            ctx.push(predicate);
+            return true;
+        }
         for (IRecipePredicate<?> predicate : predicates) {
-            if (!predicate.test(ctx)) return false;
+            if (!predicate.test(ctx)) {
+                return false;
+            }
             ctx.push(predicate);
         }
         return true;
