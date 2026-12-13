@@ -70,18 +70,22 @@ public class ShapelessMatcher {
     }
 
     private static ItemMatchPlan checkItemCapacity(List<IRecipePredicate<?>> predicates, InWorldRecipeContext ctx) {
-        // 子谓词可能只在前一步扣料后才接受剩余物品，初始候选不能作为容量上限。
         for (IRecipePredicate<?> predicate : predicates) {
-            if (predicate.getClass() != HasItemIngredient.class
-                || !((HasItemIngredient) predicate).getItem().subPredicates().isEmpty()) {
+            if (predicate.getClass() != HasItemIngredient.class) {
                 return ItemMatchPlan.BACKTRACK;
             }
         }
         Map<ICacheElement, Integer> capacities = new IdentityHashMap<>();
         Map<Set<ICacheElement>, Long> demands = new HashMap<>();
         long totalDemand = 0;
+        boolean dynamic = false;
         for (IRecipePredicate<?> predicate : predicates) {
             HasItemIngredient ingredient = (HasItemIngredient) predicate;
+            // 子谓词可能在其他原料扣除后才成立，只有普通原料能按初始库存判定缺料。
+            if (!ingredient.getItem().subPredicates().isEmpty()) {
+                dynamic = true;
+                continue;
+            }
             int count = ingredient.getItem().count();
             Optional<Map<ICacheElement, Integer>> available = ingredient.getItem(ctx).availableElements();
             if (available.isEmpty()) {
@@ -129,7 +133,7 @@ public class ShapelessMatcher {
             }
         }
         if (shared.isEmpty()) {
-            return ItemMatchPlan.LINEAR;
+            return dynamic ? ItemMatchPlan.BACKTRACK : ItemMatchPlan.LINEAR;
         }
 
         // 专用槽中多出的原料无法满足其他组的需求。扣除这些余量可以在排列回溯前排除缺料配方。
