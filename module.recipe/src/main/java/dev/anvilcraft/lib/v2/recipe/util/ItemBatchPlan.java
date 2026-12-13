@@ -1,6 +1,6 @@
 package dev.anvilcraft.lib.v2.recipe.util;
 
-import dev.anvilcraft.lib.v2.recipe.AnvilLibRecipe;
+import dev.anvilcraft.lib.v2.recipe.RecipeValidation;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -33,7 +33,7 @@ public final class ItemBatchPlan {
      * 调试开关开启时恢复防御性拷贝并记下原引用，用于验证这一前提。
      */
     private ItemBatchPlan(List<ItemStack> inputs, List<ItemStack> outputs, int batches, List<Runnable> effects) {
-        if (AnvilLibRecipe.CONFIG.validateItemBatchPlan) {
+        if (RecipeValidation.itemBatchPlan()) {
             this.inputs = copy(inputs);
             this.outputs = copy(outputs);
             this.retainedInputs = inputs;
