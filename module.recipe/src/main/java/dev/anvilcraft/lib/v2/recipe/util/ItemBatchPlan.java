@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.recipe.util;
 
+import dev.anvilcraft.lib.v2.recipe.AnvilLibRecipe;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -23,10 +24,26 @@ public final class ItemBatchPlan {
     private final int batches;
     private final List<Runnable> effects;
     private boolean committed;
+    /** 仅调试开关开启时非 null：保留构造器收到的列表，用于校验直接保存引用的前提。 */
+    private final @Nullable List<ItemStack> retainedInputs;
+    private final @Nullable List<ItemStack> retainedOutputs;
 
+    /**
+     * 传入的列表是 plan() 的局部对象，返回后无人持有，直接保存引用即可；
+     * 调试开关开启时恢复防御性拷贝并记下原引用，用于验证这一前提。
+     */
     private ItemBatchPlan(List<ItemStack> inputs, List<ItemStack> outputs, int batches, List<Runnable> effects) {
-        this.inputs = copy(inputs);
-        this.outputs = copy(outputs);
+        if (AnvilLibRecipe.CONFIG.validateItemBatchPlan) {
+            this.inputs = copy(inputs);
+            this.outputs = copy(outputs);
+            this.retainedInputs = inputs;
+            this.retainedOutputs = outputs;
+        } else {
+            this.inputs = inputs;
+            this.outputs = outputs;
+            this.retainedInputs = null;
+            this.retainedOutputs = null;
+        }
         this.batches = batches;
         this.effects = List.copyOf(effects);
     }
@@ -91,11 +108,13 @@ public final class ItemBatchPlan {
 
     /** 返回已包含原料消耗的输入快照；共用槽位时同时包含最终产物。 */
     public List<ItemStack> inputs() {
+        this.ensureUnmodified();
         return copy(this.inputs);
     }
 
     /** 返回全部产物装入后的输出快照。 */
     public List<ItemStack> outputs() {
+        this.ensureUnmodified();
         return copy(this.outputs);
     }
 
@@ -113,11 +132,37 @@ public final class ItemBatchPlan {
             throw new IllegalStateException("The item batch plan was already committed");
         }
         this.committed = true;
+        this.ensureUnmodified();
         if (this.batches == 0) {
             return;
         }
         inventoryCommit.accept(this);
         this.effects.forEach(Runnable::run);
+    }
+
+    /** 开关关闭时无保留引用，不做任何事；保留的列表与内部列表不一致说明存在外部修改。 */
+    private void ensureUnmodified() {
+        @Nullable List<ItemStack> retainedInputs = this.retainedInputs;
+        if (retainedInputs != null && !sameStacks(retainedInputs, this.inputs)) {
+            throw new IllegalStateException("The input list of the item batch plan was modified after construction");
+        }
+        @Nullable List<ItemStack> retainedOutputs = this.retainedOutputs;
+        if (retainedOutputs != null && !sameStacks(retainedOutputs, this.outputs)) {
+            throw new IllegalStateException("The output list of the item batch plan was modified after construction");
+        }
+    }
+
+    /** ItemStack 不重写 equals，List#equals 只能按引用比较，所以逐个按物品、数量和组件比较。 */
+    private static boolean sameStacks(List<ItemStack> retained, List<ItemStack> stored) {
+        if (retained.size() != stored.size()) {
+            return false;
+        }
+        for (int index = 0; index < retained.size(); index++) {
+            if (!ItemStack.matches(retained.get(index), stored.get(index))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void addProduct(List<Product> products, ItemStack stack) {
@@ -231,7 +276,11 @@ public final class ItemBatchPlan {
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {
-        return new ArrayList<>(stacks.stream().map(ItemStack::copy).toList());
+        List<ItemStack> result = new ArrayList<>(stacks.size());
+        for (ItemStack stack : stacks) {
+            result.add(stack.copy());
+        }
+        return result;
     }
 
     private record LayoutState(int index, List<Long> remaining) {
