@@ -47,6 +47,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 物品缓存类，用于在配方执行过程中缓存和管理物品
@@ -100,6 +101,24 @@ public class ItemCache {
      * 输出缓存集合
      */
     private final Set<ICacheInputOutputImpl> outputCache = new LinkedHashSet<>();
+
+    /**
+     * 输入缓存按查询范围分桶的索引
+     * <p>
+     * 键只使用 Range：谓词来自数据包和第三方，其 hashCode 与 equals 是否一致没有保证，不能参与哈希。
+     * 元素与查询的范围都来自 Range.of，而 Range.EMPTY 是匿名子类，按类型比较永不相等，无需特判。
+     * endCache 的同步顺序取决于 {@link #inputCache} 的插入顺序，顺序仍以该集合为准，这里只用来缩小查找范围
+     * </p>
+     */
+    private final Map<Range, List<ICacheInputOutputImpl>> inputIndex = new HashMap<>();
+
+    /**
+     * 输出缓存按查询范围分桶的索引
+     * <p>
+     * 约定与 {@link #inputIndex} 相同：键只使用 Range，顺序以 {@link #outputCache} 为准，这里只用来缩小查找范围
+     * </p>
+     */
+    private final Map<Range, List<ICacheInputOutputImpl>> outputIndex = new HashMap<>();
 
     private static final Predicate<ICacheElement> ALL_SOURCES = element -> true;
     private final Map<ItemEntity, ItemEntityCacheElement> entityElements = new IdentityHashMap<>();
@@ -159,6 +178,55 @@ public class ItemCache {
         public int hashCode() {
             return this.source.hashCode();
         }
+    }
+
+    /**
+     * 在候选元素中按顺序查找第一个与键和范围匹配的元素
+     * <p>
+     * 范围索引与调试用的全量线性扫描共用这一段比较逻辑，保证两条路径的判定完全一致
+     * </p>
+     *
+     * @param cache 候选元素集合，为 null 表示没有候选
+     * @param key   键
+     * @param range 范围
+     * @return 第一个匹配的元素，没有则为 null
+     */
+    private static @Nullable ICacheInputOutputImpl findByKey(
+        @Nullable Collection<ICacheInputOutputImpl> cache,
+        Object key,
+        Range range
+    ) {
+        if (cache == null) return null;
+        for (ICacheInputOutputImpl element : cache) {
+            if (!element.equals(key, range)) continue;
+            return element;
+        }
+        return null;
+    }
+
+    /**
+     * 校验范围索引的查找结果与原来的全量线性扫描一致，仅由调试开关开启时的 getInput、getOutput 调用
+     * <p>
+     * 两者必须返回同一个实例，否则说明分桶漏掉了本可命中的元素
+     * </p>
+     *
+     * @param caller  调用方名称，只用于异常信息
+     * @param cache   完整的缓存集合，作为全量线性扫描的数据源
+     * @param indexed 范围索引的查找结果
+     * @param key     键
+     * @param range   范围
+     * @return 范围索引的查找结果
+     */
+    private static @Nullable ICacheInputOutputImpl verifyRangeIndex(
+        String caller,
+        Collection<ICacheInputOutputImpl> cache,
+        @Nullable ICacheInputOutputImpl indexed,
+        Object key,
+        Range range
+    ) {
+        @Nullable ICacheInputOutputImpl linear = findByKey(cache, key, range);
+        if (linear == indexed) return indexed;
+        throw new IllegalStateException("ItemCache#" + caller + " range index mismatch, range1=" + range);
     }
 
     /**
@@ -465,11 +533,19 @@ public class ItemCache {
     ) {
         this.ensureOpen();
         Range range1 = Range.of(pos, range);
-        InputKey key = new InputKey(predicate, sourceFilter);
-        for (ICacheInputOutputImpl element : this.inputCache) {
-            if (!element.equals(key, range1)) continue;
-            return element;
+        @Nullable List<ICacheInputOutputImpl> bucket = this.inputIndex.get(range1);
+        boolean debug = AnvilLibRecipe.CONFIG.validateItemCacheLookup;
+        @Nullable InputKey key = null;
+        // element.equals(key, range1) 要求元素范围与 range1 相等，能命中的元素只会落在 range1 对应的桶里，
+        // 所以桶不存在时不必构造键，直接按未命中处理；调试开关打开时例外，要用全量扫描校验索引
+        if (bucket != null || debug) {
+            key = new InputKey(predicate, sourceFilter);
+            @Nullable ICacheInputOutputImpl found = findByKey(bucket, key, range1);
+            if (debug) found = verifyRangeIndex("getInput", this.inputCache, found, key, range1);
+            if (found != null) return found;
         }
+        // 未命中时补建键供新建的缓存元素持有；放在 grow 之前，保持原来在 grow 之前取得键的时序
+        if (key == null) key = new InputKey(predicate, sourceFilter);
         this.grow(pos, range);
         Set<ICacheElement> inputs = new LinkedHashSet<>();
         for (ICacheElement input : this.inputs) {
@@ -481,6 +557,7 @@ public class ItemCache {
             element -> sourceFilter.test(element) && predicate.test(element.getStack())
         );
         this.inputCache.add(input);
+        this.inputIndex.computeIfAbsent(range1, ignored -> new ArrayList<>(2)).add(input);
         return input;
     }
 
@@ -515,11 +592,19 @@ public class ItemCache {
     ) {
         this.ensureOpen();
         Range range1 = Range.of(pos, range);
-        OutputKey key = new OutputKey(stack.copyWithCount(1), sourceFilter);
-        for (ICacheInputOutputImpl element : this.outputCache) {
-            if (!element.equals(key, range1)) continue;
-            return element;
+        @Nullable List<ICacheInputOutputImpl> bucket = this.outputIndex.get(range1);
+        boolean debug = AnvilLibRecipe.CONFIG.validateItemCacheLookup;
+        @Nullable OutputKey key = null;
+        // element.equals(key, range1) 要求元素范围与 range1 相等，能命中的元素只会落在 range1 对应的桶里，
+        // 所以桶不存在时不必构造键，直接按未命中处理；调试开关打开时例外，要用全量扫描校验索引
+        if (bucket != null || debug) {
+            key = new OutputKey(stack.copyWithCount(1), sourceFilter);
+            @Nullable ICacheInputOutputImpl found = findByKey(bucket, key, range1);
+            if (debug) found = verifyRangeIndex("getOutput", this.outputCache, found, key, range1);
+            if (found != null) return found;
         }
+        // 未命中时补建键供新建的缓存元素持有；键中的物品堆副本和原来一样取自 grow 与输出筛选事件之前
+        if (key == null) key = new OutputKey(stack.copyWithCount(1), sourceFilter);
         this.grow(pos, range);
         Set<ICacheElement> outputs = new LinkedHashSet<>();
         for (ICacheElement output : this.outputs) {
@@ -538,6 +623,7 @@ public class ItemCache {
         }
         ICacheInputOutputImpl output = new ICacheInputOutputImpl(key, this, pos, range1, outputs);
         this.outputCache.add(output);
+        this.outputIndex.computeIfAbsent(range1, ignored -> new ArrayList<>(2)).add(output);
         return output;
     }
 
