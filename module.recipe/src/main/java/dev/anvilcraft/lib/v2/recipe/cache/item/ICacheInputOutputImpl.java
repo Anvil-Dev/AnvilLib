@@ -37,6 +37,7 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
      */
     private final ImmutableSet<ICacheElement> elements;
     private final Predicate<ICacheElement> sourceFilter;
+    private int previousMatchCount;
     private @Nullable Operations operations;
 
     private Operations operations() {
@@ -326,12 +327,17 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
 
     @Override
     public Optional<Map<ICacheElement, Integer>> availableElements() {
-        Map<ICacheElement, Integer> available = new IdentityHashMap<>(this.elements.size());
+        @Nullable Map<ICacheElement, Integer> available = null;
         for (ICacheElement element : this.elements) {
             if (this.cache.isAvailable(element) && this.sourceFilter.test(element)) {
+                if (available == null) {
+                    // 预留和回滚会改变可用槽位，只复用上次的命中数来估计容量。
+                    available = new IdentityHashMap<>(this.previousMatchCount);
+                }
                 available.put(element, element.getCount());
             }
         }
-        return Optional.of(Collections.unmodifiableMap(available));
+        this.previousMatchCount = available == null ? 0 : available.size();
+        return Optional.of(available == null ? Map.of() : Collections.unmodifiableMap(available));
     }
 }
