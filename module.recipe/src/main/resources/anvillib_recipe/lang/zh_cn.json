@@ -3,5 +3,11 @@
   "anvillib_recipe.configuration.in_world_recipe_max_efficiency.tooltip": "世界内配方的最大效率",
   "anvillib_recipe.configuration.section.anvillib_recipe.common.toml": "铁砧库-配方 通用配置",
   "anvillib_recipe.configuration.section.anvillib_recipe.common.toml.title": "铁砧库-配方 通用配置",
-  "anvillib_recipe.configuration.title": "铁砧库-配方 配置"
+  "anvillib_recipe.configuration.title": "铁砧库-配方 配置",
+  "anvillib_recipe.configuration.validate_item_batch_plan": "校验物品批次计划",
+  "anvillib_recipe.configuration.validate_item_batch_plan.tooltip": "调试选项，物品批次计划保留它持有的列表的防御性副本，其中任何一个被修改时抛出异常",
+  "anvillib_recipe.configuration.validate_item_cache_lookup": "校验物品缓存查找",
+  "anvillib_recipe.configuration.validate_item_cache_lookup.tooltip": "调试选项，物品缓存的输入和输出查找同时执行范围索引和原来的扫描，结果不一致时抛出异常",
+  "anvillib_recipe.configuration.validate_recipe_lookup": "校验配方查找",
+  "anvillib_recipe.configuration.validate_recipe_lookup.tooltip": "调试选项，每次触发都把缓存的配方快照和身份槽位查找与原来的查找比较，结果不一致时抛出异常"
 }
