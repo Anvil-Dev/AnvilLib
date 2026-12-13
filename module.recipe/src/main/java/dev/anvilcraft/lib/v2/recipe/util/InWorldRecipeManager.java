@@ -28,7 +28,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,15 +68,6 @@ public class InWorldRecipeManager {
     private final Map<IRecipeTrigger, PrunePlan> prunePlans = new HashMap<>();
 
     /**
-     * 各触发器候选集的不可变快照，触发时直接遍历，免去 {@link Multimap} 包装视图迭代器逐次的校验开销
-     * <p>
-     * {@link #recipeHolders} 是公开字段，允许绕过 {@link #register} 直接写入，
-     * 因此快照除随注册失效外，每次取用还要校验候选集数量（见 {@link #snapshot}）
-     * </p>
-     */
-    private final Map<IRecipeTrigger, List<RecipeHolder<InWorldRecipe>>> holderSnapshots = new HashMap<>();
-
-    /**
      * 构造一个新的世界内配方管理器，并注册一个默认配方
      */
     public InWorldRecipeManager() {
@@ -94,8 +84,6 @@ public class InWorldRecipeManager {
      */
     public void register(RecipeHolder<InWorldRecipe> recipe) {
         recipeHolders.put(recipe.value().trigger(), recipe);
-        // 候选集已变化，立即作废快照，不等下一次取用时再靠数量校验发现
-        this.holderSnapshots.remove(recipe.value().trigger());
         this.prunePlans.computeIfAbsent(recipe.value().trigger(), trigger -> new PrunePlan())
             .add(recipe, InWorldRecipeManager.extractBlockConstraints(recipe.value()));
     }
@@ -126,8 +114,7 @@ public class InWorldRecipeManager {
      * 触发指定的配方触发器并执行匹配的配方
      * <p>
      * 先经剪枝计划批量失效所有不可能匹配的配方，仅对幸存候选依次执行完整匹配；
-     * 幸存候选的顺序与未引入剪枝时的遍历顺序完全一致。
-     * 候选集取自 {@link #snapshot} 缓存的不可变快照，不再逐次经过 {@link Multimap} 视图的迭代校验
+     * 幸存候选的顺序与未引入剪枝时的遍历顺序完全一致
      * </p>
      *
      * @param trigger 配方触发器
@@ -135,7 +122,7 @@ public class InWorldRecipeManager {
      */
     public void trigger(IRecipeTrigger trigger, InWorldRecipeContext ctx) {
         if (ctx.getLevel().isClientSide()) return;
-        List<RecipeHolder<InWorldRecipe>> holders = this.snapshot(trigger);
+        Collection<RecipeHolder<InWorldRecipe>> holders = this.recipeHolders.get(trigger);
         if (holders.isEmpty()) return;
 
         PrunePlan plan = this.prunePlans.get(trigger);
@@ -176,89 +163,6 @@ public class InWorldRecipeManager {
      */
     public void trigger(Supplier<IRecipeTrigger> trigger, InWorldRecipeContext ctx) {
         this.trigger(trigger.get(), ctx);
-    }
-
-    /**
-     * 获取指定触发器下的全部配方持有者
-     * <p>
-     * 返回的列表不可修改，顺序与候选集一致，并随 {@link #register} 和候选集数量变化自动刷新。
-     * 外部遍历配方请使用本方法，不要直接迭代 {@link #recipeHolders} 的视图，
-     * 视图迭代每次都要经过包装器的校验，是触发查找的热点。
-     * 以绕过 {@link #register} 的方式增删配方且数量不变时，请随后调用 {@link #invalidateRecipeHolders}
-     * </p>
-     *
-     * @param trigger 配方触发器
-     * @return 该触发器下的配方持有者快照，触发器下没有配方时为空列表
-     */
-    public List<RecipeHolder<InWorldRecipe>> getRecipeHolders(IRecipeTrigger trigger) {
-        return this.snapshot(trigger);
-    }
-
-    /**
-     * 使指定触发器的配方持有者快照失效，下一次取用时重建
-     * <p>
-     * 快照只随 {@link #register} 和候选集数量变化刷新；
-     * 候选集数量不变的一删一加不会被数量校验察觉，这类改动之后必须调用本方法
-     * </p>
-     *
-     * @param trigger 配方触发器
-     */
-    public void invalidateRecipeHolders(IRecipeTrigger trigger) {
-        this.holderSnapshots.remove(trigger);
-    }
-
-    /**
-     * 取得指定触发器候选集的快照，快照不存在或数量与候选集不符时重建
-     * <p>
-     * 快照按候选集既有顺序复制且不可修改。候选集是公开的 {@link Multimap} 视图，
-     * 可能被绕过 {@link #register} 直接写入，所以除注册时失效外，每次取用还要校验候选集数量。
-     * 调试开关 {@code AnvilLibRecipe.CONFIG.validateRecipeLookup} 开启时，
-     * 每次取用都把实时视图与快照逐元素按引用比对，不一致立即抛出 {@link IllegalStateException}
-     * </p>
-     *
-     * @param trigger 配方触发器
-     * @return 该触发器下的配方持有者快照，没有配方时为空列表
-     */
-    private List<RecipeHolder<InWorldRecipe>> snapshot(IRecipeTrigger trigger) {
-        Collection<RecipeHolder<InWorldRecipe>> holders = this.recipeHolders.get(trigger);
-        List<RecipeHolder<InWorldRecipe>> snapshot = this.holderSnapshots.get(trigger);
-        if (snapshot == null || snapshot.size() != holders.size()) {
-            snapshot = List.copyOf(holders);
-            this.holderSnapshots.put(trigger, snapshot);
-        }
-        if (AnvilLibRecipe.CONFIG.validateRecipeLookup) {
-            InWorldRecipeManager.verifySnapshot(trigger, holders, snapshot);
-        }
-        return snapshot;
-    }
-
-    /**
-     * 校验快照与候选集实时视图逐元素为同一实例，仅由调试开关开启时的 {@link #snapshot} 调用
-     *
-     * @param trigger  配方触发器
-     * @param holders  候选集实时视图
-     * @param snapshot 待校验的快照
-     */
-    private static void verifySnapshot(
-        IRecipeTrigger trigger,
-        Collection<RecipeHolder<InWorldRecipe>> holders,
-        List<RecipeHolder<InWorldRecipe>> snapshot
-    ) {
-        int index = 0;
-        for (RecipeHolder<InWorldRecipe> holder : holders) {
-            if (index >= snapshot.size() || snapshot.get(index) != holder) {
-                throw new IllegalStateException(
-                    "Recipe holder snapshot of trigger " + trigger + " differs from the live view at index " + index
-                );
-            }
-            index++;
-        }
-        if (index != snapshot.size()) {
-            throw new IllegalStateException(
-                "Recipe holder snapshot of trigger " + trigger + " has " + snapshot.size()
-                    + " elements but the live view has " + index
-            );
-        }
     }
 
     /**
@@ -342,17 +246,6 @@ public class InWorldRecipeManager {
         private final Map<RecipeHolder<InWorldRecipe>, Slot> slotMap = new HashMap<>();
 
         /**
-         * 配方槽位的身份索引，解析时免去 {@link RecipeHolder} 结构哈希（即整条配方的哈希）的计算
-         * <p>
-         * 键是经 {@link InWorldRecipeManager#register} 登记的配方实例，值与 {@link #slotMap} 是同一批 {@link Slot}。
-         * 绕过注册直接写入候选集的配方没有身份记录，只能靠结构相等在 {@link #slotMap} 中找到槽位，
-         * 因此解析时身份查找未命中仍要回落到 {@link #slotMap}；
-         * 若未来支持移除配方，本索引须与 {@link #slotMap} 同步清理
-         * </p>
-         */
-        private final Map<RecipeHolder<InWorldRecipe>, Slot> slotIndex = new IdentityHashMap<>();
-
-        /**
          * 向计划中添加一个配方及其方块约束连线
          *
          * @param holder      配方持有者
@@ -371,7 +264,6 @@ public class InWorldRecipeManager {
                 node.edges.add(slot); // 建立节点到配方的连线
             }
             this.slotMap.put(holder, slot);
-            this.slotIndex.put(holder, slot);
         }
 
         /**
@@ -384,12 +276,12 @@ public class InWorldRecipeManager {
          * 否决健全；返回 false 时不做结论（属性与 NBT 条件留给完整匹配检查）
          * </p>
          *
-         * @param holders 该触发器下的全部配方持有者快照（含可能绕过注册的直接写入）
+         * @param holders 该触发器下的全部配方持有者（含可能绕过注册的直接写入）
          * @param ctx     配方上下文
          * @return 幸存候选列表，顺序与候选集遍历顺序一致；全部失效时为空列表
          */
         List<RecipeHolder<InWorldRecipe>> resolve(
-            List<RecipeHolder<InWorldRecipe>> holders,
+            Collection<RecipeHolder<InWorldRecipe>> holders,
             InWorldRecipeContext ctx
         ) {
             try {
@@ -413,19 +305,7 @@ public class InWorldRecipeManager {
                 }
                 List<RecipeHolder<InWorldRecipe>> candidates = new ArrayList<>();
                 for (RecipeHolder<InWorldRecipe> holder : holders) {
-                    // 先查身份索引；未登记身份的配方（如绕过注册直接写入）只能靠结构相等回落查找
-                    Slot slot = this.slotIndex.get(holder);
-                    if (slot == null) {
-                        slot = this.slotMap.get(holder);
-                    } else if (AnvilLibRecipe.CONFIG.validateRecipeLookup) {
-                        // 结构相等的另一个实例重复登记时两张表会指向不同槽位，这种情况只要求两边的存活结论一致
-                        Slot structural = this.slotMap.get(holder);
-                        if (structural != slot && (structural == null || structural.fails != slot.fails)) {
-                            throw new IllegalStateException(
-                                "Identity slot lookup disagrees with the structural lookup for recipe " + holder.id()
-                            );
-                        }
-                    }
+                    Slot slot = this.slotMap.get(holder);
                     // 未建立索引的配方保守放行；已索引的仅当无任何约束节点失效时保留
                     if (slot == null || slot.fails == 0) candidates.add(holder);
                 }

@@ -10,12 +10,6 @@ public class AnvilLibRecipeConfig {
     @BoundedDiscrete(min = 1, max = 128)
     public int inWorldRecipeMaxEfficiency = 64;
 
-    @Comment("Debug: ItemCache#getInput and #getOutput run both the range index and the original scan, and fail when they disagree")
-    public boolean validateItemCacheLookup = false;
-
-    @Comment("Debug: each trigger compares the cached recipe snapshot and the identity slot lookup with the original lookups, and fails when they disagree")
-    public boolean validateRecipeLookup = false;
-
     @Comment("Debug: ItemBatchPlan keeps defensive copies of the lists it retains, and fails when one of them is modified")
     public boolean validateItemBatchPlan = false;
 }
