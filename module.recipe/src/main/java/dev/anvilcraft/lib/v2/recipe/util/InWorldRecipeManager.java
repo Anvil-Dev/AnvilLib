@@ -213,6 +213,10 @@ public class InWorldRecipeManager {
     private record JudgeNode(BlockStatePredicate judge, IntArrayList ranges) {
         private void add(int index) {
             int end = this.ranges.size() - 1;
+            // 同一配方可在相同位置多次检查同一组方块，序号已经包含在最后一个区间中。
+            if (end >= 0 && this.ranges.getInt(end) > index) {
+                return;
+            }
             if (end >= 0 && this.ranges.getInt(end) == index) {
                 this.ranges.set(end, index + 1);
             } else {

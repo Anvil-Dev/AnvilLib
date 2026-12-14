@@ -60,6 +60,7 @@ public class InWorldRecipeContext implements RecipeInput {
      */
     private final Map<ResourceLocation, Object> data = new ConcurrentHashMap<>();
     private final Map<Object, Object> identityData = new IdentityHashMap<>();
+    private int identityLookups;
 
     /**
      * 存储接受者的映射表
@@ -157,7 +158,13 @@ public class InWorldRecipeContext implements RecipeInput {
     /** Caches instance-owned state without conflating equal keys or colliding hash codes. */
     @SuppressWarnings("unchecked")
     public <T> T computeByIdentity(Object key, Supplier<T> supplier) {
+        this.identityLookups++;
         return (T) this.identityData.computeIfAbsent(Objects.requireNonNull(key), ignored -> supplier.get());
+    }
+
+    // 已缓存的输入同样会随预留变化，单看缓存大小无法发现子谓词对其他原料的查询。
+    int identityLookups() {
+        return this.identityLookups;
     }
 
     /**

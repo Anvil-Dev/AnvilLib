@@ -335,8 +335,11 @@ public class ICacheInputOutputImpl implements ICacheInput, ICacheOutput {
     /** 默认物品原料按原查询的来源估算容量，避免重新查询时混入扩大范围后发现的槽位。 */
     @ApiStatus.Internal
     public Map<ICacheElement, Integer> potentialElements(ItemIngredientPredicate item) {
-        var required = new ItemIngredientPredicate(item.items(), item.count(), item.components(), Map.of());
-        return this.collectElements(element -> required.testIgnoreCount(element.getStack()));
+        return this.collectElements(element -> {
+            // 这里只读类型和组件，传给自定义子谓词时再复制模拟物品堆。
+            ItemStack stack = element instanceof AbstractCacheElement cached ? cached.simulate : element.getStack();
+            return !stack.isEmpty() && (item.items().isEmpty() || stack.is(item.items().get())) && item.components().test(stack);
+        });
     }
 
     private Map<ICacheElement, Integer> collectElements(Predicate<ICacheElement> filter) {

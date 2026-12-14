@@ -6,6 +6,21 @@ import dev.anvilcraft.lib.v2.recipe.cache.item.ICacheInputOutputImpl;
 import dev.anvilcraft.lib.v2.recipe.cache.item.ItemEntityCacheElement;
 import dev.anvilcraft.lib.v2.recipe.predicate.IRecipePredicate;
 import dev.anvilcraft.lib.v2.recipe.predicate.item.HasItemIngredient;
+import dev.anvilcraft.lib.v2.util.predicate.ItemIngredientPredicate;
+import net.minecraft.advancements.critereon.ItemAttributeModifiersPredicate;
+import net.minecraft.advancements.critereon.ItemBundlePredicate;
+import net.minecraft.advancements.critereon.ItemContainerPredicate;
+import net.minecraft.advancements.critereon.ItemCustomDataPredicate;
+import net.minecraft.advancements.critereon.ItemDamagePredicate;
+import net.minecraft.advancements.critereon.ItemEnchantmentsPredicate;
+import net.minecraft.advancements.critereon.ItemFireworkExplosionPredicate;
+import net.minecraft.advancements.critereon.ItemFireworksPredicate;
+import net.minecraft.advancements.critereon.ItemJukeboxPlayablePredicate;
+import net.minecraft.advancements.critereon.ItemPotionsPredicate;
+import net.minecraft.advancements.critereon.ItemSubPredicate;
+import net.minecraft.advancements.critereon.ItemTrimPredicate;
+import net.minecraft.advancements.critereon.ItemWritableBookPredicate;
+import net.minecraft.advancements.critereon.ItemWrittenBookPredicate;
 import net.minecraft.core.HolderSet;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -27,6 +42,19 @@ import java.util.Set;
  * </p>
  */
 public class ShapelessMatcher {
+    // 只认直接读取组件的实现。自定义子谓词即使使用相同的注册类型，也可能读取堆叠数量。
+    private static final Set<Class<? extends ItemSubPredicate>> COMPONENT_ONLY = Set.of(
+        ItemBundlePredicate.class, ItemContainerPredicate.class, ItemCustomDataPredicate.class,
+        ItemEnchantmentsPredicate.StoredEnchantments.class, ItemFireworkExplosionPredicate.class,
+        ItemFireworksPredicate.class, ItemJukeboxPlayablePredicate.class, ItemPotionsPredicate.class,
+        ItemTrimPredicate.class, ItemWritableBookPredicate.class, ItemWrittenBookPredicate.class
+    );
+
+    // NeoForge 的物品实现和事件可以根据当前堆叠数量修改这三类查询的返回值。
+    private static final Set<Class<? extends ItemSubPredicate>> STACK_HOOKS = Set.of(
+        ItemDamagePredicate.class, ItemEnchantmentsPredicate.Enchantments.class, ItemAttributeModifiersPredicate.class
+    );
+
     /**
      * 检查谓词列表是否不兼容（即是否存在一种排列使得所有谓词都能匹配）
      *
@@ -42,6 +70,12 @@ public class ShapelessMatcher {
         ItemMatchPlan plan = ShapelessMatcher.checkItemCapacity(predicates, ctx);
         if (plan == ItemMatchPlan.IMPOSSIBLE) {
             return false;
+        }
+        if (plan == ItemMatchPlan.PRECHECKED) {
+            for (var predicate : predicates) {
+                ctx.push(predicate);
+            }
+            return true;
         }
         if (plan == ItemMatchPlan.LINEAR) {
             return ShapelessMatcher.compatible(predicates, ctx);
@@ -73,6 +107,7 @@ public class ShapelessMatcher {
 
     private enum ItemMatchPlan {
         IMPOSSIBLE,
+        PRECHECKED,
         LINEAR,
         BACKTRACK
     }
@@ -91,7 +126,8 @@ public class ShapelessMatcher {
                     return ItemMatchPlan.IMPOSSIBLE;
                 }
             }
-            return ItemMatchPlan.LINEAR;
+            // 不同物品不能占用同一槽位，后面的条件不会因前面的预留而失效。
+            return ItemMatchPlan.PRECHECKED;
         }
         Map<ICacheElement, Integer> capacities = new IdentityHashMap<>();
         Map<Set<ICacheElement>, Long> demands = new HashMap<>();
@@ -104,8 +140,8 @@ public class ShapelessMatcher {
             var input = ingredient.getItem(ctx);
             var item = ingredient.getItem();
             Map<ICacheElement, Integer> slots;
-            boolean hasConditions = !item.subPredicates().isEmpty();
-            if (!hasConditions) {
+            boolean countSensitive = defaultCache ? mayDependOnCount(item) : !item.subPredicates().isEmpty();
+            if (!countSensitive) {
                 var available = input.availableElements();
                 if (available.isEmpty()) {
                     return ItemMatchPlan.BACKTRACK;
@@ -124,32 +160,44 @@ public class ShapelessMatcher {
             Set<ICacheElement> candidates = Collections.newSetFromMap(new IdentityHashMap<>(slots.size()));
             long capacity = 0;
             @Nullable PendingIngredient uncertain = null;
+            int lookups = ctx.identityLookups();
             for (Map.Entry<ICacheElement, Integer> entry : slots.entrySet()) {
-                if (entry.getValue() <= 0) {
+                ICacheElement slot = entry.getKey();
+                int available = entry.getValue();
+                if (available <= 0) {
                     continue;
                 }
-                if (hasConditions) {
-                    ItemStack stack = entry.getKey().getStack();
+                if (countSensitive) {
+                    ItemStack stack = slot.getStack();
                     if (!item.testIgnoreCount(stack)) {
-                        // 扣完最后一件不会留下可用原料。已被前项选中的槽位则需要保留另一种扣料顺序。
-                        if (stack.getCount() <= 1) {
+                        if (available <= 1) {
                             continue;
                         }
-                        if (!capacities.containsKey(entry.getKey())) {
-                            int next = lastConsumer(predicates, index, stack, entry.getKey(), ctx.getPos());
-                            if (next < 0) {
-                                continue;
-                            }
+                        boolean sharedEarlier = capacities.containsKey(slot);
+                        int last = sharedEarlier ? index : lastConsumer(predicates, index, stack, slot, ctx.getPos());
+                        if (last < 0) {
+                            continue;
+                        }
+                        available = afterShrink(predicates, index, stack);
+                        if (available == 0) {
+                            continue;
+                        }
+                        if (!sharedEarlier) {
                             if (uncertain == null) {
                                 uncertain = new PendingIngredient();
                             }
-                            uncertain.add(entry.getKey(), entry.getValue(), next);
+                            uncertain.add(slot, available, last);
                         }
                     }
                 }
-                candidates.add(entry.getKey());
-                capacities.put(entry.getKey(), entry.getValue());
-                capacity += entry.getValue();
+                candidates.add(slot);
+                // 使子谓词成立的那一件仍可供其他原料使用，物理库存不能跟着当前项的上限一起减少。
+                capacities.put(slot, entry.getValue());
+                capacity += available;
+            }
+            // 子谓词查询了其他原料时，其结果还取决于那些槽位的预留顺序。
+            if (countSensitive && ctx.identityLookups() != lookups) {
+                return ItemMatchPlan.BACKTRACK;
             }
             int count = item.count();
             if (count > capacity) {
@@ -211,7 +259,63 @@ public class ShapelessMatcher {
         return totalDemand > totalCapacity ? ItemMatchPlan.IMPOSSIBLE : ItemMatchPlan.BACKTRACK;
     }
 
-    // 只记录当前不满足条件、且尚未确认与其他原料共享的槽位。重复查询同一槽位不能增加容量。
+    private static boolean mayDependOnCount(ItemIngredientPredicate item) {
+        for (var condition : item.subPredicates().values()) {
+            if (!COMPONENT_ONLY.contains(condition.getClass())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int afterShrink(List<IRecipePredicate<?>> predicates, int index, ItemStack stack) {
+        var item = ((HasItemIngredient) predicates.get(index)).getItem();
+        int count = stack.getCount();
+        boolean hasHook = false;
+        for (var condition : item.subPredicates().values()) {
+            if (COMPONENT_ONLY.contains(condition.getClass())) {
+                if (!condition.matches(stack)) {
+                    return 0;
+                }
+            } else if (STACK_HOOKS.contains(condition.getClass())) {
+                hasHook = true;
+            }
+        }
+        // 至少需要其他原料先扣一件。未知条件只估算上限，不对假设数量执行自定义回调。
+        if (!hasHook || count > Item.ABSOLUTE_MAX_STACK_SIZE) {
+            return count - 1;
+        }
+        int minimum = count;
+        for (int other = 0; other < predicates.size() && minimum > 1; other++) {
+            var candidate = ((HasItemIngredient) predicates.get(other)).getItem();
+            if (other != index && accepts(candidate, stack)) {
+                minimum = Math.max(1, minimum - candidate.count());
+            }
+        }
+        // 仅在槽位副本上检查其他原料扣料后可能剩余的数量。
+        for (int remaining = count - 1; remaining >= minimum; remaining--) {
+            stack.setCount(remaining);
+            if (matchesHooks(item, stack)) {
+                return remaining;
+            }
+        }
+        return 0;
+    }
+
+    private static boolean matchesHooks(ItemIngredientPredicate item, ItemStack stack) {
+        for (var condition : item.subPredicates().values()) {
+            if (STACK_HOOKS.contains(condition.getClass()) && !condition.matches(stack)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean accepts(ItemIngredientPredicate item, ItemStack stack) {
+        return (item.items().isEmpty() || stack.is(item.items().get())) && item.components().test(stack);
+    }
+
+    // 只记录当前不满足条件、且尚未确认与其他原料共享的槽位。
     private static final class PendingIngredient {
         private final Map<ICacheElement, Integer> slots = new IdentityHashMap<>(1);
         private long missing;
@@ -231,6 +335,7 @@ public class ShapelessMatcher {
 
         private boolean confirmCapacity(Set<ICacheElement> candidates) {
             for (var slot : candidates) {
+                // 同一个槽位可能被后续多项原料命中，首次确认后移除，避免重复计入容量。
                 @Nullable Integer count = this.slots.remove(slot);
                 if (count != null) {
                     this.missing -= count;
@@ -248,8 +353,7 @@ public class ShapelessMatcher {
     ) {
         for (int other = predicates.size() - 1; other > index; other--) {
             var ingredient = (HasItemIngredient) predicates.get(other);
-            var item = ingredient.getItem();
-            if ((item.items().isPresent() && !stack.is(item.items().get())) || !item.components().test(stack)) {
+            if (!accepts(ingredient.getItem(), stack)) {
                 continue;
             }
             // 掉落物只有一个位置，容器的其他入口可能要等后面的查询才能发现。
@@ -265,7 +369,7 @@ public class ShapelessMatcher {
         Set<Item> seen = Collections.newSetFromMap(new IdentityHashMap<>(predicates.size()));
         for (var predicate : predicates) {
             var ingredient = ((HasItemIngredient) predicate).getItem();
-            if (!(ingredient.items().orElse(null) instanceof HolderSet.Direct<Item> types)
+            if (mayDependOnCount(ingredient) || !(ingredient.items().orElse(null) instanceof HolderSet.Direct<Item> types)
                 || types.size() != 1 || !types.get(0).isBound() || !seen.add(types.get(0).value())) {
                 return false;
             }
