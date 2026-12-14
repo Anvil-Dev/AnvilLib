@@ -1,6 +1,6 @@
 package dev.anvilcraft.lib.v2.recipe.util;
 
-import dev.anvilcraft.lib.v2.recipe.RecipeValidation;
+import dev.anvilcraft.lib.v2.recipe.AnvilLibRecipe;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -34,7 +34,7 @@ public final class ItemBatchPlan {
      * 开启调试校验时将原列表与构造时的深拷贝逐槽比较。
      */
     private ItemBatchPlan(List<ItemStack> inputs, List<ItemStack> outputs, int batches, List<Runnable> effects) {
-        if (RecipeValidation.itemBatchPlan()) {
+        if (AnvilLibRecipe.CONFIG.validateItemBatchPlan) {
             this.inputs = copy(inputs);
             this.outputs = copy(outputs);
             this.retainedInputs = inputs;
@@ -205,22 +205,25 @@ public final class ItemBatchPlan {
                 int inserted = (int) Math.min(remaining[productIndex], space);
                 stored.grow(inserted);
                 remaining[productIndex] -= inserted;
+                if (products.size() == 1 && remaining[productIndex] == 0) {
+                    return layout;
+                }
             }
         }
         // 单一产物不会和其他产物争用空槽，按槽位顺序填充即可得到与回溯相同的首个可行布局。
         if (products.size() == 1) {
-            if (remaining[0] == 0) {
-                return layout;
-            }
             ItemStack stack = products.getFirst().stack();
             for (int slot : empty) {
                 int inserted = (int) Math.min(remaining[0], checkedCapacity(capacity, slot, stack));
                 if (inserted > 0) {
                     layout.set(slot, stack.copyWithCount(inserted));
                     remaining[0] -= inserted;
+                    if (remaining[0] == 0) {
+                        return layout;
+                    }
                 }
             }
-            return remaining[0] == 0 ? layout : null;
+            return null;
         }
         return fillEmpty(layout, empty, 0, products, remaining, capacity, new HashSet<>()) ? layout : null;
     }

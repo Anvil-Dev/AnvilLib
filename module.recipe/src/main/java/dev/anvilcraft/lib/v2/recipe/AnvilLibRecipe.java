@@ -14,11 +14,6 @@ public class AnvilLibRecipe {
     public static final String MOD_ID = "anvillib_recipe";
     public static final AnvilLibRecipeConfig CONFIG = ConfigManager.register(AnvilLibRecipe.MOD_ID, AnvilLibRecipeConfig::new);
 
-    static {
-        // 热路径上的类经 RecipeValidation 读取调试开关，未进入本类的普通 JVM 使用方不会触发这里的初始化
-        RecipeValidation.install(CONFIG);
-    }
-
     public AnvilLibRecipe(IEventBus modEventBus, ModContainer modContainer) {
         LibItemSubPredicates.initialize(modEventBus);
         LibRecipeInits.init(modEventBus);
