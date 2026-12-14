@@ -3,33 +3,64 @@ package dev.anvilcraft.lib.v2.font;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.annotations.SerializedName;
-import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import net.neoforged.fml.loading.FMLLoader;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
+import java.awt.Font;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 public class AnvilLibFontConfig {
     @SerializedName("_font_family_comment")
     private final String fontFamilyComment = "Select a font family";
-    @Getter
     @SerializedName("font_family")
-    private String fontFamily = FontManager.INSTANCE.getDefaultFont().getFamily();
+    private @Nullable String fontFamily;
     @SerializedName("_font_comment")
     private final String fontComment = "Select a font";
-    @Getter
     @SerializedName("font")
-    private String font = FontManager.INSTANCE.getDefaultFontFamily();
+    private @Nullable String font;
 
-    void setValue(AnvilLibFontConfig config) {
-        this.fontFamily = config.fontFamily;
-        this.font = config.font;
+    public String getFontFamily() {
+        if (this.fontFamily == null) {
+            if (FontManager.isDedicatedServer()) {
+                return Font.SANS_SERIF;
+            }
+            this.fontFamily = FontManager.INSTANCE.getDefaultFontFamily();
+        }
+        return this.fontFamily;
+    }
+
+    public String getFont() {
+        if (this.font == null) {
+            if (FontManager.isDedicatedServer()) {
+                return Font.SANS_SERIF;
+            }
+            this.font = FontManager.INSTANCE.getDefaultFont().getFontName();
+        }
+        return this.font;
+    }
+
+    void ensureDefaults() {
+        this.getFontFamily();
+        this.getFont();
+    }
+
+    void setValue(@Nullable AnvilLibFontConfig config) {
+        if (config == null) {
+            return;
+        }
+        if (config.fontFamily != null) {
+            this.fontFamily = config.fontFamily;
+        }
+        if (config.font != null) {
+            this.font = config.font;
+        }
     }
 
     public void setFontFamily(String fontFamily) {
@@ -49,10 +80,17 @@ public class AnvilLibFontConfig {
         public static @Nullable Path configPath = null;
 
         public static void readConfig(AnvilLibFontConfig config) {
+            AnvilLibFontConfigManager.readConfig(config, FontManager::isDedicatedServer);
+        }
+
+        static void readConfig(AnvilLibFontConfig config, BooleanSupplier dedicatedServerSupplier) {
+            if (dedicatedServerSupplier.getAsBoolean()) {
+                return;
+            }
             Path path = AnvilLibFontConfigManager.getConfigPath();
             File file = path.toFile();
             if (!file.exists()) {
-                AnvilLibFontConfigManager.saveConfig(config);
+                AnvilLibFontConfigManager.saveConfig(config, dedicatedServerSupplier);
                 return;
             }
             try (FileReader fileReader = new FileReader(file)) {
@@ -64,11 +102,22 @@ public class AnvilLibFontConfig {
         }
 
         public static void saveConfig(AnvilLibFontConfig config) {
+            AnvilLibFontConfigManager.saveConfig(config, FontManager::isDedicatedServer);
+        }
+
+        static void saveConfig(AnvilLibFontConfig config, BooleanSupplier dedicatedServerSupplier) {
+            if (dedicatedServerSupplier.getAsBoolean()) {
+                return;
+            }
+            config.ensureDefaults();
             Path path = AnvilLibFontConfigManager.getConfigPath();
             File file = path.toFile();
             if (!file.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                file.getParentFile().mkdirs();
+                File parent = file.getParentFile();
+                if (parent != null) {
+                    //noinspection ResultOfMethodCallIgnored
+                    parent.mkdirs();
+                }
             }
             try (FileWriter fileWriter = new FileWriter(file)) {
                 GSON.toJson(config, fileWriter);
