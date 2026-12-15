@@ -1,10 +1,12 @@
 package dev.anvilcraft.lib.v2.recipe.util;
 
+import dev.anvilcraft.lib.v2.recipe.AnvilLibRecipe;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -23,10 +25,26 @@ public final class ItemBatchPlan {
     private final int batches;
     private final List<Runnable> effects;
     private boolean committed;
+    /** 开启校验后保留原列表，以便在提交前发现外部写入。 */
+    private final @Nullable List<ItemStack> retainedInputs;
+    private final @Nullable List<ItemStack> retainedOutputs;
 
+    /**
+     * 每一批都在独立副本上扣料，已关闭的批次无法再修改选中的库存。
+     * 开启调试校验时将原列表与构造时的深拷贝逐槽比较。
+     */
     private ItemBatchPlan(List<ItemStack> inputs, List<ItemStack> outputs, int batches, List<Runnable> effects) {
-        this.inputs = copy(inputs);
-        this.outputs = copy(outputs);
+        if (AnvilLibRecipe.CONFIG.validateItemBatchPlan) {
+            this.inputs = copy(inputs);
+            this.outputs = copy(outputs);
+            this.retainedInputs = inputs;
+            this.retainedOutputs = outputs;
+        } else {
+            this.inputs = inputs;
+            this.outputs = outputs;
+            this.retainedInputs = null;
+            this.retainedOutputs = null;
+        }
         this.batches = batches;
         this.effects = List.copyOf(effects);
     }
@@ -55,7 +73,7 @@ public final class ItemBatchPlan {
         Objects.requireNonNull(capacity);
         Objects.requireNonNull(recipe);
         List<ItemStack> remaining = copy(inputs);
-        List<ItemStack> initialOutput = copy(outputs);
+        List<ItemStack> initialOutput = shared ? remaining : copy(outputs);
         List<Product> products = new ArrayList<>();
         List<Runnable> effects = new ArrayList<>();
         List<ItemStack> acceptedInputs = remaining;
@@ -91,11 +109,13 @@ public final class ItemBatchPlan {
 
     /** 返回已包含原料消耗的输入快照；共用槽位时同时包含最终产物。 */
     public List<ItemStack> inputs() {
+        this.ensureUnmodified();
         return copy(this.inputs);
     }
 
     /** 返回全部产物装入后的输出快照。 */
     public List<ItemStack> outputs() {
+        this.ensureUnmodified();
         return copy(this.outputs);
     }
 
@@ -113,11 +133,37 @@ public final class ItemBatchPlan {
             throw new IllegalStateException("The item batch plan was already committed");
         }
         this.committed = true;
+        this.ensureUnmodified();
         if (this.batches == 0) {
             return;
         }
         inventoryCommit.accept(this);
         this.effects.forEach(Runnable::run);
+    }
+
+    /** 开关关闭时无保留引用，不做任何事；保留的列表与内部列表不一致说明存在外部修改。 */
+    private void ensureUnmodified() {
+        @Nullable List<ItemStack> retainedInputs = this.retainedInputs;
+        if (retainedInputs != null && !sameStacks(retainedInputs, this.inputs)) {
+            throw new IllegalStateException("The input list of the item batch plan was modified after construction");
+        }
+        @Nullable List<ItemStack> retainedOutputs = this.retainedOutputs;
+        if (retainedOutputs != null && !sameStacks(retainedOutputs, this.outputs)) {
+            throw new IllegalStateException("The output list of the item batch plan was modified after construction");
+        }
+    }
+
+    /** ItemStack 不重写 equals，List#equals 只能按引用比较，所以逐个按物品、数量和组件比较。 */
+    private static boolean sameStacks(List<ItemStack> retained, List<ItemStack> stored) {
+        if (retained.size() != stored.size()) {
+            return false;
+        }
+        for (int index = 0; index < retained.size(); index++) {
+            if (!ItemStack.matches(retained.get(index), stored.get(index))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void addProduct(List<Product> products, ItemStack stack) {
@@ -135,9 +181,15 @@ public final class ItemBatchPlan {
     }
 
     private static @Nullable List<ItemStack> fit(List<ItemStack> initial, List<Product> products, SlotCapacity capacity) {
+        if (products.isEmpty()) {
+            return initial;
+        }
         List<ItemStack> layout = copy(initial);
-        long[] remaining = products.stream().mapToLong(Product::count).toArray();
-        List<Integer> empty = new ArrayList<>();
+        long[] remaining = new long[products.size()];
+        for (int index = 0; index < products.size(); index++) {
+            remaining[index] = products.get(index).count();
+        }
+        List<Integer> empty = new ArrayList<>(initial.size());
         for (int slot = 0; slot < layout.size(); slot++) {
             ItemStack stored = layout.get(slot);
             if (stored.isEmpty()) {
@@ -153,7 +205,25 @@ public final class ItemBatchPlan {
                 int inserted = (int) Math.min(remaining[productIndex], space);
                 stored.grow(inserted);
                 remaining[productIndex] -= inserted;
+                if (products.size() == 1 && remaining[productIndex] == 0) {
+                    return layout;
+                }
             }
+        }
+        // 单一产物不会和其他产物争用空槽，按槽位顺序填充即可得到与回溯相同的首个可行布局。
+        if (products.size() == 1) {
+            ItemStack stack = products.getFirst().stack();
+            for (int slot : empty) {
+                int inserted = (int) Math.min(remaining[0], checkedCapacity(capacity, slot, stack));
+                if (inserted > 0) {
+                    layout.set(slot, stack.copyWithCount(inserted));
+                    remaining[0] -= inserted;
+                    if (remaining[0] == 0) {
+                        return layout;
+                    }
+                }
+            }
+            return null;
         }
         return fillEmpty(layout, empty, 0, products, remaining, capacity, new HashSet<>()) ? layout : null;
     }
@@ -231,7 +301,11 @@ public final class ItemBatchPlan {
     }
 
     private static List<ItemStack> copy(List<ItemStack> stacks) {
-        return new ArrayList<>(stacks.stream().map(ItemStack::copy).toList());
+        List<ItemStack> result = new ArrayList<>(stacks.size());
+        for (ItemStack stack : stacks) {
+            result.add(stack.copy());
+        }
+        return result;
     }
 
     private record LayoutState(int index, List<Long> remaining) {
@@ -249,17 +323,13 @@ public final class ItemBatchPlan {
     /** 一次候选配方的原料预约、确定产物及延迟副作用，实例仅在规划回调执行期间可修改。 */
     public static final class Batch {
         private final List<ItemStack> available;
-        private final List<ItemStack> catalysts;
+        private @Nullable List<ItemStack> catalysts;
         private final List<ItemStack> products = new ArrayList<>();
         private final List<Runnable> effects = new ArrayList<>();
         private boolean open = true;
 
         private Batch(List<ItemStack> inputs) {
             this.available = copy(inputs);
-            this.catalysts = new ArrayList<>();
-            for (int slot = 0; slot < inputs.size(); slot++) {
-                this.catalysts.add(ItemStack.EMPTY);
-            }
         }
 
         /** 按槽位顺序分配原料，返回包含实际组件的消耗快照；不足时返回空列表且不改变预约。 */
@@ -295,6 +365,9 @@ public final class ItemBatchPlan {
                 int taken = Math.min(count, stack.getCount());
                 receipt.add(stack.copyWithCount(taken));
                 if (!consume) {
+                    if (this.catalysts == null) {
+                        this.catalysts = new ArrayList<>(Collections.nCopies(this.available.size(), ItemStack.EMPTY));
+                    }
                     ItemStack catalyst = this.catalysts.get(slot);
                     this.catalysts.set(slot, stack.copyWithCount(catalyst.getCount() + taken));
                 }
@@ -325,14 +398,15 @@ public final class ItemBatchPlan {
         }
 
         private List<ItemStack> remaining() {
-            List<ItemStack> result = copy(this.available);
-            for (int slot = 0; slot < result.size(); slot++) {
-                ItemStack catalyst = this.catalysts.get(slot);
-                if (!catalyst.isEmpty()) {
-                    result.set(slot, catalyst.copyWithCount(result.get(slot).getCount() + catalyst.getCount()));
+            if (this.catalysts != null) {
+                for (int slot = 0; slot < this.available.size(); slot++) {
+                    ItemStack catalyst = this.catalysts.get(slot);
+                    if (!catalyst.isEmpty()) {
+                        this.available.set(slot, catalyst.copyWithCount(this.available.get(slot).getCount() + catalyst.getCount()));
+                    }
                 }
             }
-            return result;
+            return this.available;
         }
 
         private void ensureOpen() {
