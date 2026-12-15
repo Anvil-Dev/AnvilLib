@@ -1,9 +1,9 @@
 package dev.anvilcraft.lib.v2.recipe.cache.item;
 
-
 import dev.anvilcraft.lib.v2.recipe.cache.ItemCache;
 import dev.anvilcraft.lib.v2.recipe.cache.item.operation.CacheOperation;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Collections;
@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import org.jspecify.annotations.Nullable;
 
 /**
  * 抽象缓存元素类，实现了缓存元素接口
@@ -37,17 +36,29 @@ public abstract class AbstractCacheElement implements ICacheElement {
     /**
      * 增加模拟栈
      */
-    protected final Deque<CacheOperation> growSimulateStack = new ArrayDeque<>();
+    protected final Deque<CacheOperation> growSimulateStack = new ArrayDeque<>(1);
 
     /**
      * 减少模拟栈
      */
-    protected final Deque<CacheOperation> shrinkSimulateStack = new ArrayDeque<>();
+    protected final Deque<CacheOperation> shrinkSimulateStack = new ArrayDeque<>(1);
 
-    private final Map<CacheOperation, ItemStack> shrinkSnapshots = new IdentityHashMap<>();
-    private final Map<CacheOperation, ItemStack> growSnapshots = new IdentityHashMap<>();
-    private final Set<CacheOperation> releasedReservations = Collections.newSetFromMap(new IdentityHashMap<>());
+    private @Nullable History history;
     protected boolean dirty;
+
+    // 匹配失败的配方通常还没有修改槽位，首次操作时再保留回滚所需的快照。
+    private History history() {
+        if (this.history == null) {
+            this.history = new History();
+        }
+        return this.history;
+    }
+
+    private static final class History {
+        private final Map<CacheOperation, ItemStack> shrinkSnapshots = new IdentityHashMap<>(1);
+        private final Map<CacheOperation, ItemStack> growSnapshots = new IdentityHashMap<>(1);
+        private final Set<CacheOperation> releasedReservations = Collections.newSetFromMap(new IdentityHashMap<>(1));
+    }
 
     /**
      * 构造一个新的抽象缓存元素
@@ -69,11 +80,15 @@ public abstract class AbstractCacheElement implements ICacheElement {
      */
     @Override
     public int shrink(int count) {
-        if (count < 0) throw new IllegalArgumentException("Cannot consume a negative item count");
+        if (count < 0) {
+            throw new IllegalArgumentException("Cannot consume a negative item count");
+        }
         int shrink = Math.min(this.simulate.getCount(), count);
-        if (shrink > 0) this.cache.reserveItem(this);
+        if (shrink > 0) {
+            this.cache.reserveItem(this);
+        }
         CacheOperation operation = new CacheOperation(shrink);
-        this.shrinkSnapshots.put(operation, this.simulate.copyWithCount(shrink));
+        this.history().shrinkSnapshots.put(operation, this.simulate.copyWithCount(shrink));
         this.simulate.shrink(shrink);
         this.shrinkSimulateStack.push(operation);
         this.dirty |= shrink > 0;
@@ -89,10 +104,16 @@ public abstract class AbstractCacheElement implements ICacheElement {
     }
 
     private void restoreReservation(CacheOperation operation) {
-        ItemStack stack = this.shrinkSnapshots.get(operation);
-        if (stack == null) throw new IllegalStateException("The item reservation is no longer available");
-        if (!this.releasedReservations.add(operation)) return;
-        if (operation.amount() > 0) this.cache.releaseItem(this);
+        @Nullable ItemStack stack = this.history().shrinkSnapshots.get(operation);
+        if (stack == null) {
+            throw new IllegalStateException("The item reservation is no longer available");
+        }
+        if (!this.history().releasedReservations.add(operation)) {
+            return;
+        }
+        if (operation.amount() > 0) {
+            this.cache.releaseItem(this);
+        }
         this.restoreStack(stack);
     }
 
@@ -119,12 +140,18 @@ public abstract class AbstractCacheElement implements ICacheElement {
     @Override
     public ItemStack grow(ItemStack stack, boolean spawn) {
         ItemStack copy = stack.copy();
-        if (!this.is(stack)) return copy;
-        if (!this.simulate.isEmpty() && !ItemStack.isSameItemSameComponents(stack, this.simulate)) return copy;
+        if (!this.is(stack)) {
+            return copy;
+        }
+        if (!this.simulate.isEmpty() && !ItemStack.isSameItemSameComponents(stack, this.simulate)) {
+            return copy;
+        }
         int growCount = copy.getCount();
         int simulateCount = this.simulate.getCount();
         int grownCount = Math.max(0, Math.min(this.getCapacity(stack) - simulateCount, growCount));
-        if (grownCount == 0) return copy;
+        if (grownCount == 0) {
+            return copy;
+        }
         this.cache.reserveItem(this);
         int remainingCount = growCount - grownCount;
         if (remainingCount > 0) {
@@ -139,7 +166,7 @@ public abstract class AbstractCacheElement implements ICacheElement {
         }
         CacheOperation operation = new CacheOperation(grownCount);
         this.growSimulateStack.push(operation);
-        this.growSnapshots.put(operation, stack.copyWithCount(grownCount));
+        this.history().growSnapshots.put(operation, stack.copyWithCount(grownCount));
         this.dirty = true;
         return copy;
     }
@@ -152,9 +179,11 @@ public abstract class AbstractCacheElement implements ICacheElement {
     @Override
     public ItemStack rollbackGrow() {
         CacheOperation operation = this.growSimulateStack.pop();
-        ItemStack copy = this.growSnapshots.remove(operation);
+        ItemStack copy = this.history().growSnapshots.remove(operation);
         this.simulate.shrink(operation.amount());
-        if (operation.amount() > 0) this.cache.releaseItem(this);
+        if (operation.amount() > 0) {
+            this.cache.releaseItem(this);
+        }
         this.dirty |= operation.amount() > 0;
         return copy;
     }
@@ -167,9 +196,13 @@ public abstract class AbstractCacheElement implements ICacheElement {
     @Override
     public int rollbackShrink() {
         CacheOperation operation = this.shrinkSimulateStack.pop();
-        ItemStack stack = this.shrinkSnapshots.remove(operation);
-        if (this.releasedReservations.remove(operation)) return 0;
-        if (operation.amount() > 0) this.cache.releaseItem(this);
+        ItemStack stack = this.history().shrinkSnapshots.remove(operation);
+        if (this.history().releasedReservations.remove(operation)) {
+            return 0;
+        }
+        if (operation.amount() > 0) {
+            this.cache.releaseItem(this);
+        }
         this.restoreStack(stack);
         return operation.amount();
     }
@@ -181,9 +214,11 @@ public abstract class AbstractCacheElement implements ICacheElement {
     public void clearStack() {
         this.growSimulateStack.clear();
         this.shrinkSimulateStack.clear();
-        this.growSnapshots.clear();
-        this.shrinkSnapshots.clear();
-        this.releasedReservations.clear();
+        if (this.history != null) {
+            this.history.growSnapshots.clear();
+            this.history.shrinkSnapshots.clear();
+            this.history.releasedReservations.clear();
+        }
     }
 
     /**
