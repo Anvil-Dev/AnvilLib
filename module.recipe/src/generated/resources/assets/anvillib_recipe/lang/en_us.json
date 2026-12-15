@@ -1,0 +1,11 @@
+{
+  "anvillib_recipe.configuration.in_world_recipe_max_efficiency": "In World Recipe Max Efficiency",
+  "anvillib_recipe.configuration.in_world_recipe_max_efficiency.tooltip": "Maximum efficiency of in world recipes",
+  "anvillib_recipe.configuration.section.anvillib.anvillib.recipe.local.toml": "Anvillib Recipe Local Configuration",
+  "anvillib_recipe.configuration.section.anvillib.anvillib.recipe.local.toml.title": "Anvillib Recipe Local Configuration",
+  "anvillib_recipe.configuration.section.anvillib.recipe.local.toml": "Anvillib Recipe Local Configuration",
+  "anvillib_recipe.configuration.section.anvillib.recipe.local.toml.title": "Anvillib Recipe Local Configuration",
+  "anvillib_recipe.configuration.title": "Anvillib Recipe Configuration",
+  "anvillib_recipe.configuration.validate_item_batch_plan": "Validate Item Batch Plan",
+  "anvillib_recipe.configuration.validate_item_batch_plan.tooltip": "Debug: ItemBatchPlan keeps defensive copies of the lists it retains, and fails when one of them is modified"
+}
