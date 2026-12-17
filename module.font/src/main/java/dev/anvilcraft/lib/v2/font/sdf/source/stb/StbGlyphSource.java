@@ -44,7 +44,7 @@ public final class StbGlyphSource implements IGlyphSource {
                 (int) Math.ceil(ascent.get(0) * this.scale),
                 (int) Math.ceil(-descent.get(0) * this.scale),
                 Math.round(lineGap.get(0) * this.scale),
-                this.glyphAdvance(0, stack)
+                Math.round(this.glyphAdvance(0, stack))
             );
         } finally {
             Reference.reachabilityFence(this.data);
@@ -53,6 +53,12 @@ public final class StbGlyphSource implements IGlyphSource {
 
     @Override
     public @Nullable Integer advance(int codepoint) {
+        Float advance = this.preciseAdvance(codepoint);
+        return advance == null ? null : Math.round(advance);
+    }
+
+    @Override
+    public @Nullable Float preciseAdvance(int codepoint) {
         if (!Character.isValidCodePoint(codepoint)) return null;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             int glyph = stbtt_FindGlyphIndex(this.info, codepoint);
@@ -62,10 +68,10 @@ public final class StbGlyphSource implements IGlyphSource {
         }
     }
 
-    private int glyphAdvance(int glyph, MemoryStack stack) {
+    private float glyphAdvance(int glyph, MemoryStack stack) {
         IntBuffer advance = stack.mallocInt(1);
         stbtt_GetGlyphHMetrics(this.info, glyph, advance, null);
-        return Math.round(advance.get(0) * this.scale);
+        return advance.get(0) * this.scale;
     }
 
     @Override

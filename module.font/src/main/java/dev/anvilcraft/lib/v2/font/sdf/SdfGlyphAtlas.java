@@ -10,6 +10,8 @@ import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.Font;
+import java.awt.font.FontRenderContext;
+import java.awt.font.TextAttribute;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +41,7 @@ public final class SdfGlyphAtlas {
     private static final int ATLAS_FONT_SIZE = 64;
     private static final int FIRST_CHAR = 32;
     private static final int LAST_CHAR = 126;
+    private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
 
     private static final Map<AtlasKey, CompletableFuture<SdfGlyphAtlas>> CACHE = new ConcurrentHashMap<>();
     private static final AtomicLong NEXT_ID = new AtomicLong();
@@ -55,6 +58,8 @@ public final class SdfGlyphAtlas {
 
     private final String key;
     private final Font font;
+    private final Font kernedFont;
+    private final Map<Integer, Float> pairAdjustments = new ConcurrentHashMap<>();
     private final List<IGlyphSource> glyphSources;
     private final SdfFontMetrics metrics;
     private final GlyphCell cell;
@@ -69,6 +74,7 @@ public final class SdfGlyphAtlas {
 
     private SdfGlyphAtlas(AtlasKey request) {
         this.font = request.font();
+        this.kernedFont = this.font.deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));
         // Layouts and GPU pages must not alias another factory order for the same font.
         this.key = this.font.getFontName(Locale.ENGLISH) + "." + this.font.getStyle() + "." + this.font.getSize()
             + "." + NEXT_ID.getAndIncrement();
@@ -194,46 +200,76 @@ public final class SdfGlyphAtlas {
     }
 
     public int measureText(String text) {
-        return measureText(text, 0, text.length());
+        return Math.round(this.textAdvance(text));
     }
 
-    /**
-     * Measure width of substring {@code text[start..end)} in atlas pixels.
-     */
     public int measureText(String text, int start, int end) {
-        int width = 0;
+        return Math.round(this.textAdvance(text, start, end));
+    }
+
+    public float textAdvance(String text) {
+        return this.textAdvance(text, 0, text.length());
+    }
+
+    /** Unrounded width in atlas pixels. Does not request glyph images. */
+    public float textAdvance(String text, int start, int end) {
+        Pen pen = new Pen();
         for (int i = start; i < end; ) {
             int cp = text.codePointAt(i);
-            width += measureCodepoint(cp);
+            pen.place(cp);
             i += Character.charCount(cp);
         }
-        return width;
+        return pen.x();
+    }
+
+    final class Pen {
+        private int previous = -1;
+        private float x;
+
+        float place(int cp) {
+            this.x += kerning(this.previous, cp);
+            float origin = this.x;
+            this.x += measurement(cp).advance();
+            this.previous = cp;
+            return origin;
+        }
+
+        float x() {
+            return this.x;
+        }
+    }
+
+    // Share GPOS/kern positioning across rasterizers. Bound the pair cache to printable ASCII.
+    float kerning(int left, int right) {
+        if (left < FIRST_CHAR || left > LAST_CHAR || right < FIRST_CHAR || right > LAST_CHAR) return 0;
+        return this.pairAdjustments.computeIfAbsent((left << 8) | right, _ -> {
+            int source = this.measurement(left).sourceIndex();
+            if (source == this.glyphSources.size() || source != this.measurement(right).sourceIndex()) return 0f;
+            char[] pair = {(char) left, (char) right};
+            var positioned = this.kernedFont.layoutGlyphVector(FRACTIONAL, pair, 0, 2, Font.LAYOUT_LEFT_TO_RIGHT);
+            if (positioned.getNumGlyphs() != 2) return 0f;
+            var plain = this.font.createGlyphVector(FRACTIONAL, pair);
+            return (float) (positioned.getGlyphPosition(2).getX() - plain.getGlyphPosition(2).getX());
+        });
     }
 
     /**
      * Measure a single codepoint's advance in atlas pixels.
      */
     public int measureCodepoint(int codepoint) {
-        return this.measurement(codepoint).advance();
+        return Math.round(this.measurement(codepoint).advance());
     }
 
     private GlyphMeasure measurement(int codepoint) {
         return this.measurements.computeIfAbsent(
             codepoint, cp -> {
                 for (int i = 0; i < this.glyphSources.size(); i++) {
-                    Integer advance = this.glyphSources.get(i).advance(cp);
+                    Float advance = this.glyphSources.get(i).preciseAdvance(cp);
                     if (advance != null) return new GlyphMeasure(i, advance);
                 }
                 return new GlyphMeasure(this.glyphSources.size(), this.metrics.missingAdvance());
             }
         );
-    }
-
-    /**
-     * Stable GUI advance, including while the glyph is being rasterized.
-     */
-    public int scaledAdvance(int codepoint, float scale) {
-        return Math.max(1, Math.round(measureCodepoint(codepoint) * scale));
     }
 
     // ── Glyph creation ──────────────────────────────────────────
@@ -254,7 +290,7 @@ public final class SdfGlyphAtlas {
         GlyphMeasure measure = this.measurement(codepoint);
         byte[] pixels = this.renderGlyph(codepoint, measure.sourceIndex());
         int pageIdx = findOrCreatePageIndex();
-        GlyphEntry entry = this.pages.get(pageIdx).placeGlyph(pageIdx, pixels, measure.advance());
+        GlyphEntry entry = this.pages.get(pageIdx).placeGlyph(pageIdx, pixels, Math.round(measure.advance()));
         this.glyphMap.put(codepoint, entry);
     }
 
@@ -325,7 +361,7 @@ public final class SdfGlyphAtlas {
         }
     }
 
-    private record GlyphMeasure(int sourceIndex, int advance) {
+    private record GlyphMeasure(int sourceIndex, float advance) {
     }
 
     public record GlyphEntry(int pageIndex, int atlasX, int atlasY, int width, int height, int advance) {

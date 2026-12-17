@@ -28,11 +28,11 @@ public final class SdfTextLayout {
     private static final Map<CacheKey, SdfTextLayout> LAYOUT_CACHE = new ConcurrentHashMap<>();
 
     private final List<PageQuads> pages;
-    private final int width;
-    private final int height;
+    private final float width;
+    private final float height;
     private final boolean allGlyphsAvailable;
 
-    private SdfTextLayout(List<PageQuads> pages, int width, int height, boolean allGlyphsAvailable) {
+    private SdfTextLayout(List<PageQuads> pages, float width, float height, boolean allGlyphsAvailable) {
         this.pages = pages;
         this.width = width;
         this.height = height;
@@ -49,8 +49,7 @@ public final class SdfTextLayout {
         if (text == null || text.isEmpty())
             return EMPTY;
 
-        int scaleInt = Math.round(scale * 1000f);
-        CacheKey key = new CacheKey(atlas.key(), text, scaleInt);
+        CacheKey key = new CacheKey(atlas.key(), text, scale);
         SdfTextLayout cached = LAYOUT_CACHE.get(key);
         if (cached != null) return cached;
 
@@ -71,7 +70,7 @@ public final class SdfTextLayout {
                     page.atlasTexture() == null ? "pending-upload" : page.atlasTexture());
             }
             return String.format(Locale.ROOT,
-                "[FontLayout] text=%s font=%s scale=%s width=%d height=%d glyphs=%d pages=%d ready=%b%s",
+                "[FontLayout] text=%s font=%s scale=%s width=%.4f height=%.4f glyphs=%d pages=%d ready=%b%s",
                 text, atlas.key(), scale, layout.width, layout.height, text.codePointCount(0, text.length()),
                 layout.pages.size(), layout.allGlyphsAvailable, details);
         }
@@ -104,22 +103,22 @@ public final class SdfTextLayout {
     }
 
     private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, @Nullable Formatter debug) {
-        int penX = 0, maxHeight = 0;
+        SdfGlyphAtlas.Pen pen = atlas.new Pen();
+        float maxHeight = 0;
         Map<Integer, List<GlyphQuad>> buckets = new LinkedHashMap<>();
         boolean allAvailable = true;
 
         for (int ci = 0; ci < text.length(); ) {
             int cp = text.codePointAt(ci);
             SdfGlyphAtlas.GlyphEntry glyph = atlas.glyph(cp, ignored -> {});
-            int advance = glyph == null ? atlas.scaledAdvance(cp, scale) : Math.max(1, Math.round(glyph.advance() * scale));
+            float penX = pen.place(cp) * scale;
             if (debug != null) {
-                debug.format("%n  [%d] U+%04X '%c' penX=%d advance=%d", ci, cp, cp, penX, advance);
+                debug.format("%n  [%d] U+%04X '%c' penX=%.4f advance=%.4f", ci, cp, cp, penX, pen.x() * scale - penX);
             }
             ci += Character.charCount(cp);
             if (glyph == null || glyph.width() <= 0) {
                 if (glyph == null) allAvailable = false;
                 if (debug != null) debug.format(glyph == null ? " pending-glyph" : " no-quad");
-                penX += advance;
                 continue;
             }
 
@@ -131,17 +130,16 @@ public final class SdfTextLayout {
             float u1 = glyph.endX() / pageWidth;
             float v1 = glyph.endY() / pageHeight;
 
-            int w = Math.round(glyph.width() * scale);
-            int h = Math.round(glyph.height() * scale);
+            float w = glyph.width() * scale;
+            float h = glyph.height() * scale;
             // Positions relative to layout origin (0, 0)
             GlyphQuad quad = new GlyphQuad(penX, 0, penX + w, h, u0, v0, u1, v1, (char) cp);
             if (debug != null) {
-                debug.format(" page=%d quad=(%d,%d)-(%d,%d) uv=(%.6f,%.6f)-(%.6f,%.6f)",
+                debug.format(" page=%d quad=(%.4f,%.4f)-(%.4f,%.4f) uv=(%.6f,%.6f)-(%.6f,%.6f)",
                     glyph.pageIndex(), quad.x0(), quad.y0(), quad.x1(), quad.y1(), u0, v0, u1, v1);
             }
 
             buckets.computeIfAbsent(glyph.pageIndex(), _ -> new ArrayList<>()).add(quad);
-            penX += advance;
             maxHeight = Math.max(maxHeight, h);
         }
 
@@ -156,18 +154,18 @@ public final class SdfTextLayout {
             pages.add(new PageQuads(pi, tex, page.getImage().getWidth(), page.getImage().getHeight(), entry.getValue()));
         }
 
-        return new SdfTextLayout(pages, penX, maxHeight, allAvailable);
+        return new SdfTextLayout(pages, pen.x() * scale, maxHeight, allAvailable);
     }
 
     public List<PageQuads> pages() { return Collections.unmodifiableList(this.pages); }
-    public int width()  { return this.width; }
-    public int height() { return this.height; }
+    public float width() { return this.width; }
+    public float height() { return this.height; }
 
-    private record CacheKey(String atlasKey, String text, int scaleInt) {}
+    private record CacheKey(String atlasKey, String text, float scale) {}
 
     public record PageQuads(int pageIndex, @Nullable Identifier atlasTexture,
                             int pageWidth, int pageHeight, List<GlyphQuad> quads) {}
 
-    public record GlyphQuad(int x0, int y0, int x1, int y1,
+    public record GlyphQuad(float x0, float y0, float x1, float y1,
                             float u0, float v0, float u1, float v1, char glyph) {}
 }

@@ -70,14 +70,14 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
         if (FT_Set_Char_Size(face, 0, Math.round(size * 64f), 72, 72) != 0) return null;
         int unitsPerEm = Short.toUnsignedInt(face.units_per_EM());
         if (unitsPerEm == 0) return null;
-        Integer missingAdvance = FreeTypeGlyphSource.glyphAdvance(face, 0);
+        var missingAdvance = FreeTypeGlyphSource.glyphAdvance(face, 0);
         if (missingAdvance == null) return null;
         // FT_Size_Metrics rounds height independently of ascent and descent, which can invent a negative gap.
         float scale = size / unitsPerEm;
         int ascent = (int) Math.ceil(face.ascender() * scale);
         int descent = (int) Math.ceil(-face.descender() * scale);
         int lineGap = Math.round((face.height() - face.ascender() + face.descender()) * scale);
-        SdfFontMetrics fontMetrics = new SdfFontMetrics(ascent, descent, lineGap, missingAdvance);
+        SdfFontMetrics fontMetrics = new SdfFontMetrics(ascent, descent, lineGap, Math.round(missingAdvance));
         FreeTypeGlyphSource source = new FreeTypeGlyphSource(face, fontMetrics);
         // Each face owns a library, so cleanup never races another face using the same library.
         CLEANER.register(source, () -> release(library, face));

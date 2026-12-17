@@ -44,6 +44,12 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
 
     @Override
     public @Nullable Integer advance(int codepoint) {
+        Float advance = this.preciseAdvance(codepoint);
+        return advance == null ? null : Math.round(advance);
+    }
+
+    @Override
+    public @Nullable Float preciseAdvance(int codepoint) {
         if (!Character.isValidCodePoint(codepoint)) return null;
         try {
             synchronized (this.face) {
@@ -55,12 +61,12 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
         }
     }
 
-    static @Nullable Integer glyphAdvance(FT_Face face, int glyph) {
+    static @Nullable Float glyphAdvance(FT_Face face, int glyph) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             CLongBuffer advance = stack.mallocCLong(1);
             if (FT_Get_Advance(face, glyph, LOAD_FLAGS, advance) != 0) return null;
             // Scaled FT_Get_Advance results are 16.16, unlike the 26.6 size metrics.
-            return Math.round(advance.get(0) / 65536f);
+            return advance.get(0) / 65536f;
         }
     }
 

@@ -11,11 +11,13 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.font.FontRenderContext;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 
 @ApiStatus.Internal
 public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
+    private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
     private final FontMetrics awtMetrics;
 
     public AwtGlyphSource(FontMetrics awtMetrics) {
@@ -38,8 +40,15 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
 
     @Override
     public @Nullable Integer advance(int codepoint) {
-        if (!Character.isValidCodePoint(codepoint) || !this.awtMetrics.getFont().canDisplay(codepoint)) return null;
-        return this.awtMetrics.charWidth(codepoint);
+        Float width = this.preciseAdvance(codepoint);
+        return width == null ? null : Math.round(width);
+    }
+
+    @Override
+    public @Nullable Float preciseAdvance(int codepoint) {
+        Font font = this.awtMetrics.getFont();
+        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return null;
+        return font.createGlyphVector(FRACTIONAL, Character.toChars(codepoint)).getGlyphMetrics(0).getAdvanceX();
     }
 
     @Override
@@ -53,6 +62,7 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
             g.setFont(font);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
             g.setColor(Color.WHITE);
             g.drawString(Character.toString(codepoint), cell.padding() + cell.originX(), cell.padding() + cell.baseline());
         } finally {

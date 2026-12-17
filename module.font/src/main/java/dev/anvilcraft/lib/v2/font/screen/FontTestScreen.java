@@ -143,13 +143,11 @@ public class FontTestScreen extends Screen {
     private int addStyledBlock(Font font, List<Component> lines, int x, int y, float scale, int color) {
         SdfGlyphAtlas atlas = SdfGlyphAtlas.getOrCreate(font).join();
         float glyphScale = this.font.lineHeight / (float) atlas.metrics().height();
-        int width = lines.stream().mapToInt(line -> line.getString().codePoints().map(cp -> atlas.scaledAdvance(
-            cp,
-            glyphScale
-        )).sum()).max().orElse(0);
+        float width = 0;
+        for (Component line : lines) width = Math.max(width, atlas.textAdvance(line.getString()) * glyphScale);
         int step = this.font.lineHeight + 2;
         int bottom = y + Math.round(lines.size() * step * scale);
-        this.contentWidth = Math.max(this.contentWidth, x + Math.round(width * scale));
+        this.contentWidth = Math.max(this.contentWidth, x + (int) Math.ceil(width * scale));
         this.contentHeight = Math.max(this.contentHeight, bottom);
         this.blocks.add(new TextBlock(font, lines, x, y, scale, step, color));
         return bottom;
