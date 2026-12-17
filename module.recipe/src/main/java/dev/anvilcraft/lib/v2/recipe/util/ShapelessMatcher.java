@@ -55,11 +55,11 @@ public class ShapelessMatcher {
     );
 
     /**
-     * 检查谓词列表是否不兼容（即是否存在一种排列使得所有谓词都能匹配）
+     * 检查冲突谓词是否存在可行的匹配顺序
      *
      * @param predicates 谓词列表
      * @param ctx        配方上下文
-     * @return 是否不兼容
+     * @return 存在可行顺序时返回 true
      */
     public static boolean incompatible(List<IRecipePredicate<?>> predicates, InWorldRecipeContext ctx) {
         // 单个条件无需检查槽位竞争，也没有可供回溯的其他排列。

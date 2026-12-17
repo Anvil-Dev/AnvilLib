@@ -1,9 +1,0 @@
-{
-  "anvillib_recipe.configuration.in_world_recipe_max_efficiency": "世界内配方最大效率",
-  "anvillib_recipe.configuration.in_world_recipe_max_efficiency.tooltip": "世界内配方的最大效率",
-  "anvillib_recipe.configuration.section.anvillib_recipe.common.toml": "铁砧库-配方 通用配置",
-  "anvillib_recipe.configuration.section.anvillib_recipe.common.toml.title": "铁砧库-配方 通用配置",
-  "anvillib_recipe.configuration.title": "铁砧库-配方 配置",
-  "anvillib_recipe.configuration.validate_item_batch_plan": "校验物品批次计划",
-  "anvillib_recipe.configuration.validate_item_batch_plan.tooltip": "调试选项，物品批次计划保留它持有的列表的防御性副本，其中任何一个被修改时抛出异常"
-}

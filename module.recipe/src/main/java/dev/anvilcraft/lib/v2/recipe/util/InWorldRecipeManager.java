@@ -43,7 +43,7 @@ import java.util.function.Supplier;
  */
 public class InWorldRecipeManager {
     private static final Comparator<RecipeHolder<InWorldRecipe>> RECIPE_ORDER = Comparator
-        .comparing(RecipeHolder<InWorldRecipe>::value)
+        .<RecipeHolder<InWorldRecipe>>comparingInt(holder -> holder.value().priority()).reversed()
         .thenComparing(RecipeHolder::id);
 
     private final Map<IRecipeTrigger, PrunePlan> plans = new HashMap<>();
@@ -172,10 +172,15 @@ public class InWorldRecipeManager {
                 }
                 InWorldRecipe recipe = holder.value();
                 for (IRecipePredicate<?> predicate : Iterables.concat(recipe.nonConflicting(), recipe.conflicting())) {
-                    if (!(predicate instanceof HasBlockBase<?> block) || block.getPredicate().getBlocks().size() == 0) {
+                    if (!(predicate instanceof HasBlockBase<?> block)) {
                         continue;
                     }
-                    NodeKey key = new NodeKey(block.getOffset(), BlockSetKey.of(block.getPredicate().getBlocks()));
+                    HolderSet<Block> blocks = block.getPredicate().getBlocks();
+                    // 与 BlockStatePredicate.cannotMatch 一致，空标签仍然是一项约束。
+                    if (blocks instanceof HolderSet.Direct<?> && blocks.size() == 0) {
+                        continue;
+                    }
+                    NodeKey key = new NodeKey(block.getOffset(), BlockSetKey.of(blocks));
                     JudgeNode node = nodes.computeIfAbsent(key, k -> {
                         JudgeNode created = new JudgeNode(block.getPredicate(), new IntArrayList());
                         this.groups.computeIfAbsent(k.offset(), ignored -> new ArrayList<>()).add(created);

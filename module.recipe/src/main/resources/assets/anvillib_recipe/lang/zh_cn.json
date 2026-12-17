@@ -1,0 +1,9 @@
+{
+  "anvillib_recipe.configuration.in_world_recipe_max_efficiency": "世界内配方最大效率",
+  "anvillib_recipe.configuration.in_world_recipe_max_efficiency.tooltip": "世界内配方的最大效率",
+  "anvillib_recipe.configuration.section.anvillib.recipe.common.toml": "铁砧库-配方 通用配置",
+  "anvillib_recipe.configuration.section.anvillib.recipe.common.toml.title": "铁砧库-配方 通用配置",
+  "anvillib_recipe.configuration.title": "铁砧库-配方 配置",
+  "anvillib_recipe.configuration.validate_item_batch_plan": "校验物品批次计划",
+  "anvillib_recipe.configuration.validate_item_batch_plan.tooltip": "调试时保留批次计划的输入和输出快照。若检测到内部库存列表被修改，则抛出异常。"
+}
