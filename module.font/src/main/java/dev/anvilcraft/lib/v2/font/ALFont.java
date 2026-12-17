@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.font;
 
 import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
+import dev.anvilcraft.lib.v2.font.sdf.SdfTextLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -42,6 +43,12 @@ public class ALFont {
     public int width(FormattedText text) { return width(text.getString()); }
 
     public int width(FormattedCharSequence text) { return width(flatten(text)); }
+
+    /** Returns a single-line layout snapshot in GUI units, before pose transforms. */
+    public String debugLayout(String text) {
+        SdfGlyphAtlas atlas = atlas();
+        return SdfTextLayout.debugLayout(atlas, text, (float) this.lineHeight / atlas.awtHeight());
+    }
 
     // ── Substring by width ──────────────────────────────────────
 

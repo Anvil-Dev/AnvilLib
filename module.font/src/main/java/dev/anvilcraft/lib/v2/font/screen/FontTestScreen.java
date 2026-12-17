@@ -1,101 +1,196 @@
 package dev.anvilcraft.lib.v2.font.screen;
 
 import dev.anvilcraft.lib.v2.font.AnvilLibFont;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.Style;
 import org.jetbrains.annotations.ApiStatus;
+import org.joml.Matrix3x2fStack;
+
+import java.awt.Font;
+import java.util.ArrayList;
+import java.util.List;
 
 @ApiStatus.Internal
 public class FontTestScreen extends Screen {
-    protected final Screen lastScreen;
+    private static final float[] HEADING_SCALES = {3.0f, 2.5f, 2.0f, 1.5f, 1.15f};
+    private static final int COLUMN_GAP = 24;
+    private static final List<String> WINDOWS = List.of("正在准备Windows");
+    private static final List<String> ARTICLE = """
+        中国传播家文化的主题餐厅
+        心灵家港，幸福味道记忆处
+        一群人，一辈子，干好传播家是本文化这件事
+        家是本+传播共识+城市宣传+产品+店面+服务+可复制文化商业模式
+        （具有社会标杆示范作用 自带两大永久生命力的大流量内容）
+        新形势、新商业，新方向
+        新模式、新机遇，新选择，新人生
+        就业创业招商的智选 方向大于努力，平台比能力更重要
+        """.lines().toList();
+    private static final List<Component> POWERSHELL = List.of(
+        Component.literal("Windows PowerShell"),
+        Component.literal("Copyright (C) Microsoft Corporation. All rights reserved."),
+        Component.empty(),
+        Component.literal("Install the latest PowerShell for new features and improvements!"),
+        Component.literal("https://aka.ms/PSWindows"),
+        Component.empty(),
+        Component.literal("Loading personal and system profiles took 2700ms."),
+        Component.empty(),
+        starshipPrompt("HEAD (8b5d726)", "[!+?]"),
+        command("cl"),
+        Component.literal("用于 x86 的 Microsoft (R) C/C++ 优化编译器 19.50.35723 版"),
+        Component.literal("版权所有(C) Microsoft Corporation。保留所有权利。"),
+        Component.empty(),
+        Component.literal("用法: cl [ 选项... ] 文件名... [ /link 链接选项... ]"),
+        starshipPrompt("better/font", "[✘!?]"),
+        command("./gradlew"),
+        Component.literal("Starting a Gradle Daemon, 1 busy and 1 incompatible and 1 stopped Daemons"),
+        Component.literal("could not be reused, use --status for details"),
+        Component.literal("Calculating task graph as no cached configuration is available for tasks:"),
+        Component.empty(),
+        Component.literal("> Task :help").withStyle(ChatFormatting.BOLD),
+        Component.empty(),
+        Component.literal("Welcome to Gradle 9.7.1."),
+        Component.empty(),
+        Component.empty()
+            .append(Component.literal("BUILD SUCCESSFUL").withStyle(ChatFormatting.BOLD).withColor(0x54D94B))
+            .append(" in 8s"),
+        Component.literal("1 actionable task: 1 executed"),
+        Component.literal("Configuration cache entry stored.")
+    );
+    private static final List<String> LYRICS = """
+        綺麗なものだけ見たいよ
+        見下ろす世界は要らないもので溢れていたから
+        涙なんかさ流せたら　洗い流せるかな
+        色の無い貴方には　傷が目立つようで
+        全部、全部このまま　分かったフリをしようよ
+        出てこないね　ないね　このまま
+        
+        I AM THE STORM THAT IS APPROACHING
+        Provoking black clouds in isolation
+        I am reclaimer of my name
+        Born in flames, I have been blessed
+        My family crest is a demon of death!
+        
+        昨日一去不复回 哦耶
+        开心比什么都贵
+        覆水不能再收回 哦耶
+        桃花谢了有玫瑰
+        人生几十年总会有风雨来陪
+        潇潇洒洒赴会今不醉不归
+        往事后不后悔慢慢去体会
+        此刻朋友这杯酒最珍贵
+        快把酒满上干了这杯大声歌唱
+        好朋友好朋友今宵多欢畅
+        """.lines().toList();
+    private static final Font TERMINAL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 1);
 
-    protected FontTestScreen(final Screen parent) {
+    protected final Screen lastScreen;
+    private final Font sampleFont = AnvilLibFont.getSelectFont();
+    private final List<TextBlock> blocks = new ArrayList<>();
+    private int contentWidth;
+    private int contentHeight;
+
+    public FontTestScreen(final Screen parent) {
         super(Component.literal("Font Test"));
         this.lastScreen = parent;
+    }
+
+    private static Component starshipPrompt(String branch, String status) {
+        return Component.empty()
+            .append(Component.literal("AnvilLib").withColor(0x38D4C9))
+            .append(" on ")
+            .append(Component.literal(" " + branch).withColor(0xC79BF5))
+            .append(" ")
+            .append(Component.literal(status).withColor(0xFF6475))
+            .append(" via ")
+            .append(Component.literal("🅶 v9.7.1").withColor(0x36F5E5))
+            .append(" via ")
+            .append(Component.literal("☕").withColor(0xD1B8AC))
+            .append(" ")
+            .append(Component.literal("v25.0.2").withColor(0xC36C66));
+    }
+
+    private static Component command(String text) {
+        return Component.empty()
+            .append(Component.literal("❯ ").withColor(0xFF6475))
+            .append(Component.literal(text).withColor(0xFFDF00));
+    }
+
+    @Override
+    protected void init() {
+        this.blocks.clear();
+        this.contentWidth = 0;
+        this.contentHeight = 0;
+        int y = 0;
+        for (int i = 0; i < HEADING_SCALES.length; i++) {
+            float scale = HEADING_SCALES[i];
+            int labelY = y + Math.round(this.font.lineHeight * (scale - 1) / 2);
+            this.addBlock(TERMINAL_FONT, List.of("H" + (i + 1)), 0, labelY, 1f, 0xFFB3BDCE);
+            y = this.addBlock(this.sampleFont, WINDOWS, 16, y, scale, 0xFFFFFFFF) + 7;
+        }
+        y = this.addBlock(this.sampleFont, List.of("家是本"), 0, y + 18, HEADING_SCALES[0], 0xFFFFFFFF);
+        this.addBlock(this.sampleFont, ARTICLE, 0, y + 6, 1f, 0xFFFFFFFF);
+        this.addStyledBlock(TERMINAL_FONT, POWERSHELL, this.contentWidth + COLUMN_GAP, 0, 1.25f, 0xFFFFFFFF);
+        this.addBlock(this.sampleFont, LYRICS, this.contentWidth + COLUMN_GAP, 0, 1f, 0xFFFFFFFF);
+    }
+
+    private int addBlock(Font font, List<String> lines, int x, int y, float scale, int color) {
+        return this.addStyledBlock(font, lines.stream().<Component>map(Component::literal).toList(), x, y, scale, color);
+    }
+
+    private int addStyledBlock(Font font, List<Component> lines, int x, int y, float scale, int color) {
+        SdfGlyphAtlas atlas = SdfGlyphAtlas.getOrCreate(font).join();
+        float glyphScale = this.font.lineHeight / (float) atlas.awtHeight();
+        int width = lines.stream().mapToInt(line -> line.getString().codePoints().map(cp -> atlas.scaledAdvance(
+            cp,
+            glyphScale
+        )).sum()).max().orElse(0);
+        int step = this.font.lineHeight + 2;
+        int bottom = y + Math.round(lines.size() * step * scale);
+        this.contentWidth = Math.max(this.contentWidth, x + Math.round(width * scale));
+        this.contentHeight = Math.max(this.contentHeight, bottom);
+        this.blocks.add(new TextBlock(font, lines, x, y, scale, step, color));
+        return bottom;
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a) {
         super.extractRenderState(graphics, mouseX, mouseY, a);
-        int offsetX = this.width / 2;
-        int offsetY = (this.height - this.font.lineHeight * 9) / 2;
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("正在准备Windows").withStyle(ChatFormatting.RED),
-            offsetX,
-            offsetY,
-            0xFFFFFFFF
+        graphics.fill(0, 0, this.width, this.height, 0x99000000);
+        float fit = Math.min(
+            1f,
+            Math.min((this.width - 24f) / this.contentWidth, (this.height - 24f) / this.contentHeight)
         );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("请不要关闭你的计算机").withStyle(Style.EMPTY.withColor(ChatFormatting.GREEN).withStrikethrough(true)),
-            offsetX,
-            offsetY + this.font.lineHeight,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("中国传播家文化的主题餐厅").withStyle(Style.EMPTY.withBold(true)),
-            offsetX,
-            offsetY + this.font.lineHeight * 2,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("家是本  家是本心灵家港，幸福味道记忆处").withStyle(Style.EMPTY.withItalic(true)),
-            offsetX,
-            offsetY + this.font.lineHeight * 3,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("一群人，一辈子，干好传播家是本文化这件事")
-                .withStyle(Style.EMPTY.withBold(true).withColor(ChatFormatting.DARK_PURPLE)),
-            offsetX,
-            offsetY + this.font.lineHeight * 4,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("The quick brown fox jumped over the lazy dog.")
-                .withStyle(Style.EMPTY.withItalic(true).withColor(ChatFormatting.DARK_PURPLE).withUnderlined(true)),
-            offsetX,
-            offsetY + this.font.lineHeight * 5,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("隨手存取 AI，隨時使用最佳效能。善用 Windows 11 功能，進而保護並提升您的數碼生活。")
-                .withStyle(Style.EMPTY.withItalic(true).withBold(true)),
-            offsetX,
-            offsetY + this.font.lineHeight * 6,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("1234567890/*-+!@#$%^&*()_+{}:\">?<[];\\,./'"),
-            offsetX,
-            offsetY + this.font.lineHeight * 7,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("【】；‘，。、《超かぐや姫！》？、|"),
-            offsetX,
-            offsetY + this.font.lineHeight * 8,
-            0xFFFFFFFF
-        );
-        graphics.anvillib$centeredText(
-            AnvilLibFont.getSelectFont(),
-            Component.literal("混淆文字测试")
-                .withStyle(Style.EMPTY.withItalic(true).withBold(true).withObfuscated(true)),
-            offsetX,
-            offsetY + this.font.lineHeight * 9,
-            0xFFFFFFFF
-        );
+        Matrix3x2fStack pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(
+                Math.round((this.width - this.contentWidth * fit) / 2),
+                Math.round((this.height - this.contentHeight * fit) / 2)
+            );
+            pose.scale(fit, fit);
+            for (TextBlock block : this.blocks) block.draw(graphics);
+        } finally {
+            pose.popMatrix();
+        }
+    }
+
+    private record TextBlock(Font font, List<Component> lines, int x, int y, float scale, int step, int color) {
+        void draw(GuiGraphicsExtractor graphics) {
+            Matrix3x2fStack pose = graphics.pose();
+            pose.pushMatrix();
+            try {
+                pose.translate(this.x, this.y);
+                pose.scale(this.scale, this.scale);
+                for (int i = 0; i < this.lines.size(); i++) {
+                    graphics.anvillib$text(this.font, this.lines.get(i), 0, i * this.step, this.color);
+                }
+            } finally {
+                pose.popMatrix();
+            }
+        }
     }
 
     @Override

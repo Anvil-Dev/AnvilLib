@@ -6,8 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Formatter;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -48,12 +50,27 @@ public final class SdfTextLayout {
         SdfTextLayout cached = LAYOUT_CACHE.get(key);
         if (cached != null) return cached;
 
-        SdfTextLayout layout = computeLayout(atlas, text, scale, scaleInt);
-        if (layout != null && layout.allGlyphsAvailable) {
+        SdfTextLayout layout = computeLayout(atlas, text, scale, null);
+        if (layout.allGlyphsAvailable) {
             evictIfNeeded();
             LAYOUT_CACHE.put(key, layout);
         }
         return layout;
+    }
+
+    /** Bypasses the layout cache. Missing glyphs are queued, not awaited or uploaded. */
+    public static String debugLayout(SdfGlyphAtlas atlas, String text, float scale) {
+        try (Formatter details = new Formatter(Locale.ROOT)) {
+            SdfTextLayout layout = computeLayout(atlas, text, scale, details);
+            for (PageQuads page : layout.pages) {
+                details.format("%n  page=%d quads=%d texture=%s", page.pageIndex(), page.quads().size(),
+                    page.atlasTexture() == null ? "pending-upload" : page.atlasTexture());
+            }
+            return String.format(Locale.ROOT,
+                "[FontLayout] text=%s font=%s scale=%s width=%d height=%d glyphs=%d pages=%d ready=%b%s",
+                text, atlas.key(), scale, layout.width, layout.height, text.codePointCount(0, text.length()),
+                layout.pages.size(), layout.allGlyphsAvailable, details);
+        }
     }
 
     /**
@@ -82,24 +99,23 @@ public final class SdfTextLayout {
         }
     }
 
-    @Nullable
-    private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, int scaleInt) {
+    private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, @Nullable Formatter debug) {
         int penX = 0, maxHeight = 0;
         Map<Integer, List<GlyphQuad>> buckets = new LinkedHashMap<>();
         boolean allAvailable = true;
 
         for (int ci = 0; ci < text.length(); ) {
             int cp = text.codePointAt(ci);
-            ci += Character.charCount(cp);
-
             SdfGlyphAtlas.GlyphEntry glyph = atlas.glyph(cp, ignored -> {});
-            if (glyph == null) {
-                allAvailable = false;
-                penX += atlas.scaledAdvance(cp, scale);
-                continue;
+            int advance = glyph == null ? atlas.scaledAdvance(cp, scale) : Math.max(1, Math.round(glyph.advance() * scale));
+            if (debug != null) {
+                debug.format("%n  [%d] U+%04X '%c' penX=%d advance=%d", ci, cp, cp, penX, advance);
             }
-            if (glyph.width() <= 0) {
-                penX += Math.max(1, Math.round(glyph.advance() * scale));
+            ci += Character.charCount(cp);
+            if (glyph == null || glyph.width() <= 0) {
+                if (glyph == null) allAvailable = false;
+                if (debug != null) debug.format(glyph == null ? " pending-glyph" : " no-quad");
+                penX += advance;
                 continue;
             }
 
@@ -113,9 +129,13 @@ public final class SdfTextLayout {
             int h = Math.round(glyph.height() * scale);
             // Positions relative to layout origin (0, 0)
             GlyphQuad quad = new GlyphQuad(penX, 0, penX + w, h, u0, v0, u1, v1, (char) cp);
+            if (debug != null) {
+                debug.format(" page=%d quad=(%d,%d)-(%d,%d) uv=(%.6f,%.6f)-(%.6f,%.6f)",
+                    glyph.pageIndex(), quad.x0(), quad.y0(), quad.x1(), quad.y1(), u0, v0, u1, v1);
+            }
 
             buckets.computeIfAbsent(glyph.pageIndex(), _ -> new ArrayList<>()).add(quad);
-            penX += Math.max(1, Math.round(glyph.advance() * scale));
+            penX += advance;
             maxHeight = Math.max(maxHeight, h);
         }
 
