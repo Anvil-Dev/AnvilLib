@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix3x2fStack;
 
-import java.awt.Font;
+import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,9 +24,10 @@ public class FontTestScreen extends Screen {
         一群人，一辈子，干好传播家是本文化这件事
         家是本+传播共识+城市宣传+产品+店面+服务+可复制文化商业模式
         （具有社会标杆示范作用 自带两大永久生命力的大流量内容）
-        新形势、新商业，新方向
-        新模式、新机遇，新选择，新人生
-        就业创业招商的智选 方向大于努力，平台比能力更重要
+        新形势、新商业、新方向
+        新模式、新机遇、新选择、新人生
+        就业创业招商的智选
+        方向大于努力，平台比能力更重要
         """.lines().toList();
     private static final List<Component> POWERSHELL = List.of(
         Component.literal("Windows PowerShell"),
@@ -83,6 +84,7 @@ public class FontTestScreen extends Screen {
         此刻朋友这杯酒最珍贵
         快把酒满上干了这杯大声歌唱
         好朋友好朋友今宵多欢畅
+        AWTError AVTError
         """.lines().toList();
     private static final Font TERMINAL_FONT = new Font(Font.MONOSPACED, Font.PLAIN, 1);
 

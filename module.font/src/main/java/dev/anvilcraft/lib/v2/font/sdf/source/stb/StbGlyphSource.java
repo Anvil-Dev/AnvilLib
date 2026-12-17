@@ -52,17 +52,11 @@ public final class StbGlyphSource implements IGlyphSource {
     }
 
     @Override
-    public @Nullable Integer advance(int codepoint) {
-        Float advance = this.preciseAdvance(codepoint);
-        return advance == null ? null : Math.round(advance);
-    }
-
-    @Override
-    public @Nullable Float preciseAdvance(int codepoint) {
-        if (!Character.isValidCodePoint(codepoint)) return null;
+    public float advance(int codepoint) {
+        if (!Character.isValidCodePoint(codepoint)) return Float.NaN;
         try (MemoryStack stack = MemoryStack.stackPush()) {
             int glyph = stbtt_FindGlyphIndex(this.info, codepoint);
-            return glyph == 0 ? null : this.glyphAdvance(glyph, stack);
+            return glyph == 0 ? Float.NaN : this.glyphAdvance(glyph, stack);
         } finally {
             Reference.reachabilityFence(this.data);
         }

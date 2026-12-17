@@ -46,7 +46,13 @@ class FontStartupTest {
         for (var factory : factories) {
             SdfGlyphAtlas atlas = SdfGlyphAtlas.getOrCreate(font, List.of(factory)).get(30, TimeUnit.SECONDS);
             String source = factory.getClass().getSimpleName();
+            var face = factory.create(font);
+            assertNotNull(face, source);
+            assertTrue(Float.isNaN(face.advance(-1)), source);
+            assertTrue(Float.isNaN(face.advance(0x10FFFF)), source);
+            assertEquals(atlas.metrics().missingAdvance(), atlas.textAdvance(Character.toString(0x10FFFF)), source);
             assertEquals(76, atlas.metrics().height(), source);
+            assertPositions(atlas, "消均义", source);
             awaitGlyph(atlas, '正');
             atlas.page(0).setTextureId(Identifier.fromNamespaceAndPath("test", "font"));
             var layout = SdfTextLayout.fromAtlas(atlas, "正", 0, 0, 9f / atlas.metrics().height());

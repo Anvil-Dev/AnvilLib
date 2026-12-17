@@ -4,7 +4,6 @@ import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import org.jetbrains.annotations.ApiStatus;
-import org.jspecify.annotations.Nullable;
 import org.lwjgl.CLongBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.freetype.FT_Bitmap;
@@ -43,28 +42,22 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     }
 
     @Override
-    public @Nullable Integer advance(int codepoint) {
-        Float advance = this.preciseAdvance(codepoint);
-        return advance == null ? null : Math.round(advance);
-    }
-
-    @Override
-    public @Nullable Float preciseAdvance(int codepoint) {
-        if (!Character.isValidCodePoint(codepoint)) return null;
+    public float advance(int codepoint) {
+        if (!Character.isValidCodePoint(codepoint)) return Float.NaN;
         try {
             synchronized (this.face) {
                 int glyph = FT_Get_Char_Index(this.face, codepoint);
-                return glyph == 0 ? null : glyphAdvance(this.face, glyph);
+                return glyph == 0 ? Float.NaN : glyphAdvance(this.face, glyph);
             }
         } finally {
             Reference.reachabilityFence(this);
         }
     }
 
-    static @Nullable Float glyphAdvance(FT_Face face, int glyph) {
+    static float glyphAdvance(FT_Face face, int glyph) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             CLongBuffer advance = stack.mallocCLong(1);
-            if (FT_Get_Advance(face, glyph, LOAD_FLAGS, advance) != 0) return null;
+            if (FT_Get_Advance(face, glyph, LOAD_FLAGS, advance) != 0) return Float.NaN;
             // Scaled FT_Get_Advance results are 16.16, unlike the 26.6 size metrics.
             return advance.get(0) / 65536f;
         }

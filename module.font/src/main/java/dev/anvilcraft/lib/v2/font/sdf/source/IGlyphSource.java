@@ -8,14 +8,8 @@ import org.jspecify.annotations.Nullable;
 public interface IGlyphSource {
     SdfFontMetrics metrics();
 
-    /** Atlas pixels, or null for an unsupported codepoint. Must not rasterize; zero is a valid advance. */
-    @Nullable Integer advance(int codepoint);
-
-    /** Unrounded advance in atlas pixels, or null for an unsupported codepoint. */
-    default @Nullable Float preciseAdvance(int codepoint) {
-        Integer width = this.advance(codepoint);
-        return width == null ? null : width.floatValue();
-    }
+    /** Unrounded atlas pixels, or {@link Float#NaN} if unsupported. Must not rasterize; zero is valid. */
+    float advance(int codepoint);
 
     /** Returns a row-major RED8 square of side {@code cell.paddedSize()}, or null to try the next source. */
     byte @Nullable [] render(int codepoint, GlyphCell cell);

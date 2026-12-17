@@ -264,8 +264,8 @@ public final class SdfGlyphAtlas {
         return this.measurements.computeIfAbsent(
             codepoint, cp -> {
                 for (int i = 0; i < this.glyphSources.size(); i++) {
-                    Float advance = this.glyphSources.get(i).preciseAdvance(cp);
-                    if (advance != null) return new GlyphMeasure(i, advance);
+                    float advance = this.glyphSources.get(i).advance(cp);
+                    if (!Float.isNaN(advance)) return new GlyphMeasure(i, advance);
                 }
                 return new GlyphMeasure(this.glyphSources.size(), this.metrics.missingAdvance());
             }
@@ -277,7 +277,7 @@ public final class SdfGlyphAtlas {
     private byte[] renderGlyph(int codepoint, int firstSource) {
         for (int i = firstSource; i < this.glyphSources.size(); i++) {
             IGlyphSource source = this.glyphSources.get(i);
-            if (i != firstSource && source.advance(codepoint) == null) continue;
+            if (i != firstSource && Float.isNaN(source.advance(codepoint))) continue;
             byte[] pixels = source.render(codepoint, this.cell);
             if (pixels != null) return pixels;
         }

@@ -4,7 +4,6 @@ import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import org.jetbrains.annotations.ApiStatus;
-import org.jspecify.annotations.Nullable;
 
 import java.awt.Color;
 import java.awt.Font;
@@ -39,15 +38,9 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
     }
 
     @Override
-    public @Nullable Integer advance(int codepoint) {
-        Float width = this.preciseAdvance(codepoint);
-        return width == null ? null : Math.round(width);
-    }
-
-    @Override
-    public @Nullable Float preciseAdvance(int codepoint) {
+    public float advance(int codepoint) {
         Font font = this.awtMetrics.getFont();
-        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return null;
+        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return Float.NaN;
         return font.createGlyphVector(FRACTIONAL, Character.toChars(codepoint)).getGlyphMetrics(0).getAdvanceX();
     }
 

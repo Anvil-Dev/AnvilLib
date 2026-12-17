@@ -70,8 +70,8 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
         if (FT_Set_Char_Size(face, 0, Math.round(size * 64f), 72, 72) != 0) return null;
         int unitsPerEm = Short.toUnsignedInt(face.units_per_EM());
         if (unitsPerEm == 0) return null;
-        var missingAdvance = FreeTypeGlyphSource.glyphAdvance(face, 0);
-        if (missingAdvance == null) return null;
+        float missingAdvance = FreeTypeGlyphSource.glyphAdvance(face, 0);
+        if (Float.isNaN(missingAdvance)) return null;
         // FT_Size_Metrics rounds height independently of ascent and descent, which can invent a negative gap.
         float scale = size / unitsPerEm;
         int ascent = (int) Math.ceil(face.ascender() * scale);
