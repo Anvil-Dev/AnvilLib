@@ -67,7 +67,7 @@ public final class SdfTextRenderer {
     }
 
     private static float scaleFor(SdfGlyphAtlas atlas) {
-        return Minecraft.getInstance().font.lineHeight / (float) atlas.awtHeight();
+        return Minecraft.getInstance().font.lineHeight / (float) atlas.metrics().height();
     }
 
     /**

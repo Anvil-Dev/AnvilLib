@@ -23,16 +23,20 @@ import java.util.concurrent.ConcurrentHashMap;
 @ApiStatus.Internal
 public final class SdfTextLayout {
     private static final int MAX_CACHE_SIZE = 1024;
+    private static final SdfTextLayout EMPTY = new SdfTextLayout(List.of(), 0, 0, true);
+
     private static final Map<CacheKey, SdfTextLayout> LAYOUT_CACHE = new ConcurrentHashMap<>();
 
     private final List<PageQuads> pages;
     private final int width;
     private final int height;
+    private final boolean allGlyphsAvailable;
 
-    private SdfTextLayout(List<PageQuads> pages, int width, int height) {
+    private SdfTextLayout(List<PageQuads> pages, int width, int height, boolean allGlyphsAvailable) {
         this.pages = pages;
         this.width = width;
         this.height = height;
+        this.allGlyphsAvailable = allGlyphsAvailable;
     }
 
     /**
@@ -120,10 +124,12 @@ public final class SdfTextLayout {
             }
 
             SdfGlyphPage page = atlas.page(glyph.pageIndex());
-            float u0 = glyph.atlasX() / (float) page.image.getWidth();
-            float v0 = glyph.atlasY() / (float) page.image.getHeight();
-            float u1 = glyph.endX() / (float) page.image.getWidth();
-            float v1 = glyph.endY() / (float) page.image.getHeight();
+            float pageWidth = page.getImage().getWidth();
+            float pageHeight = page.getImage().getHeight();
+            float u0 = glyph.atlasX() / pageWidth;
+            float v0 = glyph.atlasY() / pageHeight;
+            float u1 = glyph.endX() / pageWidth;
+            float v1 = glyph.endY() / pageHeight;
 
             int w = Math.round(glyph.width() * scale);
             int h = Math.round(glyph.height() * scale);
@@ -143,21 +149,15 @@ public final class SdfTextLayout {
         for (var entry : buckets.entrySet()) {
             int pi = entry.getKey();
             SdfGlyphPage page = atlas.page(pi);
-            Identifier tex = page.textureId;
+            Identifier tex = page.getTextureId();
             // A worker can publish a new page between ensureUploaded and layout.
             // Do not permanently cache a page that has no texture yet.
             if (tex == null) allAvailable = false;
-            pages.add(new PageQuads(pi, tex, page.image.getWidth(), page.image.getHeight(), entry.getValue()));
+            pages.add(new PageQuads(pi, tex, page.getImage().getWidth(), page.getImage().getHeight(), entry.getValue()));
         }
 
-        SdfTextLayout layout = new SdfTextLayout(pages, penX, maxHeight);
-        layout.allGlyphsAvailable = allAvailable;
-        return layout;
+        return new SdfTextLayout(pages, penX, maxHeight, allAvailable);
     }
-
-    private boolean allGlyphsAvailable = true;
-
-    private static final SdfTextLayout EMPTY = new SdfTextLayout(List.of(), 0, 0);
 
     public List<PageQuads> pages() { return Collections.unmodifiableList(this.pages); }
     public int width()  { return this.width; }

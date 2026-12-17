@@ -1,16 +1,21 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Font;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class FontStartupTest {
     private static SdfGlyphAtlas atlas(int size) throws Exception {
@@ -25,6 +30,27 @@ class FontStartupTest {
             Thread.sleep(1);
         }
         return glyph;
+    }
+
+    @Test
+    void fractionalFontMetricsKeepTheSameGlyphSizeAcrossSources() throws Exception {
+        Font font = new Font("HarmonyOS Sans SC", Font.PLAIN, 64);
+        assumeTrue(font.getPSName().equals("HarmonyOS_Sans_SC"));
+        var factories = List.of(
+            AwtGlyphSourceFactory.INSTANCE, StbGlyphSourceFactory.INSTANCE, FreeTypeGlyphSourceFactory.INSTANCE
+        );
+        for (var factory : factories) {
+            SdfGlyphAtlas atlas = SdfGlyphAtlas.getOrCreate(font, List.of(factory)).get(30, TimeUnit.SECONDS);
+            String source = factory.getClass().getSimpleName();
+            assertEquals(76, atlas.metrics().height(), source);
+            awaitGlyph(atlas, '正');
+            atlas.page(0).setTextureId(Identifier.fromNamespaceAndPath("test", "font"));
+            var layout = SdfTextLayout.fromAtlas(atlas, "正", 0, 0, 9f / atlas.metrics().height());
+            var quad = layout.pages().getFirst().quads().getFirst();
+            assertEquals(9, quad.x1() - quad.x0(), source);
+            assertEquals(9, quad.y1() - quad.y0(), source);
+            assertEquals(8, layout.width(), source);
+        }
     }
 
     @Test
@@ -56,7 +82,7 @@ class FontStartupTest {
         for (int cp : text.codePoints().toArray()) awaitGlyph(atlas, cp);
         var notUploaded = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale);
         assertEquals(pending.width(), notUploaded.width());
-        atlas.page(0).textureId = Identifier.fromNamespaceAndPath("test", "font");
+        atlas.page(0).setTextureId(Identifier.fromNamespaceAndPath("test", "font"));
         var uploaded = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale);
         assertNotSame(notUploaded, uploaded);
         assertNotNull(uploaded.pages().getFirst().atlasTexture());
@@ -80,23 +106,24 @@ class FontStartupTest {
         awaitGlyph(atlas, '中');
         var patch = page.snapshot(false);
         assertNotNull(patch);
-        assertEquals(atlas.paddedCellSize * atlas.paddedCellSize, patch.pixels().length);
+        int size = page.getCell().paddedSize();
+        assertEquals(size * size, patch.pixels().length);
         assertTrue(patch.pixels().length < first.pixels().length / 16);
         for (int y = 0; y < patch.height(); y++) {
             for (int x = 0; x < patch.width(); x++) {
-                assertEquals(page.image.getRGB(x + patch.x(), y + patch.y()) & 255,
+                assertEquals(page.getImage().getRGB(x + patch.x(), y + patch.y()) & 255,
                     patch.pixels()[y * patch.width() + x] & 255);
             }
         }
         byte[] saved = patch.pixels().clone();
         awaitGlyph(atlas, 'B');
         page.uploaded(patch);
-        assertTrue(page.dirty, "upload acknowledgement must not lose a newer glyph");
+        assertTrue(page.isDirty(), "upload acknowledgement must not lose a newer glyph");
         assertArrayEquals(saved, patch.pixels(), "upload snapshot must be immutable");
         var newer = page.snapshot(false);
         assertTrue(newer.version() > patch.version());
         page.uploaded(newer);
-        assertFalse(page.dirty);
+        assertFalse(page.isDirty());
         assertNull(page.snapshot(false));
         assertNotNull(page.snapshot(true), "a recreated texture needs a full snapshot even when clean");
     }
@@ -117,7 +144,7 @@ class FontStartupTest {
         }
         assertTrue(atlas.pageCount() > 1);
         int revisions = 0;
-        for (int i = 0; i < atlas.pageCount(); i++) revisions += atlas.page(i).version.get();
+        for (int i = 0; i < atlas.pageCount(); i++) revisions += atlas.page(i).getVersion();
         assertEquals(codepoints.length, revisions, "duplicate requests must not consume extra cells");
     }
 }

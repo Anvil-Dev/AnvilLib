@@ -142,7 +142,7 @@ public class FontTestScreen extends Screen {
 
     private int addStyledBlock(Font font, List<Component> lines, int x, int y, float scale, int color) {
         SdfGlyphAtlas atlas = SdfGlyphAtlas.getOrCreate(font).join();
-        float glyphScale = this.font.lineHeight / (float) atlas.awtHeight();
+        float glyphScale = this.font.lineHeight / (float) atlas.metrics().height();
         int width = lines.stream().mapToInt(line -> line.getString().codePoints().map(cp -> atlas.scaledAdvance(
             cp,
             glyphScale

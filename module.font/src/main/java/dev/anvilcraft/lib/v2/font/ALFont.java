@@ -31,7 +31,7 @@ public class ALFont {
     private SdfGlyphAtlas atlas() { return SdfGlyphAtlas.getOrCreate(this.font).join(); }
 
     private float scale() {
-        return (float) lineHeight / atlas().awtHeight();
+        return (float) lineHeight / atlas().metrics().height();
     }
 
     // ── Width measurement ───────────────────────────────────────
@@ -47,7 +47,7 @@ public class ALFont {
     /** Returns a single-line layout snapshot in GUI units, before pose transforms. */
     public String debugLayout(String text) {
         SdfGlyphAtlas atlas = atlas();
-        return SdfTextLayout.debugLayout(atlas, text, (float) this.lineHeight / atlas.awtHeight());
+        return SdfTextLayout.debugLayout(atlas, text, (float) this.lineHeight / atlas.metrics().height());
     }
 
     // ── Substring by width ──────────────────────────────────────
