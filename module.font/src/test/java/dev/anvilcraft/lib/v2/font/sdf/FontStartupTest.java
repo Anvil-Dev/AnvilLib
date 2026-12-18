@@ -37,6 +37,29 @@ class FontStartupTest {
     }
 
     @Test
+    void missingGlyphIsVisibleButSpaceRemainsBlank() throws Exception {
+        SdfGlyphAtlas atlas = atlas(57);
+        int missing = 0x10FFFF;
+        String text = Character.toString(missing);
+        assertEquals(atlas.metrics().missingAdvance(), atlas.textAdvance(text));
+        var glyph = awaitGlyph(atlas, missing);
+        assertTrue(hasInk(atlas, glyph), "a permanent miss must not publish a transparent cell");
+        assertSame(glyph, atlas.glyph(missing, ignored -> {}));
+        assertEquals(atlas.metrics().missingAdvance(), atlas.textAdvance(text));
+        assertFalse(hasInk(atlas, awaitGlyph(atlas, ' ')));
+    }
+
+    private static boolean hasInk(SdfGlyphAtlas atlas, SdfGlyphAtlas.GlyphEntry glyph) {
+        var raster = atlas.page(glyph.pageIndex()).getImage().getRaster();
+        for (int y = glyph.atlasY(); y < glyph.endY(); y++) {
+            for (int x = glyph.atlasX(); x < glyph.endX(); x++) {
+                if (raster.getSample(x, y, 0) >= 128) return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
     void fractionalFontMetricsKeepTheSameGlyphSizeAcrossSources() throws Exception {
         Font font = new Font("HarmonyOS Sans SC", Font.PLAIN, 64);
         assumeTrue(font.getPSName().equals("HarmonyOS_Sans_SC"));
@@ -51,6 +74,7 @@ class FontStartupTest {
             assertTrue(Float.isNaN(face.advance(-1)), source);
             assertTrue(Float.isNaN(face.advance(0x10FFFF)), source);
             assertEquals(atlas.metrics().missingAdvance(), atlas.textAdvance(Character.toString(0x10FFFF)), source);
+            assertTrue(hasInk(atlas, awaitGlyph(atlas, 0x10FFFF)), source);
             assertEquals(76, atlas.metrics().height(), source);
             assertPositions(atlas, "消均义", source);
             awaitGlyph(atlas, '正');
