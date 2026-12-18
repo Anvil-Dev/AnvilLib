@@ -19,12 +19,12 @@ public final class FontRegressionTest {
             Style style = Style.EMPTY.withBold((mask & Font.BOLD) != 0).withItalic((mask & Font.ITALIC) != 0);
             SdfTextMetrics metrics = new SdfTextMetrics(font, 9);
             SdfGlyphAtlas atlas = metrics.atlas(style);
-            float scale = 9f / atlas.awtHeight();
+            float scale = 9f / atlas.metrics().height();
             for (int cp = 32; cp <= 126; cp++) {
                 for (int length : new int[]{1, 2, 20, 81}) {
                     String text = Character.toString(cp).repeat(length);
-                    int width = (int) metrics.splitter().stringWidth(FormattedCharSequence.forward(text, style));
-                    int rendered = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale).width();
+                    float width = metrics.width(FormattedCharSequence.forward(text, style));
+                    float rendered = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale).width();
                     check(width == rendered, "Measured and rendered widths differ: " + text);
                 }
             }
@@ -40,7 +40,7 @@ public final class FontRegressionTest {
                     String value = line.getString();
                     joined.append(value);
                     check(validSurrogates(value), "Split a surrogate pair");
-                    check(metrics.splitter().stringWidth(line) <= width || value.codePointCount(0, value.length()) == 1,
+                    check(metrics.width(line) <= width || value.codePointCount(0, value.length()) == 1,
                         "Line exceeds width with more than one codepoint");
                 }
                 check(joined.toString().equals(text), "Wrapping lost text");
@@ -49,8 +49,11 @@ public final class FontRegressionTest {
         check(metrics.split(FormattedText.of(""), 10).size() == 1, "Empty text needs one line");
         check(metrics.split(FormattedText.of("a\n\nb\n"), 100).stream().map(FormattedText::getString).toList()
             .equals(List.of("a", "", "b", "")), "Explicit empty lines were lost");
-        check(ALFont.wrapLines(atlas, "iiiiiiiiiiiiiiiiiiii", 10, 9f / atlas.awtHeight()).size() > 1,
+        float scale = 9f / atlas.metrics().height();
+        check(ALFont.wrapLines(atlas, "iiiiiiiiiiiiiiiiiiii", 10, scale).size() > 1,
             "Legacy wrap API did not wrap a long word");
+        FormattedText pair = FormattedText.composite(FormattedText.of("A"), FormattedText.of("V", Style.EMPTY.withColor(1)));
+        check(metrics.width(pair) == atlas.textAdvance("AV") * scale, "Color change broke kerning");
 
         Style decorated = Style.EMPTY.withBold(true).withItalic(true).withUnderlined(true)
             .withStrikethrough(true).withColor(0x12AB34);
@@ -63,31 +66,31 @@ public final class FontRegressionTest {
                 return Optional.empty();
             }, Style.EMPTY);
         }
-        int styledWidth = (int) metrics.splitter().stringWidth(text);
-        check(styledWidth == SdfTextLayout.fromAtlas(metrics.atlas(decorated), "AAAA", 0, 0,
-                9f / metrics.atlas(decorated).awtHeight()).width()
-            + SdfTextLayout.fromAtlas(atlas, "BBBB", 0, 0, 9f / atlas.awtHeight()).width(), "Styled width differs");
+        check(metrics.width(text) == SdfTextLayout.fromAtlas(metrics.atlas(decorated), "AAAA", 0, 0,
+                9f / metrics.atlas(decorated).metrics().height()).width()
+            + SdfTextLayout.fromAtlas(atlas, "BBBB", 0, 0, scale).width(), "Styled width differs");
 
         for (Style style : List.of(Style.EMPTY, decorated)) {
             check(new SdfTextMetrics(null, 9).atlas(style) != null, "Null font fallback failed");
         }
-        String unicode = "A😀B";
-        for (int width = 0; width < 30; width++) {
-            String head = metrics.splitter().plainHeadByWidth(unicode, width, Style.EMPTY);
-            String tail = metrics.splitter().plainTailByWidth(unicode, width, Style.EMPTY);
-            check(validSurrogates(head) && validSurrogates(tail), "Truncation split a surrogate pair");
-            check(metrics.splitter().stringWidth(FormattedCharSequence.forward(head, Style.EMPTY)) <= width,
-                "Truncated head exceeds width");
-            check(metrics.splitter().stringWidth(FormattedCharSequence.forward(tail, Style.EMPTY)) <= width,
-                "Truncated tail exceeds width");
+        for (String unicode : List.of("A😀B", "AVTo", "Windows")) {
+            for (int width = 0; width < 40; width++) {
+                String head = metrics.plainSubstrByWidth(unicode, width, false);
+                String tail = metrics.plainSubstrByWidth(unicode, width, true);
+                check(validSurrogates(head) && validSurrogates(tail), "Truncation split a surrogate pair");
+                check(atlas.textAdvance(head) * scale <= width, "Truncated head exceeds width");
+                check(atlas.textAdvance(tail) * scale <= width, "Truncated tail exceeds width");
+                check(head.equals(metrics.headByWidth(FormattedText.of(unicode), width).getString()),
+                    "Plain and styled truncation differ");
+            }
         }
 
         SdfGlyphAtlas pending = SdfGlyphAtlas.getOrCreate(new Font("Dialog", Font.PLAIN, 63)).join();
-        int before = pending.scaledAdvance('新', 9f / pending.awtHeight());
+        float before = pending.advance('新');
         long deadline = System.nanoTime() + 10_000_000_000L;
         while (pending.glyph('新', page -> {}) == null && System.nanoTime() < deadline) Thread.sleep(5);
         check(pending.glyph('新', page -> {}) != null, "Glyph generation timed out");
-        check(before == pending.scaledAdvance('新', 9f / pending.awtHeight()), "Width changed after glyph generation");
+        check(before == pending.advance('新'), "Width changed after glyph generation");
         System.out.println("FONT_REGRESSION_PASS " + checks);
     }
 
