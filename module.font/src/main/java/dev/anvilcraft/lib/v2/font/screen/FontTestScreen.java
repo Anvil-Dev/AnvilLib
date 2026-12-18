@@ -90,6 +90,11 @@ public class FontTestScreen extends Screen {
         好朋友好朋友今宵多欢畅
         AWTError AVTError
         """.lines().toList();
+    private static final String MISSING_GLYPH = Character.toString(0x10FFFF);
+    private static final List<String> WINDOWS_INSIDER = List.of(
+        "Windows 预" + MISSING_GLYPH + "体验成员内" + MISSING_GLYPH + "版本遇到问题，需要重启。",
+        "我们只收集某些错误信息，然后你可以重新启动。"
+    );
 
     protected final Screen lastScreen;
     private final ALFont sampleFont = new ALFont(AnvilLibFont.getSelectFont());
@@ -137,7 +142,8 @@ public class FontTestScreen extends Screen {
             y = this.addBlock(this.sampleFont, WINDOWS, 16, y, scale, 0xFFFFFFFF) + 7;
         }
         y = this.addBlock(this.sampleFont, List.of("家是本"), 0, y + 18, HEADING_SCALES[0], 0xFFFFFFFF);
-        this.addBlock(this.sampleFont, ARTICLE, 0, y + 6, 1f, 0xFFFFFFFF);
+        y = this.addBlock(this.sampleFont, ARTICLE, 0, y + 6, 1f, 0xFFFFFFFF);
+        this.addBlock(this.sampleFont, WINDOWS_INSIDER, 0, y + 12, 1.25f, 0xFFFFFFFF);
         this.addStyledBlock(this.terminalFont, POWERSHELL, this.contentWidth + COLUMN_GAP, 0, 1.25f, 0xFFFFFFFF);
         this.addBlock(this.sampleFont, LYRICS, this.contentWidth + COLUMN_GAP, 0, 1f, 0xFFFFFFFF);
     }

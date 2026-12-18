@@ -5,6 +5,7 @@ import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
+import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSource;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatMaps;
@@ -78,6 +79,7 @@ public final class SdfGlyphAtlas {
     private final CacheStripe[] stripes = new CacheStripe[1 << CacheStripe.BITS];
     private final ConcurrentLinkedQueue<Integer> glyphQueue = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean workerScheduled = new AtomicBoolean();
+    private @Nullable byte[] missingGlyphPixels;
 
     private SdfGlyphAtlas(AtlasKey request) {
         Arrays.setAll(this.stripes, ignored -> new CacheStripe());
@@ -280,9 +282,10 @@ public final class SdfGlyphAtlas {
             byte[] pixels = source.render(codepoint, this.cell);
             if (pixels != null) return pixels;
         }
-        // A permanent miss must not be queued again like a pending glyph.
-        int size = this.cell.paddedSize();
-        return new byte[size * size];
+        if (this.missingGlyphPixels == null) {
+            this.missingGlyphPixels = AwtGlyphSource.renderMissingGlyph(this.font, this.cell, this.metrics.missingAdvance());
+        }
+        return this.missingGlyphPixels;
     }
 
     private GlyphEntry createGlyph(int codepoint) {

@@ -25,6 +25,11 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
         int size = cell.paddedSize();
         byte[] coverage = new byte[size * size];
         if (!this.rasterize(codepoint, cell, coverage)) return null;
+        return toSdf(cell, coverage);
+    }
+
+    protected static byte[] toSdf(GlyphCell cell, byte[] coverage) {
+        int size = cell.paddedSize();
         int first = 0;
         while (first < coverage.length && coverage[first] == 0) first++;
         if (first == coverage.length) return coverage;
