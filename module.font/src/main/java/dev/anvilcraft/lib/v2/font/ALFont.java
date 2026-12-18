@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.font;
 
 import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
+import dev.anvilcraft.lib.v2.font.sdf.SdfTextLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -30,18 +31,24 @@ public class ALFont {
     private SdfGlyphAtlas atlas() { return SdfGlyphAtlas.getOrCreate(this.font).join(); }
 
     private float scale() {
-        return (float) lineHeight / atlas().awtHeight();
+        return (float) lineHeight / atlas().metrics().height();
     }
 
     // ── Width measurement ───────────────────────────────────────
 
     public int width(String str) {
-        return Mth.ceil(atlas().measureText(str) * scale());
+        return Mth.ceil(atlas().textAdvance(str) * scale());
     }
 
     public int width(FormattedText text) { return width(text.getString(1048576)); }
 
     public int width(FormattedCharSequence text) { return width(flatten(text)); }
+
+    /** Returns a single-line layout snapshot in GUI units, before pose transforms. */
+    public String debugLayout(String text) {
+        SdfGlyphAtlas atlas = atlas();
+        return SdfTextLayout.debugLayout(atlas, text, (float) this.lineHeight / atlas.metrics().height());
+    }
 
     // ── Substring by width ──────────────────────────────────────
 
@@ -57,11 +64,11 @@ public class ALFont {
     private String plainHeadByWidth(String str, int maxWidth) {
         SdfGlyphAtlas a = atlas();
         float s = scale();
-        if (a.measureText(str) * s <= maxWidth) return str;
+        if (a.textAdvance(str) * s <= maxWidth) return str;
         int lo = 0, hi = str.length();
         while (lo < hi) {
             int mid = (lo + hi + 1) / 2;
-            if (a.measureText(str, 0, mid) * s <= maxWidth) lo = mid;
+            if (a.textAdvance(str, 0, mid) * s <= maxWidth) lo = mid;
             else hi = mid - 1;
         }
         return str.substring(0, lo);
@@ -74,7 +81,7 @@ public class ALFont {
         int lo = 0, hi = str.length();
         while (lo < hi) {
             int mid = (lo + hi) / 2;
-            if (a.measureText(str, mid, str.length()) * s <= maxWidth) hi = mid;
+            if (a.textAdvance(str, mid, str.length()) * s <= maxWidth) hi = mid;
             else lo = mid + 1;
         }
         return str.substring(lo);
@@ -118,7 +125,7 @@ public class ALFont {
             StringBuilder line = new StringBuilder();
             for (String word : words) {
                 String cand = line.isEmpty() ? word : line + " " + word;
-                if (atlas.measureText(cand) * scale > maxWidth) {
+                if (atlas.textAdvance(cand) * scale > maxWidth) {
                     if (line.isEmpty()) lines.add(word);
                     else { lines.add(line.toString()); line = new StringBuilder(word); }
                 } else {
