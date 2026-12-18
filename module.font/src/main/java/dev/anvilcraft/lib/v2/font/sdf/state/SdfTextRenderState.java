@@ -32,7 +32,7 @@ public record SdfTextRenderState(
     int atlasWidth,
     int atlasHeight,
     int color,
-    int originX,
+    float originX,
     int originY,
     @Nullable ScreenRectangle scissorArea
 ) implements LibGuiElementRenderState {
@@ -55,7 +55,7 @@ public record SdfTextRenderState(
 
     @Override
     public void buildVertices(VertexConsumer consumer) {
-        int ox = this.originX;
+        float ox = this.originX;
         int oy = this.originY;
         for (SdfTextLayout.GlyphQuad quad : this.glyphs) {
             // Build quad vertices in screen space
@@ -119,10 +119,10 @@ public record SdfTextRenderState(
 
         return LibGuiElementRenderState.getBounds(
             this.pose,
-            minX,
-            minY,
-            maxX,
-            maxY,
+            minX + this.originX,
+            minY + this.originY,
+            maxX + this.originX,
+            maxY + this.originY,
             this.scissorArea
         );
     }
