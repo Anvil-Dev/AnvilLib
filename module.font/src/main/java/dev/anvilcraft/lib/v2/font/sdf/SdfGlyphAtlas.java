@@ -5,6 +5,16 @@ import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
+import it.unimi.dsi.fastutil.HashCommon;
+import it.unimi.dsi.fastutil.ints.Int2FloatMap;
+import it.unimi.dsi.fastutil.ints.Int2FloatMaps;
+import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
+import it.unimi.dsi.fastutil.ints.IntSets;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
@@ -13,10 +23,10 @@ import java.awt.Font;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -42,6 +52,7 @@ public final class SdfGlyphAtlas {
     private static final int FIRST_CHAR = 32;
     private static final int LAST_CHAR = 126;
     private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
+    private static final Map<TextAttribute, Integer> KERNING_ATTRIBUTES = Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON);
 
     private static final Map<AtlasKey, CompletableFuture<SdfGlyphAtlas>> CACHE = new ConcurrentHashMap<>();
     private static final AtomicLong NEXT_ID = new AtomicLong();
@@ -59,22 +70,19 @@ public final class SdfGlyphAtlas {
     private final String key;
     private final Font font;
     private final Font kernedFont;
-    private final Map<Integer, Float> pairAdjustments = new ConcurrentHashMap<>();
     private final List<IGlyphSource> glyphSources;
     private final SdfFontMetrics metrics;
     private final GlyphCell cell;
 
     private final List<SdfGlyphPage> pages = new CopyOnWriteArrayList<>();
-    private final Map<Integer, GlyphEntry> glyphMap = new ConcurrentHashMap<>();
-    private final Map<Integer, GlyphMeasure> measurements = new ConcurrentHashMap<>();
-
-    private final Set<Integer> pendingGlyphs = ConcurrentHashMap.newKeySet();
+    private final CacheStripe[] stripes = new CacheStripe[1 << CacheStripe.BITS];
     private final ConcurrentLinkedQueue<Integer> glyphQueue = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean workerScheduled = new AtomicBoolean();
 
     private SdfGlyphAtlas(AtlasKey request) {
+        Arrays.setAll(this.stripes, _ -> new CacheStripe());
         this.font = request.font();
-        this.kernedFont = this.font.deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));
+        this.kernedFont = this.font.deriveFont(KERNING_ATTRIBUTES);
         // Layouts and GPU pages must not alias another factory order for the same font.
         this.key = this.font.getFontName(Locale.ENGLISH) + "." + this.font.getStyle() + "." + this.font.getSize()
             + "." + NEXT_ID.getAndIncrement();
@@ -157,10 +165,11 @@ public final class SdfGlyphAtlas {
      * width); the glyph will be available on the next call.
      */
     public @Nullable GlyphEntry glyph(int codepoint, Consumer<SdfGlyphPage> pageConsumer) {
-        GlyphEntry entry = this.glyphMap.get(codepoint);
+        CacheStripe stripe = this.stripe(codepoint);
+        GlyphEntry entry = stripe.glyphMap.get(codepoint);
         if (entry != null) return entry;
         // Trigger async creation on background thread
-        if (this.pendingGlyphs.add(codepoint)) {
+        if (stripe.pendingGlyphs.add(codepoint)) {
             this.glyphQueue.add(codepoint);
             if (log.isDebugEnabled()) {
                 log.debug(
@@ -183,14 +192,18 @@ public final class SdfGlyphAtlas {
     // is held during rasterization; only the completed pixels are published to a page.
     private void drainGlyphs() {
         try {
-            Integer codepoint;
-            while ((codepoint = this.glyphQueue.poll()) != null) {
+            Integer queued;
+            while ((queued = this.glyphQueue.poll()) != null) {
+                int codepoint = queued;
+                CacheStripe stripe = this.stripe(codepoint);
                 try {
-                    if (!this.glyphMap.containsKey(codepoint)) createGlyph(codepoint);
+                    if (!stripe.glyphMap.containsKey(codepoint)) {
+                        stripe.glyphMap.put(codepoint, createGlyph(codepoint));
+                    }
                 } catch (Exception e) {
                     log.error("Failed to create SDF glyph for codepoint {}", codepoint, e);
                 } finally {
-                    this.pendingGlyphs.remove(codepoint);
+                    stripe.pendingGlyphs.remove(codepoint);
                 }
             }
         } finally {
@@ -222,27 +235,11 @@ public final class SdfGlyphAtlas {
         return pen.x();
     }
 
-    final class Pen {
-        private int previous = -1;
-        private float x;
-
-        float place(int cp) {
-            this.x += kerning(this.previous, cp);
-            float origin = this.x;
-            this.x += measurement(cp).advance();
-            this.previous = cp;
-            return origin;
-        }
-
-        float x() {
-            return this.x;
-        }
-    }
-
     // Share GPOS/kern positioning across rasterizers. Bound the pair cache to printable ASCII.
     float kerning(int left, int right) {
         if (left < FIRST_CHAR || left > LAST_CHAR || right < FIRST_CHAR || right > LAST_CHAR) return 0;
-        return this.pairAdjustments.computeIfAbsent((left << 8) | right, _ -> {
+        int pairKey = (left << 8) | right;
+        return this.stripe(pairKey).pairAdjustments.computeIfAbsent(pairKey, _ -> {
             int source = this.measurement(left).sourceIndex();
             if (source == this.glyphSources.size() || source != this.measurement(right).sourceIndex()) return 0f;
             char[] pair = {(char) left, (char) right};
@@ -261,7 +258,7 @@ public final class SdfGlyphAtlas {
     }
 
     private GlyphMeasure measurement(int codepoint) {
-        return this.measurements.computeIfAbsent(
+        return this.stripe(codepoint).measurements.computeIfAbsent(
             codepoint, cp -> {
                 for (int i = 0; i < this.glyphSources.size(); i++) {
                     float advance = this.glyphSources.get(i).advance(cp);
@@ -286,12 +283,11 @@ public final class SdfGlyphAtlas {
         return new byte[size * size];
     }
 
-    private void createGlyph(int codepoint) {
+    private GlyphEntry createGlyph(int codepoint) {
         GlyphMeasure measure = this.measurement(codepoint);
         byte[] pixels = this.renderGlyph(codepoint, measure.sourceIndex());
         int pageIdx = findOrCreatePageIndex();
-        GlyphEntry entry = this.pages.get(pageIdx).placeGlyph(pageIdx, pixels, Math.round(measure.advance()));
-        this.glyphMap.put(codepoint, entry);
+        return this.pages.get(pageIdx).placeGlyph(pageIdx, pixels, Math.round(measure.advance()));
     }
 
     /**
@@ -351,8 +347,37 @@ public final class SdfGlyphAtlas {
         return this.pages.get(index);
     }
 
+    private CacheStripe stripe(int key) {
+        return this.stripes[HashCommon.mix(key) >>> (Integer.SIZE - CacheStripe.BITS)];
+    }
 
     // ── Inner types ─────────────────────────────────────────────
+
+    // Keep computeIfAbsent atomic without serializing unrelated stripes or blocking glyph publication on kerning.
+    private static final class CacheStripe {
+        private static final int BITS = 4;
+        private final Int2FloatMap pairAdjustments = Int2FloatMaps.synchronize(new Int2FloatOpenHashMap(4));
+        private final Int2ObjectMap<GlyphEntry> glyphMap = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>(4));
+        private final Int2ObjectMap<GlyphMeasure> measurements = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>(4));
+        private final IntSet pendingGlyphs = IntSets.synchronize(new IntOpenHashSet(4));
+    }
+
+    final class Pen {
+        private int previous = -1;
+        private float x;
+
+        float place(int cp) {
+            this.x += kerning(this.previous, cp);
+            float origin = this.x;
+            this.x += measurement(cp).advance();
+            this.previous = cp;
+            return origin;
+        }
+
+        float x() {
+            return this.x;
+        }
+    }
 
     private record AtlasKey(Font font, List<IGlyphSourceFactory> factories) {
         private AtlasKey {
