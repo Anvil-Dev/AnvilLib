@@ -61,7 +61,7 @@ public interface ProviderType<T extends RegistrumProvider> extends GeneratorType
     ProviderType<RegistrumDatapackProvider> DYNAMIC = registerServerData("dynamic", RegistrumDatapackProvider::new);
     ProviderType<RegistrumReloadableDatapackProvider> RELOADABLE_DYNAMIC = registerProvider(
         "reloadable_dynamic",
-        c -> new RegistrumReloadableDatapackProvider(c.parent(), c.output(), c.provider(), c.event().getReloadableLookupProvider())
+        c -> new RegistrumReloadableDatapackProvider(c.parent(), c.output(), c.provider(), c.event().registries())
     );
     ProviderType<RegistrumDataMapProvider> DATA_MAP = registerServerData("data_map", RegistrumDataMapProvider::new);
     ProviderType<RegistrumRecipeRunner> RECIPE_RUNNER = registerProvider(
@@ -108,7 +108,7 @@ public interface ProviderType<T extends RegistrumProvider> extends GeneratorType
     );
     ProviderType<RegistrumGenericProvider> GENERIC_SERVER = registerProvider(
         "registrum_generic_server_provider",
-        c -> new RegistrumGenericProvider(c.parent(), c.event(), LogicalSide.SERVER, c.type())
+        c -> new RegistrumGenericProvider(c.parent(), c.output(), c.provider(), LogicalSide.SERVER, c.type())
     );
 
     // CLIENT DATA
@@ -119,7 +119,7 @@ public interface ProviderType<T extends RegistrumProvider> extends GeneratorType
     ProviderType<RegistrumLangProvider> LANG = registerClientProvider("lang", () -> c -> new RegistrumLangProvider(c.parent(), c.output()));
     ProviderType<RegistrumGenericProvider> GENERIC_CLIENT = registerClientProvider(
         "registrum_generic_client_provider",
-        () -> c -> new RegistrumGenericProvider(c.parent(), c.event(), LogicalSide.CLIENT, c.type())
+        () -> c -> new RegistrumGenericProvider(c.parent(), c.output(), c.provider(), LogicalSide.CLIENT, c.type())
     );
 
     GeneratorType<RegistrumRecipeProvider> RECIPE = RECIPE_RUNNER.createGenerator("recipe");
@@ -226,7 +226,25 @@ public interface ProviderType<T extends RegistrumProvider> extends GeneratorType
         Map<ProviderType<?>, RegistrumProvider> existing,
         CompletableFuture<HolderLookup.Provider> provider
     ) {
-        return type.create(new Context<>(type, parent, event, existing, event.getGenerator().getPackOutput(), provider));
+        return create(
+            type,
+            parent,
+            event,
+            new PackOutput(event.getGenerator().getOutputFolder()).withModId(parent.getModid()),
+            existing,
+            provider
+        );
+    }
+
+    static <T extends RegistrumProvider> T create(
+        ProviderType<T> type,
+        AbstractRegistrum<?> parent,
+        GatherDataEvent event,
+        PackOutput output,
+        Map<ProviderType<?>, RegistrumProvider> existing,
+        CompletableFuture<HolderLookup.Provider> provider
+    ) {
+        return type.create(new Context<>(type, parent, event, existing, output, provider));
     }
 
 }

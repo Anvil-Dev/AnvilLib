@@ -10,7 +10,7 @@ import org.jetbrains.annotations.ApiStatus;
 @ApiStatus.Internal
 public class ModLanguageProvider extends LanguageProvider {
     public ModLanguageProvider(PackOutput output) {
-        super(output, AnvilLibExplosion.MOD_ID, "en_us");
+        super(output.withModId(AnvilLibExplosion.MOD_ID), "en_us");
     }
 
     @Override

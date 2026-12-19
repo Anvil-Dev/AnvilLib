@@ -19,7 +19,6 @@ import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
 import net.neoforged.fml.LogicalSide;
-import net.neoforged.neoforge.data.event.GatherDataEvent;
 import org.apache.commons.compress.utils.Lists;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -38,7 +37,8 @@ public final class RegistrumGenericProvider implements RegistrumProvider {
     @ApiStatus.Internal
     RegistrumGenericProvider(
         AbstractRegistrum<?> registrum,
-        GatherDataEvent event,
+        PackOutput output,
+        CompletableFuture<HolderLookup.Provider> registries,
         LogicalSide side,
         ProviderType<RegistrumGenericProvider> providerType
     ) {
@@ -46,8 +46,8 @@ public final class RegistrumGenericProvider implements RegistrumProvider {
         this.side = side;
         this.providerType = providerType;
 
-        output = event.getGenerator().getPackOutput();
-        registries = event.getWorldLookupProvider();
+        this.output = output;
+        this.registries = registries;
     }
 
     public RegistrumGenericProvider add(Generator generator) {
