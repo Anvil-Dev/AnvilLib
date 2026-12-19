@@ -13,14 +13,14 @@ public final class ConfigLanguageProvider extends LanguageProvider {
     private final boolean chinese;
 
     public ConfigLanguageProvider(PackOutput output, String locale) {
-        super(output, "anvillib_config", locale);
+        super(output.withModId("anvillib_config"), locale);
         chinese = locale.equals("zh_cn");
     }
 
     @SubscribeEvent
     public static void gatherData(GatherDataEvent.Client event) {
-        event.addProvider(new ConfigLanguageProvider(event.getGenerator().getPackOutput(), "en_us"));
-        event.addProvider(new ConfigLanguageProvider(event.getGenerator().getPackOutput(), "zh_cn"));
+        event.addProvider(output -> new ConfigLanguageProvider(output, "en_us"));
+        event.addProvider(output -> new ConfigLanguageProvider(output, "zh_cn"));
     }
 
     @Override

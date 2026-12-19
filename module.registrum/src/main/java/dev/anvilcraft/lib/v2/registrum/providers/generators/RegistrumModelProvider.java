@@ -31,7 +31,7 @@ public class RegistrumModelProvider extends ModelProvider implements RegistrumPr
     private final AbstractRegistrum<?> parent;
 
     public RegistrumModelProvider(AbstractRegistrum<?> parent, PackOutput p_388260_) {
-        super(p_388260_, parent.getModid());
+        super(p_388260_.withModId(parent.getModid()));
         this.parent = parent;
     }
 

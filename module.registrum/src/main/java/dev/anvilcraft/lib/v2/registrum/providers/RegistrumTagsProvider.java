@@ -50,7 +50,7 @@ public interface RegistrumTagsProvider<T> extends RegistrumLookupFillerProvider 
         private final String name;
 
         public Impl(AbstractRegistrum<?> owner, ProviderType<? extends Impl<T>> type, String name, PackOutput packOutput, ResourceKey<? extends Registry<T>> registryIn, CompletableFuture<HolderLookup.Provider> registriesLookup) {
-            super(packOutput, registryIn, registriesLookup, owner.getModid());
+            super(packOutput.withModId(owner.getModid()), registryIn, registriesLookup);
 
             this.owner = owner;
             this.type = type;
@@ -101,7 +101,7 @@ public interface RegistrumTagsProvider<T> extends RegistrumLookupFillerProvider 
         private final Function<T, ResourceKey<T>> keyExtractor;
 
         public IntrinsicImpl(AbstractRegistrum<?> owner, ProviderType<? extends IntrinsicImpl<T>> type, String name, PackOutput packOutput, ResourceKey<? extends Registry<T>> registryIn, CompletableFuture<HolderLookup.Provider> registriesLookup, Function<T, ResourceKey<T>> keyExtractor) {
-            super(packOutput, registryIn, registriesLookup, owner.getModid());
+            super(packOutput.withModId(owner.getModid()), registryIn, registriesLookup);
             this.keyExtractor = keyExtractor;
 
             this.owner = owner;
