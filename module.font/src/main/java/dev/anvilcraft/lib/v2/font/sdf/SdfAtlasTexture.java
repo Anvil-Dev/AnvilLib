@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import lombok.extern.slf4j.Slf4j;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
@@ -13,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Uploads SDF glyph atlas pages to GPU textures with LINEAR filtering.
  */
 @ApiStatus.Internal
+@Slf4j
 public final class SdfAtlasTexture {
     private static final Map<String, PageEntry> CACHE = new ConcurrentHashMap<>();
 
@@ -25,62 +27,68 @@ public final class SdfAtlasTexture {
     public static ResourceLocation uploadPage(SdfGlyphAtlas atlas, int pageIndex) {
         SdfGlyphPage page = atlas.page(pageIndex);
         String key = atlas.key() + ".p" + pageIndex;
-        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("anvillib_font", "dynamic/sdf_atlas/" + sanitize(key));
         PageEntry entry = CACHE.get(key);
         boolean create = entry == null || entry.texture.closed;
-        if (!create && entry.version == page.version.get() && !page.dirty) return entry.id;
-        SdfGlyphPage.Upload upload = page.snapshot(create);
-        if (upload == null) return id;
+        boolean full = create || page.getTextureId() == null;
+        if (!full && entry.version == page.getVersion() && !page.isDirty()) return entry.id;
+        SdfGlyphPage.Upload upload = page.snapshot(full);
+        if (upload == null) return entry.id;
         if (create) {
-            // DynamicTexture owns the initial image and releases it when the texture closes.
-            SdfTexture texture = new SdfTexture(toNativeImage(upload));
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("anvillib_font", "dynamic/sdf_atlas/" + sanitize(key));
+            SdfTexture texture = new SdfTexture();
+            texture.upload(upload);
             Minecraft.getInstance().getTextureManager().register(id, texture);
             entry = new PageEntry(id, texture, upload.version());
             CACHE.put(key, entry);
         } else {
-            try (NativeImage image = toNativeImage(upload)) {
-                entry.texture.upload(image, upload.x(), upload.y());
-                entry.version = upload.version();
-            }
+            entry.texture.upload(upload);
+            entry.version = upload.version();
         }
-        page.textureId = id;
+        page.setTextureId(entry.id);
         page.uploaded(upload);
-        return id;
+        if (log.isDebugEnabled()) {
+            boolean wholePage = upload.width() == SdfGlyphAtlas.PAGE_SIZE && upload.height() == SdfGlyphAtlas.PAGE_SIZE;
+            log.debug(
+                "SDF texture upload: timeMs={} atlas={} page={} version={} mode={} region=({},{}) {}x{} bytes={} texture={}",
+                System.currentTimeMillis(), atlas.key(), pageIndex, upload.version(), wholePage ? "full" : "partial",
+                upload.x(), upload.y(), upload.width(), upload.height(), upload.pixels().length * 4, entry.id
+            );
+        }
+        return entry.id;
     }
 
     /**
-     * Upload all dirty pages of an atlas. Called before rendering.
+     * Upload all dirty pages on the render thread before building the text layout.
      */
     public static void ensureUploaded(SdfGlyphAtlas atlas) {
         for (int i = 0; i < atlas.pageCount(); i++) {
-            SdfGlyphPage page = atlas.page(i);
-            String key = atlas.key() + ".p" + i;
-            PageEntry entry = CACHE.get(key);
-            if (page.textureId == null
-                || entry == null
-                || entry.texture.closed
-                || entry.version != page.version.get()
-                || page.dirty) {
-                uploadPage(atlas, i);
-            }
+            uploadPage(atlas, i);
         }
     }
 
-    /**
-     * A minimal single-channel texture with LINEAR+CLAMP filtering for SDF sampling.
-     */
     static final class SdfTexture extends DynamicTexture {
         private boolean closed;
-        SdfTexture(NativeImage image) {
-            super(image);
+
+        SdfTexture() {
+            super(SdfGlyphAtlas.PAGE_SIZE, SdfGlyphAtlas.PAGE_SIZE, false);
             this.setFilter(true, false);
         }
 
-        void upload(NativeImage image, int x, int y) {
+        void upload(SdfGlyphPage.Upload upload) {
             NativeImage backing = this.getPixels();
-            image.copyRect(backing, 0, 0, x, y, image.getWidth(), image.getHeight(), false, false);
+            if (backing == null) throw new IllegalStateException("SDF texture is closed");
+            int x = upload.x();
+            int y = upload.y();
+            int width = upload.width();
+            int height = upload.height();
+            for (int row = 0; row < height; row++) {
+                for (int col = 0; col < width; col++) {
+                    int distance = upload.pixels()[row * width + col] & 0xFF;
+                    backing.setPixel(x + col, y + row, 0xFF000000 | distance * 0x010101);
+                }
+            }
             this.bind();
-            backing.upload(0, x, y, x, y, image.getWidth(), image.getHeight(), false);
+            backing.upload(0, x, y, x, y, width, height, false);
         }
 
         @Override
@@ -88,17 +96,6 @@ public final class SdfAtlasTexture {
             this.closed = true;
             super.close();
         }
-    }
-
-    static NativeImage toNativeImage(SdfGlyphPage.Upload upload) {
-        NativeImage image = new NativeImage(NativeImage.Format.RGBA, upload.width(), upload.height(), false);
-        for (int y = 0; y < upload.height(); y++) {
-            for (int x = 0; x < upload.width(); x++) {
-                int gray = upload.pixels()[y * upload.width() + x] & 0xFF;
-                image.setPixel(x, y, 0xFF000000 | (gray << 16) | (gray << 8) | gray);
-            }
-        }
-        return image;
     }
 
     private static String sanitize(String key) {
@@ -119,9 +116,10 @@ public final class SdfAtlasTexture {
     }
 
     private static final class PageEntry {
-        final ResourceLocation id;
-        final SdfTexture texture;
-        int version;
+        private final ResourceLocation id;
+        private final SdfTexture texture;
+
+        private int version;
 
         PageEntry(ResourceLocation id, SdfTexture texture, int version) {
             this.id = id;
