@@ -7,6 +7,7 @@ dependencies {
     implementation project(":anvillib-font-neoforge-26.1")
     interfaceInjectionData(implementation project(":anvillib-font-neoforge-26.1"))
     implementation project(":anvillib-integration-neoforge-26.1")
+    implementation project(":anvillib-math-neoforge-26.1")
     interfaceInjectionData(implementation project(":anvillib-moveable-entity-block-neoforge-26.1"))
     implementation project(":anvillib-multiblock-neoforge-26.1")
     implementation project(":anvillib-network-neoforge-26.1")
@@ -20,7 +21,8 @@ dependencies {
     implementation project(":anvillib-util-neoforge-26.1")
     implementation project(":anvillib-wheel-neoforge-26.1")
 
-    if (!providers.gradleProperty('portSmoke').isPresent() && !providers.gradleProperty('recipeTests').isPresent()
+    if (!providers.gradleProperty('openScreen').isPresent()
+        && !providers.gradleProperty('portSmoke').isPresent() && !providers.gradleProperty('recipeTests').isPresent()
         && !providers.gradleProperty('configUiTest').isPresent() && !providers.gradleProperty('configUiDemo').isPresent()
         && !providers.gradleProperty('flexibleUiTest').isPresent() && !providers.gradleProperty('flattenLoopTest').isPresent()) {
         runtimeOnly("dev.dubhe:anvilcraft-neoforge-26.1.2:1.6.0+snapshot.2284"){ transitive = false }
@@ -128,6 +130,18 @@ if (providers.gradleProperty('portSmoke').isPresent()) {
             if (!result.get().asFile.isFile() || !result.get().asFile.text.startsWith('PASS ')) {
                 throw new GradleException('Port smoke verification failed; inspect the client log and port-smoke-result.txt')
             }
+        }
+    }
+}
+
+def openScreen = providers.gradleProperty('openScreen')
+if (openScreen.isPresent()) {
+    neoForge.runs.client {
+        systemProperty 'anvillib.openScreen', openScreen.get()
+        if (providers.gradleProperty('screenShot').isPresent()) {
+            systemProperty 'anvillib.screenShot', 'true'
+            gameDirectory = layout.buildDirectory.dir('screen-preview')
+            programArguments.addAll '--width', '1600', '--height', '900'
         }
     }
 }
