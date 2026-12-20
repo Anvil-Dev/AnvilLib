@@ -137,3 +137,15 @@ if (providers.gradleProperty('portSmoke').isPresent()) {
         }
     }
 }
+
+def openScreen = providers.gradleProperty('openScreen')
+if (openScreen.isPresent()) {
+    neoForge.runs.client {
+        systemProperty 'anvillib.openScreen', openScreen.get()
+        if (providers.gradleProperty('screenShot').isPresent()) {
+            systemProperty 'anvillib.screenShot', 'true'
+            gameDirectory = layout.buildDirectory.dir('screen-preview')
+            programArguments.addAll '--width', '1600', '--height', '900'
+        }
+    }
+}
