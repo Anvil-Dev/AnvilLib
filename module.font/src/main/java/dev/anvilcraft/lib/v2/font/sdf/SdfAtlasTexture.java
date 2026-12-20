@@ -8,6 +8,7 @@ import com.mojang.blaze3d.textures.TextureFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.resources.ResourceLocation;
+import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 import org.lwjgl.system.MemoryUtil;
 
@@ -18,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Uploads SDF glyph atlas pages to GPU textures with LINEAR filtering.
  */
 @ApiStatus.Internal
+@Slf4j
 public final class SdfAtlasTexture {
     private static final Map<String, PageEntry> CACHE = new ConcurrentHashMap<>();
 
@@ -33,7 +35,7 @@ public final class SdfAtlasTexture {
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("anvillib_font", "dynamic/sdf_atlas/" + sanitize(key));
         PageEntry entry = CACHE.get(key);
         boolean create = entry == null || entry.texture.closed;
-        if (!create && entry.version == page.version.get() && !page.dirty) return entry.id;
+        if (!create && entry.version == page.getVersion() && !page.isDirty()) return entry.id;
         SdfGlyphPage.Upload upload = page.snapshot(create);
         if (upload == null) return id;
         try (NativeImage image = toNativeImage(upload)) {
@@ -47,8 +49,16 @@ public final class SdfAtlasTexture {
                 entry.version = upload.version();
             }
         }
-        page.textureId = id;
+        page.setTextureId(id);
         page.uploaded(upload);
+        if (log.isDebugEnabled()) {
+            boolean full = upload.width() == SdfGlyphAtlas.PAGE_SIZE && upload.height() == SdfGlyphAtlas.PAGE_SIZE;
+            log.debug(
+                "SDF texture upload: timeMs={} atlas={} page={} version={} mode={} region=({},{}) {}x{} bytes={} texture={}",
+                System.currentTimeMillis(), atlas.key(), pageIndex, upload.version(), full ? "full" : "partial",
+                upload.x(), upload.y(), upload.width(), upload.height(), upload.pixels().length, id
+            );
+        }
         return id;
     }
 
@@ -60,11 +70,11 @@ public final class SdfAtlasTexture {
             SdfGlyphPage page = atlas.page(i);
             String key = atlas.key() + ".p" + i;
             PageEntry entry = CACHE.get(key);
-            if (page.textureId == null
+            if (page.getTextureId() == null
                 || entry == null
                 || entry.texture.closed
-                || entry.version != page.version.get()
-                || page.dirty) {
+                || entry.version != page.getVersion()
+                || page.isDirty()) {
                 uploadPage(atlas, i);
             }
         }
@@ -124,9 +134,10 @@ public final class SdfAtlasTexture {
     }
 
     private static final class PageEntry {
-        final ResourceLocation id;
-        final SdfTexture texture;
-        int version;
+        private final ResourceLocation id;
+        private final SdfTexture texture;
+
+        private int version;
 
         PageEntry(ResourceLocation id, SdfTexture texture, int version) {
             this.id = id;
