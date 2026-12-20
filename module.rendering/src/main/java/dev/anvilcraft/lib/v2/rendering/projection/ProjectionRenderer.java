@@ -1,13 +1,14 @@
 package dev.anvilcraft.lib.v2.rendering.projection;
 
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -19,7 +20,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 /** Owns one cached native projection and releases its GPU resources on replacement. */
 public final class ProjectionRenderer implements AutoCloseable {
@@ -29,22 +33,29 @@ public final class ProjectionRenderer implements AutoCloseable {
     private final List<Entity> entities = new ArrayList<>();
     private @Nullable ProjectionScene scene;
     private List<BlockPos> positions = List.of();
-    private final ProjectionOverlay overlay = new ProjectionOverlay();
+    private final List<PlacementBuffers> placements = new ArrayList<>();
+    private int usedPlacements;
+    private long lastFrame = -1;
     private boolean built;
     private int opacity;
-    private int bakedGeneration = -1;
-    private static int generation;
+    private long revision;
+    private static long frame;
+    private static final Set<ProjectionRenderer> LIVE = Collections.newSetFromMap(new WeakHashMap<>());
+
+    static void beginFrame() {
+        frame++;
+    }
 
     static void invalidateResources() {
-        generation++;
+        List.copyOf(LIVE).forEach(ProjectionRenderer::close);
         ProjectionRenderTypes.clear();
     }
 
     public boolean isValid() {
-        return this.built && this.bakedGeneration == generation;
+        return this.built;
     }
 
-    /** Bakes local block/fluid geometry. The caller rebuilds after scene changes or resource invalidation. */
+    /** Bakes and uploads local geometry outside a render pass, on scene changes or resource invalidation. */
     public void rebuild(ProjectionScene view, int alpha) {
         if (alpha < 0 || alpha > 255) throw new IllegalArgumentException("Opacity must be between 0 and 255");
         this.close();
@@ -70,9 +81,12 @@ public final class ProjectionRenderer implements AutoCloseable {
                 var state = view.realState(pos);
                 renderer.tesselateBlock((x, y, z, quad, instance) -> {
                     pose.pushPose();
-                    pose.translate(x, y, z);
-                    vertices.putBakedQuad(pose.last(), quad, instance);
-                    pose.popPose();
+                    try {
+                        pose.translate(x, y, z);
+                        vertices.putBakedQuad(pose.last(), quad, instance);
+                    } finally {
+                        pose.popPose();
+                    }
                 }, pos.getX(), pos.getY(), pos.getZ(), view, pos, state,
                     mc.getModelManager().getBlockStateModelSet().get(state), state.getSeed(pos));
                 if (!state.getFluidState().isEmpty()) {
@@ -115,17 +129,23 @@ public final class ProjectionRenderer implements AutoCloseable {
         }
         this.built = true;
         this.opacity = alpha;
-        this.bakedGeneration = generation;
+        LIVE.add(this);
     }
 
-    /** Draws in camera-relative space, preserving the current model-view transform. */
+    /** Standalone camera-relative draw, outside any render pass (e.g. AfterLevel). */
     public void render(PoseStack pose, CameraRenderState camera) {
-        if (!this.isValid()) return;
-        renderAll(List.of(new Prepared(pose, camera, this.blockEntities, null, new BitSet(), new BitSet())));
+        var prepared = this.prepare(pose, camera);
+        if (prepared != null) renderAll(List.of(prepared));
+    }
+
+    /** Captures the entire placement, without comparing against world blocks. */
+    public @Nullable Prepared prepare(PoseStack pose, CameraRenderState camera) {
+        if (!this.isValid()) return null;
+        return new Prepared(pose, camera, this.blockEntities, null, new BitSet(), new BitSet());
     }
 
     /**
-     * Compares transformed local states with the world at {@code origin} on every draw.
+     * Standalone draw outside any render pass. Compares local states with the world at {@code origin}.
      * Draw after world post-processing (for example, in {@code RenderLevelStageEvent.AfterLevel})
      * to keep the projection out of shader-pack lighting and color grading.
      */
@@ -162,14 +182,63 @@ public final class ProjectionRenderer implements AutoCloseable {
         return new Prepared(pose, camera, visibleEntities, missing, wrongStates, wrongBlocks);
     }
 
-    /** Resolves occlusion across blocks, block entities and all placements before blending any color. */
+    /** Uploads all placements in PrepareRenderBuffersEvent, with the desired model-view matrix active. */
+    public static void prepareRenderBuffers(List<Prepared> projections) {
+        for (var projection : projections) projection.prepareRenderBuffers();
+    }
+
+    /** Standalone draw outside any render pass. Prepares any outstanding uploads before opening a pass. */
     public static void renderAll(List<Prepared> projections) {
-        for (var projection : projections) projection.render(true);
-        for (var projection : projections) projection.render(false);
-        for (var projection : projections) projection.renderOverlay();
+        if (projections.isEmpty()) return;
+        prepareRenderBuffers(projections);
+        ProjectionDraw.standalone(pass -> renderAll(pass, projections));
+    }
+
+    /**
+     * Executes this frame's prepared placements on a borrowed COLOR_DEPTH pass. Does not upload,
+     * advance or end the pass. Rebind draw state before issuing unrelated draws. For OIT use AfterLevel.
+     */
+    public static void renderAll(RenderPass pass, List<Prepared> projections) {
+        if (!RenderPassLayouts.COLOR_DEPTH.subpass(0).equals(pass.activeSubpass())) {
+            throw new IllegalArgumentException("Projection requires COLOR_DEPTH; defer OIT projections to AfterLevel");
+        }
+        for (var projection : projections) projection.checkReady();
+        for (var projection : projections) projection.depth.forEach(draw -> draw.draw(pass));
+        for (var projection : projections) projection.color.forEach(draw -> draw.draw(pass));
+        for (var projection : projections) {
+            if (projection.overlay != null) projection.overlay.draw(pass);
+        }
+    }
+
+    private PlacementBuffers acquireBuffers() {
+        if (this.lastFrame != frame) {
+            while (this.placements.size() > this.usedPlacements) this.placements.removeLast().close();
+            this.lastFrame = frame;
+            this.usedPlacements = 0;
+        }
+        if (this.usedPlacements == this.placements.size()) this.placements.add(new PlacementBuffers());
+        return this.placements.get(this.usedPlacements++);
+    }
+
+    private static final class PlacementBuffers implements AutoCloseable {
+        final ProjectionMesh.Visibility visibility = new ProjectionMesh.Visibility();
+        final ProjectionFeatures.Storage features = new ProjectionFeatures.Storage();
+        final ProjectionOverlay overlay = new ProjectionOverlay();
+
+        @Override
+        public void close() {
+            this.visibility.close();
+            this.features.close();
+            this.overlay.close();
+        }
     }
 
     public final class Prepared {
+        private final long revision = ProjectionRenderer.this.revision;
+        private final List<ProjectionDraw> depth = new ArrayList<>();
+        private final List<ProjectionDraw> color = new ArrayList<>();
+        private @Nullable ProjectionDraw overlay;
+        private long preparedFrame = -1;
         private final PoseStack pose = new PoseStack();
         private final CameraRenderState camera;
         private final List<BlockEntity> visibleEntities;
@@ -187,34 +256,65 @@ public final class ProjectionRenderer implements AutoCloseable {
             this.wrongBlocks = wrongBlocks;
         }
 
-        private void render(boolean depthOnly) {
-            if (!ProjectionRenderer.this.isValid() || ProjectionRenderer.this.opacity == 0) return;
+        /** Upload outside any pass. Draws and dynamic uniforms are valid only for this frame. */
+        public void prepareRenderBuffers() {
             var renderer = ProjectionRenderer.this;
-            if (renderer.mesh != null) renderer.mesh.draw(this.pose.last().pose(), this.missing, depthOnly);
-            if (renderer.features == null) renderer.features = new ProjectionFeatures();
-            renderer.features.render(this.visibleEntities, renderer.entities, this.pose, this.camera, renderer.opacity, depthOnly);
+            if (this.preparedFrame == frame || this.revision != renderer.revision) return;
+            this.depth.clear();
+            this.color.clear();
+            var buffers = renderer.acquireBuffers();
+            var matrix = this.pose.last().pose();
+            if (renderer.opacity != 0) {
+                var mesh = renderer.mesh;
+                if (mesh != null) {
+                    var info = buffers.visibility.prepare(mesh, matrix, this.missing);
+                    if (info != null) {
+                        this.depth.add(ProjectionMesh.prepare(matrix, ProjectionRenderTypes.BLOCK_DEPTH, info));
+                        this.color.add(ProjectionMesh.prepare(matrix, ProjectionRenderTypes.BLOCK_GHOST, info));
+                    }
+                }
+                if (!this.visibleEntities.isEmpty() || !renderer.entities.isEmpty()) {
+                    if (renderer.features == null) renderer.features = new ProjectionFeatures();
+                    renderer.features.prepare(this.visibleEntities, renderer.entities, this.pose, this.camera,
+                        renderer.opacity, buffers.features, this.depth, this.color);
+                }
+            }
+            this.overlay = buffers.overlay.prepare(matrix, renderer.positions, this.wrongStates, this.wrongBlocks);
+            this.preparedFrame = frame;
         }
 
-        private void renderOverlay() {
-            if (!ProjectionRenderer.this.isValid()) return;
-            ProjectionRenderer.this.overlay.render(this.pose.last().pose(), ProjectionRenderer.this.positions,
-                this.wrongStates, this.wrongBlocks);
+        private void checkReady() {
+            if (this.revision != ProjectionRenderer.this.revision) {
+                this.depth.clear();
+                this.color.clear();
+                this.overlay = null;
+            } else if (this.preparedFrame != frame) {
+                throw new IllegalStateException("Call prepareRenderBuffers before opening the render pass in this frame");
+            }
+        }
+
+        /** Draws this placement on the caller's COLOR_DEPTH pass after prepareRenderBuffers(). */
+        public void render(RenderPass pass) {
+            renderAll(pass, List.of(this));
         }
     }
 
     @Override
     public void close() {
+        LIVE.remove(this);
+        this.revision++;
         if (this.mesh != null) this.mesh.close();
         this.mesh = null;
         if (this.features != null) this.features.close();
         this.features = null;
-        this.overlay.close();
+        this.placements.forEach(PlacementBuffers::close);
+        this.placements.clear();
+        this.usedPlacements = 0;
         this.scene = null;
         this.positions = List.of();
         this.blockEntities.clear();
         this.entities.clear();
         this.built = false;
-        this.bakedGeneration = -1;
     }
 
     record GhostConsumer(VertexConsumer delegate, BlockPos offset, int opacity, int[] vertexCount) implements VertexConsumer {
