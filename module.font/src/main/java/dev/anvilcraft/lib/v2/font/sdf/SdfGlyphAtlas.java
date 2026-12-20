@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
+import java.awt.AWTError;
 import java.awt.Font;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
@@ -89,14 +90,30 @@ public final class SdfGlyphAtlas {
         this.key = this.font.getFontName(Locale.ENGLISH) + "." + this.font.getStyle() + "." + this.font.getSize()
             + "." + NEXT_ID.getAndIncrement();
         List<IGlyphSource> sources = new ArrayList<>();
+        SdfFontMetrics resolvedMetrics = null;
         for (IGlyphSourceFactory factory : request.factories()) {
-            IGlyphSource source = factory.create(this.font);
-            if (source != null) sources.add(source);
+            try {
+                IGlyphSource source = factory.create(this.font);
+                if (source == null) {
+                    continue;
+                }
+                if (resolvedMetrics == null) {
+                    SdfFontMetrics candidateMetrics = source.metrics();
+                    if (candidateMetrics == null) {
+                        log.warn("Glyph source {} returned null metrics for {}", factory, this.font.getPSName());
+                        continue;
+                    }
+                    resolvedMetrics = candidateMetrics;
+                }
+                sources.add(source);
+            } catch (RuntimeException | LinkageError | AWTError e) {
+                log.warn("Failed to initialize glyph source {} for {}", factory, this.font.getPSName(), e);
+            }
         }
         this.glyphSources = List.copyOf(sources);
-        this.metrics = sources.isEmpty()
-            ? new SdfFontMetrics(this.font.getSize(), 0, 0, this.font.getSize())
-            : sources.getFirst().metrics();
+        this.metrics = resolvedMetrics != null
+            ? resolvedMetrics
+            : new SdfFontMetrics(this.font.getSize(), 0, 0, this.font.getSize());
 
         int size = Math.max(24, this.metrics.ascent() + this.metrics.descent() + 2 * INSET);
         int padding = Math.max(4, size / 6);
@@ -122,10 +139,29 @@ public final class SdfGlyphAtlas {
     }
 
     private static CompletableFuture<SdfGlyphAtlas> getOrCreate(AtlasKey key) {
-        return CACHE.computeIfAbsent(
-            key, request ->
-                CompletableFuture.supplyAsync(() -> new SdfGlyphAtlas(request), METRICS_EXECUTOR)
-        );
+        while (true) {
+            CompletableFuture<SdfGlyphAtlas> existing = CACHE.get(key);
+            if (existing != null) {
+                if (!existing.isCompletedExceptionally()) {
+                    return existing;
+                }
+                CACHE.remove(key, existing);
+            }
+            CompletableFuture<SdfGlyphAtlas> created = new CompletableFuture<>();
+            CompletableFuture<SdfGlyphAtlas> race = CACHE.putIfAbsent(key, created);
+            if (race != null) {
+                continue;
+            }
+            METRICS_EXECUTOR.execute(() -> {
+                try {
+                    created.complete(new SdfGlyphAtlas(key));
+                } catch (Throwable error) {
+                    CACHE.remove(key, created);
+                    created.completeExceptionally(error);
+                }
+            });
+            return created;
+        }
     }
 
     /**
@@ -252,11 +288,16 @@ public final class SdfGlyphAtlas {
         });
     }
 
+    /** Unrounded advance in atlas pixels, excluding pair kerning. */
+    public float advance(int codepoint) {
+        return this.measurement(codepoint).advance();
+    }
+
     /**
      * Measure a single codepoint's advance in atlas pixels.
      */
     public int measureCodepoint(int codepoint) {
-        return Math.round(this.measurement(codepoint).advance());
+        return Math.round(this.advance(codepoint));
     }
 
     private GlyphMeasure measurement(int codepoint) {
@@ -281,7 +322,14 @@ public final class SdfGlyphAtlas {
             if (pixels != null) return pixels;
         }
         if (this.missingGlyphPixels == null) {
-            this.missingGlyphPixels = AwtGlyphSource.renderMissingGlyph(this.font, this.cell, this.metrics.missingAdvance());
+            try {
+                this.missingGlyphPixels = AwtGlyphSource.renderMissingGlyph(
+                    this.font, this.cell, this.metrics.missingAdvance()
+                );
+            } catch (RuntimeException | AWTError e) {
+                log.warn("Failed to render missing glyph for {}", this.font.getPSName(), e);
+                this.missingGlyphPixels = new byte[this.cell.paddedSize() * this.cell.paddedSize()];
+            }
         }
         return this.missingGlyphPixels;
     }

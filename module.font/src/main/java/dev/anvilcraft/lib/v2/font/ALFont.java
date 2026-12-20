@@ -3,137 +3,67 @@ package dev.anvilcraft.lib.v2.font;
 import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
 import dev.anvilcraft.lib.v2.font.sdf.SdfTextLayout;
+import dev.anvilcraft.lib.v2.font.sdf.SdfTextMetrics;
 import net.minecraft.client.Minecraft;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 
 import java.awt.Font;
-import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Wraps {@link Font} with text measurement and layout utilities that
- * delegate to {@link SdfGlyphAtlas} for glyph metrics.
- */
+/** Wraps an AWT font with measurement and layout in GUI units. */
 @Beta
 public class ALFont {
     public final int lineHeight = Minecraft.getInstance().font.lineHeight;
     private final Font font;
+    private final SdfTextMetrics metrics;
 
     public ALFont(Font font) {
         this.font = font;
+        this.metrics = new SdfTextMetrics(font, this.lineHeight);
     }
 
     public Font awtFont() { return this.font; }
 
-    private SdfGlyphAtlas atlas() { return SdfGlyphAtlas.getOrCreate(this.font).join(); }
-
-    private float scale() {
-        return (float) lineHeight / atlas().metrics().height();
-    }
-
-    // ── Width measurement ───────────────────────────────────────
-
     public int width(String str) {
-        return Mth.ceil(atlas().textAdvance(str) * scale());
+        SdfGlyphAtlas atlas = this.metrics.atlas(Style.EMPTY);
+        return Mth.ceil(atlas.textAdvance(str) * this.metrics.scale(atlas));
     }
 
-    public int width(FormattedText text) { return width(text.getString()); }
+    public int width(FormattedText text) { return Mth.ceil(this.metrics.width(text)); }
 
-    public int width(FormattedCharSequence text) { return width(flatten(text)); }
+    public int width(FormattedCharSequence text) { return Mth.ceil(this.metrics.width(text)); }
 
     /** Returns a single-line layout snapshot in GUI units, before pose transforms. */
     public String debugLayout(String text) {
-        SdfGlyphAtlas atlas = atlas();
-        return SdfTextLayout.debugLayout(atlas, text, (float) this.lineHeight / atlas.metrics().height());
+        SdfGlyphAtlas atlas = this.metrics.atlas(Style.EMPTY);
+        return SdfTextLayout.debugLayout(atlas, text, this.metrics.scale(atlas));
     }
 
-    // ── Substring by width ──────────────────────────────────────
-
     public String plainSubstrByWidth(String str, int maxWidth, boolean reverse) {
-        if (reverse) return plainTailByWidth(str, maxWidth);
-        return plainHeadByWidth(str, maxWidth);
+        return this.metrics.plainSubstrByWidth(str, maxWidth, reverse);
     }
 
     public String plainSubstrByWidth(String str, int maxWidth) {
-        return plainHeadByWidth(str, maxWidth);
-    }
-
-    private String plainHeadByWidth(String str, int maxWidth) {
-        SdfGlyphAtlas a = atlas();
-        float s = scale();
-        if (a.textAdvance(str) * s <= maxWidth) return str;
-        int lo = 0, hi = str.length();
-        while (lo < hi) {
-            int mid = (lo + hi + 1) / 2;
-            if (a.textAdvance(str, 0, mid) * s <= maxWidth) lo = mid;
-            else hi = mid - 1;
-        }
-        return str.substring(0, lo);
-    }
-
-    private String plainTailByWidth(String str, int maxWidth) {
-        SdfGlyphAtlas a = atlas();
-        float s = scale();
-        if (a.measureText(str) * s <= maxWidth) return str;
-        int lo = 0, hi = str.length();
-        while (lo < hi) {
-            int mid = (lo + hi) / 2;
-            if (a.textAdvance(str, mid, str.length()) * s <= maxWidth) hi = mid;
-            else lo = mid + 1;
-        }
-        return str.substring(lo);
+        return plainSubstrByWidth(str, maxWidth, false);
     }
 
     public FormattedText substrByWidth(FormattedText text, int maxWidth) {
-        return FormattedText.of(plainSubstrByWidth(text.getString(), maxWidth));
+        return this.metrics.headByWidth(text, maxWidth);
     }
 
-    // ── Line splitting ──────────────────────────────────────────
-
     public List<FormattedCharSequence> split(FormattedText input, int maxWidth) {
-        SdfGlyphAtlas a = atlas();
-        float s = scale();
-        List<String> lines = wrapLines(a, input.getString(), maxWidth, s);
-        List<FormattedCharSequence> result = new ArrayList<>(lines.size());
-        for (String line : lines) {
-            result.add(FormattedCharSequence.forward(line, Style.EMPTY));
-        }
-        return result;
+        return Language.getInstance().getVisualOrder(this.metrics.split(input, maxWidth));
     }
 
     public int wordWrapHeight(FormattedText input, int maxWidth) {
         return lineHeight * split(input, maxWidth).size();
     }
 
-    // ── Internal helpers ────────────────────────────────────────
-
-    static String flatten(FormattedCharSequence text) {
-        StringBuilder buf = new StringBuilder();
-        text.accept((i, s, cp) -> { buf.appendCodePoint(cp); return true; });
-        return buf.toString();
-    }
-
     public static List<String> wrapLines(SdfGlyphAtlas atlas, String text, int maxWidth, float scale) {
-        List<String> lines = new ArrayList<>();
-        if (text.isEmpty()) { lines.add(""); return lines; }
-        for (String para : text.split("\n", -1)) {
-            if (para.isEmpty()) { lines.add(""); continue; }
-            String[] words = para.split(" ");
-            StringBuilder line = new StringBuilder();
-            for (String word : words) {
-                String cand = line.isEmpty() ? word : line + " " + word;
-                if (atlas.textAdvance(cand) * scale > maxWidth) {
-                    if (line.isEmpty()) lines.add(word);
-                    else { lines.add(line.toString()); line = new StringBuilder(word); }
-                } else {
-                    line = new StringBuilder(cand);
-                }
-            }
-            if (!line.isEmpty()) lines.add(line.toString());
-        }
-        return lines;
+        return SdfTextMetrics.wrapLines(atlas, text, maxWidth, scale);
     }
 }
