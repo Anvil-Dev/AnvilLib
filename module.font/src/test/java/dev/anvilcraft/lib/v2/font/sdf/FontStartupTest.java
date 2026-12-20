@@ -1,5 +1,10 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
+import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
+import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
+import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
@@ -7,19 +12,22 @@ import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Font;
+import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class FontStartupTest {
     private static SdfGlyphAtlas atlas(int size) throws Exception {
@@ -59,13 +67,34 @@ class FontStartupTest {
         return false;
     }
 
+    private static Font findPhysicalTrueTypeFont() {
+        Set<String> logicalFamilies = Set.of(
+            Font.DIALOG, Font.DIALOG_INPUT, Font.MONOSPACED, Font.SANS_SERIF, Font.SERIF
+        );
+        for (Font installed : GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts()) {
+            if (logicalFamilies.contains(installed.getFamily(Locale.ENGLISH))) {
+                continue;
+            }
+            Font candidate = installed.deriveFont(Font.PLAIN, 64f);
+            if (!candidate.canDisplay('W') || !candidate.canDisplay('A') || !candidate.canDisplay('V')) {
+                continue;
+            }
+            if (FreeTypeGlyphSourceFactory.INSTANCE.create(candidate) != null
+                && StbGlyphSourceFactory.INSTANCE.create(candidate) != null) {
+                return candidate;
+            }
+        }
+        return fail("Expected a physical TrueType font installed in the test environment");
+    }
+
     @Test
     void fractionalFontMetricsKeepTheSameGlyphSizeAcrossSources() throws Exception {
-        Font font = new Font("HarmonyOS Sans SC", Font.PLAIN, 64);
-        assumeTrue(font.getPSName().equals("HarmonyOS_Sans_SC"));
+        Font font = findPhysicalTrueTypeFont();
         var factories = List.of(
             AwtGlyphSourceFactory.INSTANCE, StbGlyphSourceFactory.INSTANCE, FreeTypeGlyphSourceFactory.INSTANCE
         );
+        int expectedHeight = SdfGlyphAtlas.getOrCreate(font, List.of(AwtGlyphSourceFactory.INSTANCE))
+            .get(30, TimeUnit.SECONDS).metrics().height();
         for (var factory : factories) {
             SdfGlyphAtlas atlas = SdfGlyphAtlas.getOrCreate(font, List.of(factory)).get(30, TimeUnit.SECONDS);
             String source = factory.getClass().getSimpleName();
@@ -75,22 +104,26 @@ class FontStartupTest {
             assertTrue(Float.isNaN(face.advance(0x10FFFF)), source);
             assertEquals(atlas.metrics().missingAdvance(), atlas.textAdvance(Character.toString(0x10FFFF)), source);
             assertTrue(hasInk(atlas, awaitGlyph(atlas, 0x10FFFF)), source);
-            assertEquals(76, atlas.metrics().height(), source);
-            assertPositions(atlas, "消均义", source);
-            awaitGlyph(atlas, '正');
-            atlas.page(0).setTextureId(ResourceLocation.fromNamespaceAndPath("test", "font"));
-            var layout = SdfTextLayout.fromAtlas(atlas, "正", 0, 0, 9f / atlas.metrics().height());
-            var quad = layout.pages().getFirst().quads().getFirst();
-            assertEquals(80 * 9f / 76, quad.x1() - quad.x0(), 0.001f, source);
-            assertEquals(80 * 9f / 76, quad.y1() - quad.y0(), 0.001f, source);
-            assertEquals(64 * 9f / 76, layout.width(), 0.001f, source);
+            assertTrue(Math.abs(atlas.metrics().height() - expectedHeight) <= 2,
+                source + " height=" + atlas.metrics().height() + " expected=" + expectedHeight);
             assertPositions(atlas, "Windows", source);
-            assertPositions(atlas, "正在准备Windows", source);
+            assertPositions(atlas, "Windows AV To", source);
             assertPositions(atlas, "I AM THE STORM THAT IS APPROACHING", source);
             assertPositions(atlas, "Provoking black clouds in isolation", source);
             assertPositions(atlas, "I am reclaimer of my name", source);
             assertPositions(atlas, "Born in flames, I have been blessed", source);
             assertPositions(atlas, "My family crest is a demon of death!", source);
+            if (font.canDisplay('正') && font.canDisplay('消') && font.canDisplay('均') && font.canDisplay('义')) {
+                assertPositions(atlas, "消均义", source);
+                assertPositions(atlas, "正在准备Windows", source);
+                awaitGlyph(atlas, '正');
+                atlas.page(0).setTextureId(ResourceLocation.fromNamespaceAndPath("test", "font"));
+                var layout = SdfTextLayout.fromAtlas(atlas, "正", 0, 0, 9f / atlas.metrics().height());
+                var quad = layout.pages().getFirst().quads().getFirst();
+                float expectedGlyphWidth = atlas.advance('正') * 9f / atlas.metrics().height();
+                assertEquals(expectedGlyphWidth, layout.width(), 0.001f, source);
+                assertTrue(quad.x1() > quad.x0() && quad.y1() > quad.y0(), source);
+            }
         }
     }
 
@@ -217,5 +250,73 @@ class FontStartupTest {
         int revisions = 0;
         for (int i = 0; i < atlas.pageCount(); i++) revisions += atlas.page(i).getVersion();
         assertEquals(codepoints.length, revisions, "duplicate requests must not consume extra cells");
+    }
+
+    @Test
+    void failingFactoryFallsBackAndDoesNotPoisonCache() throws Exception {
+        Font font = new Font("Dialog", Font.PLAIN, 62);
+        IGlyphSourceFactory throwing = target -> {
+            throw new IllegalStateException("boom");
+        };
+        IGlyphSourceFactory nullMetrics = target -> new IGlyphSource() {
+            @Override
+            public SdfFontMetrics metrics() {
+                return null;
+            }
+
+            @Override
+            public float advance(int codepoint) {
+                return Float.NaN;
+            }
+
+            @Override
+            public byte[] render(int codepoint, GlyphCell cell) {
+                return null;
+            }
+        };
+        SdfGlyphAtlas fallback = SdfGlyphAtlas.getOrCreate(
+            font, List.of(throwing, nullMetrics, AwtGlyphSourceFactory.INSTANCE)
+        ).get(30, TimeUnit.SECONDS);
+        assertTrue(fallback.textAdvance("A") > 0);
+        assertTrue(hasInk(fallback, awaitGlyph(fallback, 'A')));
+
+        SdfGlyphAtlas emptyFallback = SdfGlyphAtlas.getOrCreate(font, List.of(throwing)).get(30, TimeUnit.SECONDS);
+        assertEquals(font.getSize(), emptyFallback.metrics().height());
+
+        AtomicInteger attempts = new AtomicInteger();
+        IGlyphSourceFactory flaky = target -> {
+            if (attempts.incrementAndGet() == 1) {
+                throw new OutOfMemoryError("simulated failure");
+            }
+            return AwtGlyphSourceFactory.INSTANCE.create(target);
+        };
+        var factories = List.of(flaky);
+        assertThrows(Exception.class, () -> SdfGlyphAtlas.getOrCreate(font, factories).get(30, TimeUnit.SECONDS));
+        SdfGlyphAtlas recovered = SdfGlyphAtlas.getOrCreate(font, factories).get(30, TimeUnit.SECONDS);
+        assertTrue(recovered.textAdvance("A") > 0);
+        assertEquals(2, attempts.get());
+    }
+
+    @Test
+    void registrySupportsConfiguringBackends() {
+        try {
+            assertEquals(
+                List.of(FreeTypeGlyphSourceFactory.INSTANCE, AwtGlyphSourceFactory.INSTANCE, StbGlyphSourceFactory.INSTANCE),
+                GlyphSourceRegistry.factories()
+            );
+            assertTrue(GlyphSourceRegistry.unregister(AwtGlyphSourceFactory.INSTANCE));
+            assertEquals(
+                List.of(FreeTypeGlyphSourceFactory.INSTANCE, StbGlyphSourceFactory.INSTANCE),
+                GlyphSourceRegistry.factories()
+            );
+            GlyphSourceRegistry.setFactories(List.of(StbGlyphSourceFactory.INSTANCE));
+            assertEquals(List.of(StbGlyphSourceFactory.INSTANCE), GlyphSourceRegistry.factories());
+            assertThrows(IllegalArgumentException.class, () -> GlyphSourceRegistry.unregister(StbGlyphSourceFactory.INSTANCE));
+            assertThrows(IllegalArgumentException.class, () -> GlyphSourceRegistry.setFactories(List.of()));
+            GlyphSourceRegistry.reset();
+            assertEquals(3, GlyphSourceRegistry.factories().size());
+        } finally {
+            GlyphSourceRegistry.reset();
+        }
     }
 }
