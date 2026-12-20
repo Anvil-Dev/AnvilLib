@@ -6,8 +6,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Formatter;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -21,16 +23,20 @@ import java.util.concurrent.ConcurrentHashMap;
 @ApiStatus.Internal
 public final class SdfTextLayout {
     private static final int MAX_CACHE_SIZE = 1024;
+    private static final SdfTextLayout EMPTY = new SdfTextLayout(List.of(), 0, 0, true);
+
     private static final Map<CacheKey, SdfTextLayout> LAYOUT_CACHE = new ConcurrentHashMap<>();
 
     private final List<PageQuads> pages;
-    private final int width;
-    private final int height;
+    private final float width;
+    private final float height;
+    private final boolean allGlyphsAvailable;
 
-    private SdfTextLayout(List<PageQuads> pages, int width, int height) {
+    private SdfTextLayout(List<PageQuads> pages, float width, float height, boolean allGlyphsAvailable) {
         this.pages = pages;
         this.width = width;
         this.height = height;
+        this.allGlyphsAvailable = allGlyphsAvailable;
     }
 
     /**
@@ -43,17 +49,31 @@ public final class SdfTextLayout {
         if (text == null || text.isEmpty())
             return EMPTY;
 
-        int scaleInt = Math.round(scale * 1000f);
-        CacheKey key = new CacheKey(atlas.key(), text, scaleInt);
+        CacheKey key = new CacheKey(atlas.key(), text, scale);
         SdfTextLayout cached = LAYOUT_CACHE.get(key);
         if (cached != null) return cached;
 
-        SdfTextLayout layout = computeLayout(atlas, text, scale, scaleInt);
-        if (layout != null && layout.allGlyphsAvailable) {
+        SdfTextLayout layout = computeLayout(atlas, text, scale, null);
+        if (layout.allGlyphsAvailable) {
             evictIfNeeded();
             LAYOUT_CACHE.put(key, layout);
         }
         return layout;
+    }
+
+    /** Bypasses the layout cache. Missing glyphs are queued, not awaited or uploaded. */
+    public static String debugLayout(SdfGlyphAtlas atlas, String text, float scale) {
+        try (Formatter details = new Formatter(Locale.ROOT)) {
+            SdfTextLayout layout = computeLayout(atlas, text, scale, details);
+            for (PageQuads page : layout.pages) {
+                details.format("%n  page=%d quads=%d texture=%s", page.pageIndex(), page.quads().size(),
+                    page.atlasTexture() == null ? "pending-upload" : page.atlasTexture());
+            }
+            return String.format(Locale.ROOT,
+                "[FontLayout] text=%s font=%s scale=%s width=%.4f height=%.4f glyphs=%d pages=%d ready=%b%s",
+                text, atlas.key(), scale, layout.width, layout.height, text.codePointCount(0, text.length()),
+                layout.pages.size(), layout.allGlyphsAvailable, details);
+        }
     }
 
     /**
@@ -82,40 +102,44 @@ public final class SdfTextLayout {
         }
     }
 
-    @Nullable
-    private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, int scaleInt) {
-        int penX = 0, maxHeight = 0;
+    private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, @Nullable Formatter debug) {
+        SdfGlyphAtlas.Pen pen = atlas.new Pen();
+        float maxHeight = 0;
         Map<Integer, List<GlyphQuad>> buckets = new LinkedHashMap<>();
         boolean allAvailable = true;
 
         for (int ci = 0; ci < text.length(); ) {
             int cp = text.codePointAt(ci);
-            ci += Character.charCount(cp);
-
             SdfGlyphAtlas.GlyphEntry glyph = atlas.glyph(cp, ignored -> {});
-            if (glyph == null) {
-                allAvailable = false;
-                penX += atlas.scaledAdvance(cp, scale);
-                continue;
+            float penX = pen.place(cp) * scale;
+            if (debug != null) {
+                debug.format("%n  [%d] U+%04X '%c' penX=%.4f advance=%.4f", ci, cp, cp, penX, pen.x() * scale - penX);
             }
-            if (glyph.width() <= 0) {
-                penX += Math.max(1, Math.round(glyph.advance() * scale));
+            ci += Character.charCount(cp);
+            if (glyph == null || glyph.width() <= 0) {
+                if (glyph == null) allAvailable = false;
+                if (debug != null) debug.format(glyph == null ? " pending-glyph" : " no-quad");
                 continue;
             }
 
             SdfGlyphPage page = atlas.page(glyph.pageIndex());
-            float u0 = glyph.atlasX() / (float) page.image.getWidth();
-            float v0 = glyph.atlasY() / (float) page.image.getHeight();
-            float u1 = glyph.endX() / (float) page.image.getWidth();
-            float v1 = glyph.endY() / (float) page.image.getHeight();
+            float pageWidth = page.getImage().getWidth();
+            float pageHeight = page.getImage().getHeight();
+            float u0 = glyph.atlasX() / pageWidth;
+            float v0 = glyph.atlasY() / pageHeight;
+            float u1 = glyph.endX() / pageWidth;
+            float v1 = glyph.endY() / pageHeight;
 
-            int w = Math.round(glyph.width() * scale);
-            int h = Math.round(glyph.height() * scale);
+            float w = glyph.width() * scale;
+            float h = glyph.height() * scale;
             // Positions relative to layout origin (0, 0)
             GlyphQuad quad = new GlyphQuad(penX, 0, penX + w, h, u0, v0, u1, v1, (char) cp);
+            if (debug != null) {
+                debug.format(" page=%d quad=(%.4f,%.4f)-(%.4f,%.4f) uv=(%.6f,%.6f)-(%.6f,%.6f)",
+                    glyph.pageIndex(), quad.x0(), quad.y0(), quad.x1(), quad.y1(), u0, v0, u1, v1);
+            }
 
             buckets.computeIfAbsent(glyph.pageIndex(), ignored -> new ArrayList<>()).add(quad);
-            penX += Math.max(1, Math.round(glyph.advance() * scale));
             maxHeight = Math.max(maxHeight, h);
         }
 
@@ -123,31 +147,25 @@ public final class SdfTextLayout {
         for (var entry : buckets.entrySet()) {
             int pi = entry.getKey();
             SdfGlyphPage page = atlas.page(pi);
-            Identifier tex = page.textureId;
+            Identifier tex = page.getTextureId();
             // A worker can publish a new page between ensureUploaded and layout.
             // Do not permanently cache a page that has no texture yet.
             if (tex == null) allAvailable = false;
-            pages.add(new PageQuads(pi, tex, page.image.getWidth(), page.image.getHeight(), entry.getValue()));
+            pages.add(new PageQuads(pi, tex, page.getImage().getWidth(), page.getImage().getHeight(), entry.getValue()));
         }
 
-        SdfTextLayout layout = new SdfTextLayout(pages, penX, maxHeight);
-        layout.allGlyphsAvailable = allAvailable;
-        return layout;
+        return new SdfTextLayout(pages, pen.x() * scale, maxHeight, allAvailable);
     }
 
-    private boolean allGlyphsAvailable = true;
-
-    private static final SdfTextLayout EMPTY = new SdfTextLayout(List.of(), 0, 0);
-
     public List<PageQuads> pages() { return Collections.unmodifiableList(this.pages); }
-    public int width()  { return this.width; }
-    public int height() { return this.height; }
+    public float width() { return this.width; }
+    public float height() { return this.height; }
 
-    private record CacheKey(String atlasKey, String text, int scaleInt) {}
+    private record CacheKey(String atlasKey, String text, float scale) {}
 
     public record PageQuads(int pageIndex, @Nullable Identifier atlasTexture,
                             int pageWidth, int pageHeight, List<GlyphQuad> quads) {}
 
-    public record GlyphQuad(int x0, int y0, int x1, int y1,
+    public record GlyphQuad(float x0, float y0, float x1, float y1,
                             float u0, float v0, float u1, float v1, char glyph) {}
 }
