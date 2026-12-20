@@ -14,6 +14,7 @@
 package dev.anvilcraft.lib.v2.registrum.providers.loot;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import net.minecraft.core.Holder;
 import net.minecraft.data.loot.LootTableSubProvider;
 import net.minecraft.data.worldgen.BootstrapContextAccess;
 import net.minecraft.core.registries.Registries;
@@ -25,7 +26,6 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class RegistrumEntityLootTables extends EntityLootSubProvider implements RegistrumLootTables {
@@ -49,8 +49,8 @@ public class RegistrumEntityLootTables extends EntityLootSubProvider implements 
     }
 
     @Override
-    protected Stream<EntityType<?>> getKnownEntityTypes() {
-        return parent.getAll(Registries.ENTITY_TYPE).stream().map(Supplier::get);
+    protected Stream<Holder.Reference<EntityType<?>>> getKnownEntityTypes() {
+        return parent.getAll(Registries.ENTITY_TYPE).stream().map(entry -> entry.get().builtInRegistryHolder());
     }
 
     public BootstrapContextAccess getRegistries() {

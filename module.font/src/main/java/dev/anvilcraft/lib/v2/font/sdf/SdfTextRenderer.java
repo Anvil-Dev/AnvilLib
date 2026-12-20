@@ -4,10 +4,10 @@ import com.google.common.annotations.Beta;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
-import dev.anvilcraft.lib.v2.font.ALFont;
 import dev.anvilcraft.lib.v2.font.sdf.state.SdfTextRenderState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -50,41 +50,18 @@ public final class SdfTextRenderer {
         boolean dropShadow
     ) {
         if (text == null || text.isEmpty()) return;
-        drawStringWithAtlas(graphics, getAtlas(font), text, x, y, color);
-    }
-
-    private void drawStringWithAtlas(
-        GuiGraphicsExtractor graphics, SdfGlyphAtlas atlas,
-        String text, int x, int y, int color
-    ) {
-        float scale = scaleFor(atlas);
-        SdfAtlasTexture.ensureUploaded(atlas);
-        SdfTextLayout layout = SdfTextLayout.fromAtlas(atlas, text, x, y, scale);
-        if (layout.pages().isEmpty()) return;
-        for (SdfTextLayout.PageQuads pq : layout.pages()) {
-            drawAtlasPipeline(graphics, pq, this.diffuseSampler, color, x, y);
-        }
+        this.drawFormatted(graphics, font, FormattedCharSequence.forward(text, Style.EMPTY), x, y, color, dropShadow);
     }
 
     private static float scaleFor(SdfGlyphAtlas atlas) {
         return Minecraft.getInstance().font.lineHeight / (float) atlas.metrics().height();
     }
 
-    /**
-     * Derive a styled font for bold/italic.
-     */
-    private static Font styledFont(Font base, boolean bold, boolean italic) {
-        int mask = Font.PLAIN;
-        if (bold) mask |= Font.BOLD;
-        if (italic) mask |= Font.ITALIC;
-        return mask == Font.PLAIN ? base : base.deriveFont(mask);
+    private static Font styledFont(@Nullable Font base, boolean bold, boolean italic) {
+        return SdfTextMetrics.styledFont(base, Style.EMPTY.withBold(bold).withItalic(italic));
     }
 
-    /**
-     * Replace codepoint with random ASCII for obfuscated style.
-     */
-    private static int obfuscateCodepoint(int codepoint, int index) {
-        long t = System.currentTimeMillis() / 300L;
+    private static int obfuscateCodepoint(int index, long t) {
         int r = (int) (((long) index * 7L + t) % 95L);
         return 32 + r;
     }
@@ -110,11 +87,16 @@ public final class SdfTextRenderer {
         int color,
         boolean dropShadow
     ) {
-        this.drawFormattedAt(graphics, font, text, x, y, color);
+        long obfuscationTick = System.currentTimeMillis() / 300L;
+        if (dropShadow) {
+            this.drawFormattedPass(graphics, font, text, x + 1, y + 1, color, true, obfuscationTick);
+        }
+        this.drawFormattedPass(graphics, font, text, x, y, color, false, obfuscationTick);
     }
 
-    private void drawFormattedAt(
-        GuiGraphicsExtractor graphics, @Nullable Font font, FormattedCharSequence text, float x, int y, int color
+    private void drawFormattedPass(
+        GuiGraphicsExtractor graphics, @Nullable Font font, FormattedCharSequence text,
+        float x, int y, int color, boolean shadow, long obfuscationTick
     ) {
         float[] pen = {
             x,
@@ -129,14 +111,18 @@ public final class SdfTextRenderer {
 
         text.accept((index, style, codepoint) -> {
             if (style.isObfuscated()) {
-                codepoint = obfuscateCodepoint(codepoint, index);
+                codepoint = obfuscateCodepoint(index, obfuscationTick);
             }
 
             int c = colorFromStyle(style, color);
+            if (shadow) c = shadowColor(c);
             boolean b = style.isBold();
             boolean i = style.isItalic();
+            boolean u = style.isUnderlined();
+            boolean s = style.isStrikethrough();
 
-            if ((c != segColor[0] || b != segBold[0] || i != segItalic[0]) && !buf.isEmpty()) {
+            if ((c != segColor[0] || b != segBold[0] || i != segItalic[0]
+                || u != segUnderline[0] || s != segStrikethrough[0]) && !buf.isEmpty()) {
                 Font segFont = styledFont(font, segBold[0], segItalic[0]);
                 int next = b == segBold[0] && i == segItalic[0] ? codepoint : -1;
                 pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], next);
@@ -149,8 +135,8 @@ public final class SdfTextRenderer {
             segColor[0] = c;
             segBold[0] = b;
             segItalic[0] = i;
-            segUnderline[0] = style.isUnderlined();
-            segStrikethrough[0] = style.isStrikethrough();
+            segUnderline[0] = u;
+            segStrikethrough[0] = s;
             return true;
         });
 
@@ -188,6 +174,7 @@ public final class SdfTextRenderer {
         boolean underline,
         boolean strikethrough
     ) {
+        if (!underline && !strikethrough) return;
         int x0 = Math.round(start);
         int x1 = Math.round(end);
         if (x1 <= x0) return;
@@ -216,12 +203,11 @@ public final class SdfTextRenderer {
         int color,
         boolean dropShadow
     ) {
-        SdfGlyphAtlas atlas = getAtlas(font);
-        float scale = scaleFor(atlas);
-        List<String> lines = wrapLines(atlas, text.getString(1048576), width, scale);
         int lineHeight = Minecraft.getInstance().font.lineHeight;
+        SdfTextMetrics metrics = new SdfTextMetrics(font, lineHeight);
+        List<FormattedCharSequence> lines = Language.getInstance().getVisualOrder(metrics.split(text, width));
         for (int i = 0; i < lines.size(); i++) {
-            this.drawStringWithAtlas(graphics, atlas, lines.get(i), x, y + i * lineHeight, color);
+            this.drawFormatted(graphics, font, lines.get(i), x, y + i * lineHeight, color, dropShadow);
         }
     }
 
@@ -230,28 +216,17 @@ public final class SdfTextRenderer {
     }
 
     public void drawCentered(GuiGraphicsExtractor graphics, @Nullable Font font, FormattedCharSequence text, int x, int y, int color) {
-        String value = flattenToString(text);
-        SdfGlyphAtlas atlas = getAtlas(font);
-        float scale = scaleFor(atlas);
-        float drawX = x - atlas.textAdvance(value) * scale / 2;
-        this.drawFormattedAt(graphics, font, text, drawX, y, color);
+        SdfTextMetrics metrics = new SdfTextMetrics(font, Minecraft.getInstance().font.lineHeight);
+        float drawX = x - metrics.width(text) / 2;
+        this.drawFormattedPass(graphics, font, text, drawX, y, color, false, System.currentTimeMillis() / 300L);
     }
 
     private static int colorFromStyle(Style style, int defaultColor) {
-        return style.getColor() != null ? style.getColor().getValue() | 0xFF000000 : defaultColor;
+        return style.getColor() != null ? style.getColor().getValue() | (defaultColor & 0xFF000000) : defaultColor;
     }
 
-    private static List<String> wrapLines(SdfGlyphAtlas atlas, String text, int maxWidth, float scale) {
-        return ALFont.wrapLines(atlas, text, maxWidth, scale);
-    }
-
-    private static String flattenToString(FormattedCharSequence text) {
-        StringBuilder buf = new StringBuilder();
-        text.accept((index, style, cp) -> {
-            buf.appendCodePoint(cp);
-            return true;
-        });
-        return buf.toString();
+    private static int shadowColor(int color) {
+        return (color & 0xFF000000) | ((color & 0x00FCFCFC) >> 2);
     }
 
     private static void drawAtlasPipeline(
@@ -278,4 +253,3 @@ public final class SdfTextRenderer {
         graphics.submitGuiElementRenderState(state);
     }
 }
-

@@ -466,7 +466,7 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      * @param event The event
      */
     protected void onData(GatherDataEvent event) {
-        event.getGenerator().addProvider(true, provider = new RegistrumDataProvider(this, modid, event));
+        provider = event.addProvider(output -> new RegistrumDataProvider(this, modid, event, output));
     }
 
     /**
