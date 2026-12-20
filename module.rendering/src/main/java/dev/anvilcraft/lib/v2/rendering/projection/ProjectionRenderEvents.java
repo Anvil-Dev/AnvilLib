@@ -6,6 +6,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterRenderPipelinesEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 
 @EventBusSubscriber(modid = AnvilLibRendering.MODID, value = Dist.CLIENT)
 public final class ProjectionRenderEvents {
@@ -23,4 +25,13 @@ public final class ProjectionRenderEvents {
         ProjectionRenderer.invalidateResources();
     }
 
+    @SubscribeEvent
+    public static void unload(LevelEvent.Unload event) {
+        if (event.getLevel().isClientSide()) ProjectionRenderer.invalidateResources();
+    }
+
+    @SubscribeEvent
+    public static void beginFrame(RenderFrameEvent.Pre event) {
+        ProjectionRenderer.beginFrame();
+    }
 }

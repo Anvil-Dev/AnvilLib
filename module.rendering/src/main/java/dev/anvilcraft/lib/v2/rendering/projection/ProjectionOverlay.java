@@ -21,7 +21,7 @@ final class ProjectionOverlay implements AutoCloseable {
     private BitSet wrongBlocks = new BitSet();
     private @Nullable ProjectionMesh mesh;
 
-    void render(Matrix4f pose, List<BlockPos> positions, BitSet states, BitSet blocks) {
+    @Nullable ProjectionDraw prepare(Matrix4f pose, List<BlockPos> positions, BitSet states, BitSet blocks) {
         if (!this.wrongStates.equals(states) || !this.wrongBlocks.equals(blocks)) {
             this.close();
             try (var memory = new ByteBufferBuilder(786432)) {
@@ -33,12 +33,13 @@ final class ProjectionOverlay implements AutoCloseable {
                     box(buffer, positions.get(index), WRONG_BLOCK_COLOR);
                 }
                 var data = buffer.build();
-                if (data != null) this.mesh = new ProjectionMesh(data, new int[0], ProjectionRenderTypes.OVERLAY);
+                if (data != null) this.mesh = new ProjectionMesh(data, new int[0]);
             }
             this.wrongStates = (BitSet) states.clone();
             this.wrongBlocks = (BitSet) blocks.clone();
         }
-        if (this.mesh != null) this.mesh.draw(pose);
+        if (this.mesh == null) return null;
+        return ProjectionMesh.prepare(pose, ProjectionRenderTypes.OVERLAY, this.mesh.sequential());
     }
 
     private static void box(VertexConsumer vertices, BlockPos pos, int color) {
