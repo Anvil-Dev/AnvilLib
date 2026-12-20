@@ -14,7 +14,7 @@ public class ModLanguageProvider extends LanguageProvider {
     private static final String FILE_PREFIX = SECTION + FormattingUtil.toPointSplitName(AnvilLibRecipe.MOD_ID) + ".";
 
     public ModLanguageProvider(PackOutput output) {
-        super(output, AnvilLibRecipe.MOD_ID, "en_us");
+        super(output.withModId(AnvilLibRecipe.MOD_ID), "en_us");
     }
 
     @Override

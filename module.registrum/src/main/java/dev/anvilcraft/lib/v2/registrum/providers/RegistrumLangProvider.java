@@ -48,7 +48,7 @@ public class RegistrumLangProvider extends LanguageProvider implements Registrum
     private static class AccessibleLanguageProvider extends LanguageProvider {
 
         public AccessibleLanguageProvider(PackOutput packOutput, String modid, String locale) {
-            super(packOutput, modid, locale);
+            super(packOutput.withModId(modid), locale);
         }
 
         @Override
@@ -66,7 +66,7 @@ public class RegistrumLangProvider extends LanguageProvider implements Registrum
     private final AccessibleLanguageProvider upsideDown;
 
     public RegistrumLangProvider(AbstractRegistrum<?> owner, PackOutput packOutput) {
-        super(packOutput, owner.getModid(), "en_us");
+        super(packOutput.withModId(owner.getModid()), "en_us");
         this.owner = owner;
         this.upsideDown = new AccessibleLanguageProvider(packOutput, owner.getModid(), "en_ud");
     }

@@ -24,7 +24,10 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
+import net.minecraft.data.PackOutput;
+import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Util;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
 import org.jetbrains.annotations.ApiStatus;
 
@@ -59,9 +62,10 @@ public class RegistrumDataProvider implements DataProvider {
     private final CompletableFuture<HolderLookup.Provider> registriesLookup;
     private final CompletableFuture<Void> started = new CompletableFuture<>();
 
-    public RegistrumDataProvider(AbstractRegistrum<?> parent, String modid, GatherDataEvent event) {
+    public RegistrumDataProvider(AbstractRegistrum<?> parent, String modid, GatherDataEvent event, PackOutput output) {
         this.mod = modid;
-        this.registriesLookup = event.getWorldLookupProvider().thenCombine(this.started, (registries, ignored) -> registries);
+        this.registriesLookup = CompletableFuture.supplyAsync(VanillaRegistries::createWorldLookup, Util.backgroundExecutor())
+            .thenCombine(this.started, (registries, ignored) -> registries);
 
         // For now, generate everything together
         /*
@@ -81,7 +85,7 @@ public class RegistrumDataProvider implements DataProvider {
             ProviderType<?> type = sorted.type();
             var lookup = registriesLookup;
             if (sorted.parent() != null) lookup = ((RegistrumLookupFillerProvider) known.get(sorted.parent())).getFilledProvider();
-            RegistrumProvider prov = ProviderType.create(type, parent, event, known, lookup);
+            RegistrumProvider prov = ProviderType.create(type, parent, event, output, known, lookup);
             if (prov instanceof RegistrumTagsProvider<?> tagsProvider && TAG_TYPES.get(tagsProvider.registry()) != type) {
                 throw new IllegalStateException("Tag providers must be registered through ProviderType::registerTag");
             }
