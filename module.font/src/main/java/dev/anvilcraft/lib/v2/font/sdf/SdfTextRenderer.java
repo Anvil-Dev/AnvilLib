@@ -56,7 +56,7 @@ public final class SdfTextRenderer {
     }
 
     private static float scaleFor(SdfGlyphAtlas atlas) {
-        return Minecraft.getInstance().font.lineHeight / (float) atlas.awtHeight();
+        return Minecraft.getInstance().font.lineHeight / (float) atlas.metrics().height();
     }
 
     /**
@@ -106,9 +106,9 @@ public final class SdfTextRenderer {
 
     private void drawFormattedPass(
         GuiGraphics graphics, @Nullable Font font, FormattedCharSequence text,
-        int x, int y, int color, boolean shadow, long obfuscationTick
+        float x, int y, int color, boolean shadow, long obfuscationTick
     ) {
-        int[] pen = {
+        float[] pen = {
             x,
             x
         };
@@ -134,7 +134,8 @@ public final class SdfTextRenderer {
             if ((c != segColor[0] || b != segBold[0] || i != segItalic[0]
                 || u != segUnderline[0] || s != segStrikethrough[0]) && !buf.isEmpty()) {
                 Font segFont = styledFont(font, segBold[0], segItalic[0]);
-                pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0]);
+                int next = b == segBold[0] && i == segItalic[0] ? codepoint : -1;
+                pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], next);
                 drawDecorations(graphics, pen[1], pen[0], y, segColor[0], segUnderline[0], segStrikethrough[0]);
                 buf.setLength(0);
                 pen[1] = pen[0];
@@ -151,22 +152,22 @@ public final class SdfTextRenderer {
 
         if (!buf.isEmpty()) {
             Font segFont = styledFont(font, segBold[0], segItalic[0]);
-            pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0]);
+            pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], -1);
             drawDecorations(graphics, pen[1], pen[0], y, segColor[0], segUnderline[0], segStrikethrough[0]);
         }
     }
 
-    private int flushFormattedSegment(GuiGraphics graphics, @Nullable Font font, String text, int x, int y, int color) {
+    private float flushFormattedSegment(
+        GuiGraphics graphics, @Nullable Font font, String text, float x, int y, int color, int next
+    ) {
         SdfGlyphAtlas atlas = getAtlas(font);
         float scale = scaleFor(atlas);
         SdfAtlasTexture.ensureUploaded(atlas);
-        SdfTextLayout layout = SdfTextLayout.fromAtlas(atlas, text, x, y, scale);
+        SdfTextLayout layout = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale);
         for (SdfTextLayout.PageQuads pq : layout.pages()) {
-            if (pq.atlasTexture() != null && !pq.quads().isEmpty()) {
-                drawAtlas(graphics, pq, color, x, y);
-            }
+            drawAtlas(graphics, pq, color, x, y);
         }
-        return x + layout.width();
+        return x + layout.width() + atlas.kerning(text.codePointBefore(text.length()), next) * scale;
     }
 
     /**
@@ -174,13 +175,16 @@ public final class SdfTextRenderer {
      */
     private static void drawDecorations(
         GuiGraphics graphics,
-        int x0,
-        int x1,
+        float start,
+        float end,
         int y,
         int color,
         boolean underline,
         boolean strikethrough
     ) {
+        if (!underline && !strikethrough) return;
+        int x0 = Math.round(start);
+        int x1 = Math.round(end);
         if (x1 <= x0) return;
         int lh = Minecraft.getInstance().font.lineHeight;
         PoseStack pose = graphics.pose();
@@ -221,8 +225,8 @@ public final class SdfTextRenderer {
 
     public void drawCentered(GuiGraphics graphics, @Nullable Font font, FormattedCharSequence text, int x, int y, int color) {
         SdfTextMetrics metrics = new SdfTextMetrics(font, Minecraft.getInstance().font.lineHeight);
-        int drawX = x - (int) metrics.splitter().stringWidth(text) / 2;
-        this.drawFormatted(graphics, font, text, drawX, y, color, false);
+        float drawX = x - metrics.width(text) / 2;
+        this.drawFormattedPass(graphics, font, text, drawX, y, color, false, System.currentTimeMillis() / 300L);
     }
 
     private static int colorFromStyle(Style style, int defaultColor) {
@@ -237,7 +241,7 @@ public final class SdfTextRenderer {
         GuiGraphics graphics,
         SdfTextLayout.PageQuads pq,
         int color,
-        int originX,
+        float originX,
         int originY
     ) {
         if (pq.atlasTexture() == null || pq.quads().isEmpty()) return;

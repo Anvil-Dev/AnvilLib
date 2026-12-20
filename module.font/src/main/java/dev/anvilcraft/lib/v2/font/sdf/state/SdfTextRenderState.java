@@ -20,7 +20,7 @@ public record SdfTextRenderState(
     List<SdfTextLayout.GlyphQuad> glyphs,
     ResourceLocation atlasTexture,
     int color,
-    int originX,
+    float originX,
     int originY
 ) {
     /**
@@ -28,7 +28,7 @@ public record SdfTextRenderState(
      * the GUI coordinate space; the SDF shader then applies the GUI projection.
      */
     public void buildVertices(VertexConsumer consumer) {
-        int ox = this.originX;
+        float ox = this.originX;
         int oy = this.originY;
         for (SdfTextLayout.GlyphQuad quad : this.glyphs) {
             float x0 = quad.x0() + ox;

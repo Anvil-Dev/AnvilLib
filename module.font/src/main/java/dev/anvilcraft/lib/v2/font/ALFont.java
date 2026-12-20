@@ -2,22 +2,19 @@ package dev.anvilcraft.lib.v2.font;
 
 import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
+import dev.anvilcraft.lib.v2.font.sdf.SdfTextLayout;
 import dev.anvilcraft.lib.v2.font.sdf.SdfTextMetrics;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.StringSplitter;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
 
 import java.awt.Font;
-import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Wraps {@link Font} with text measurement and layout utilities that
- * delegate to {@link SdfGlyphAtlas} for glyph metrics.
- */
+/** Wraps an AWT font with measurement and layout in GUI units. */
 @Beta
 public class ALFont {
     public final int lineHeight = Minecraft.getInstance().font.lineHeight;
@@ -31,40 +28,32 @@ public class ALFont {
 
     public Font awtFont() { return this.font; }
 
-    // ── Width measurement ───────────────────────────────────────
-
     public int width(String str) {
-        return width(FormattedCharSequence.forward(str, Style.EMPTY));
+        SdfGlyphAtlas atlas = this.metrics.atlas(Style.EMPTY);
+        return Mth.ceil(atlas.textAdvance(str) * this.metrics.scale(atlas));
     }
 
-    public int width(FormattedText text) { return (int) this.metrics.splitter().stringWidth(text); }
+    public int width(FormattedText text) { return Mth.ceil(this.metrics.width(text)); }
 
-    public int width(FormattedCharSequence text) { return (int) this.metrics.splitter().stringWidth(text); }
+    public int width(FormattedCharSequence text) { return Mth.ceil(this.metrics.width(text)); }
 
-    // ── Substring by width ──────────────────────────────────────
+    /** Returns a single-line layout snapshot in GUI units, before pose transforms. */
+    public String debugLayout(String text) {
+        SdfGlyphAtlas atlas = this.metrics.atlas(Style.EMPTY);
+        return SdfTextLayout.debugLayout(atlas, text, this.metrics.scale(atlas));
+    }
 
     public String plainSubstrByWidth(String str, int maxWidth, boolean reverse) {
-        if (reverse) return plainTailByWidth(str, maxWidth);
-        return plainHeadByWidth(str, maxWidth);
+        return this.metrics.plainSubstrByWidth(str, maxWidth, reverse);
     }
 
     public String plainSubstrByWidth(String str, int maxWidth) {
-        return plainHeadByWidth(str, maxWidth);
-    }
-
-    private String plainHeadByWidth(String str, int maxWidth) {
-        return this.metrics.splitter().plainHeadByWidth(str, maxWidth, Style.EMPTY);
-    }
-
-    private String plainTailByWidth(String str, int maxWidth) {
-        return this.metrics.splitter().plainTailByWidth(str, maxWidth, Style.EMPTY);
+        return plainSubstrByWidth(str, maxWidth, false);
     }
 
     public FormattedText substrByWidth(FormattedText text, int maxWidth) {
-        return this.metrics.splitter().headByWidth(text, maxWidth, Style.EMPTY);
+        return this.metrics.headByWidth(text, maxWidth);
     }
-
-    // ── Line splitting ──────────────────────────────────────────
 
     public List<FormattedCharSequence> split(FormattedText input, int maxWidth) {
         return Language.getInstance().getVisualOrder(this.metrics.split(input, maxWidth));
@@ -74,22 +63,7 @@ public class ALFont {
         return lineHeight * split(input, maxWidth).size();
     }
 
-    // ── Internal helpers ────────────────────────────────────────
-
-    static String flatten(FormattedCharSequence text) {
-        StringBuilder buf = new StringBuilder();
-        text.accept((i, s, cp) -> { buf.appendCodePoint(cp); return true; });
-        return buf.toString();
-    }
-
     public static List<String> wrapLines(SdfGlyphAtlas atlas, String text, int maxWidth, float scale) {
-        List<String> lines = new ArrayList<>();
-        StringSplitter splitter = new StringSplitter((codepoint, style) -> atlas.scaledAdvance(codepoint, scale));
-        for (String para : text.split("\n", -1)) {
-            if (para.isEmpty()) { lines.add(""); continue; }
-            splitter.splitLines(para, maxWidth, Style.EMPTY, false,
-                (style, start, end) -> lines.add(para.substring(start, end)));
-        }
-        return lines;
+        return SdfTextMetrics.wrapLines(atlas, text, maxWidth, scale);
     }
 }
