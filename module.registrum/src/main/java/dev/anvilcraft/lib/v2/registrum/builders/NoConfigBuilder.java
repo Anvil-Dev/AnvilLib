@@ -15,13 +15,10 @@ package dev.anvilcraft.lib.v2.registrum.builders;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
-import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 
-public class NoConfigBuilder<R, T extends R, P> extends AbstractBuilder<R, T, P, NoConfigBuilder<R, T, P>> {
-
-    private final NonNullSupplier<T> factory;
+public class NoConfigBuilder<R, T extends R, P> extends AbstractNoConfigBuilder<R, T, P, NoConfigBuilder<R, T, P>> {
 
     public NoConfigBuilder(
         AbstractRegistrum<?> owner,
@@ -31,12 +28,6 @@ public class NoConfigBuilder<R, T extends R, P> extends AbstractBuilder<R, T, P,
         ResourceKey<? extends Registry<R>> registryType,
         NonNullSupplier<T> factory
     ) {
-        super(owner, parent, name, callback, registryType);
-        this.factory = factory;
-    }
-
-    @Override
-    protected @NonnullType T createEntry() {
-        return factory.get();
+        super(owner, parent, name, callback, registryType, factory);
     }
 }
