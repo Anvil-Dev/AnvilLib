@@ -41,7 +41,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Base class which most builders should extend, instead of implementing [@link {@link Builder} directly.
+ * Base class which most builders should extend, instead of implementing {@link Builder} directly.
  * <p>
  * Provides the most basic functionality, and some utility methods that remove the need to pass the registry class.
  *
@@ -105,17 +105,21 @@ public abstract class AbstractBuilder<R, T extends R, P, S extends AbstractBuild
         return safeSupplier;
     }
 
+    @SuppressWarnings("unchecked")
+    protected S self() {
+        return (S) this;
+    }
+
     /**
      * {@inheritDoc}
      * <p>
      * The aliases are not applied immediately: they are recorded and resolved by {@link #addAliases(ResourceLocation)} when this builder is registered, so that builders which only create their derived
      * entries for some configurations can skip aliasing the ones they did not create.
      */
-    @SuppressWarnings("unchecked")
     @Override
     public S aliasFrom(ResourceLocation... oldNames) {
         this.aliasedFrom.addAll(Arrays.asList(oldNames));
-        return (S) this;
+        return self();
     }
 
     /**
@@ -159,16 +163,15 @@ public abstract class AbstractBuilder<R, T extends R, P, S extends AbstractBuild
                     .forEach(b -> b.add(asTag())));
         }
         tagsByType.putAll(type, Arrays.asList(tags));
-        return (S) this;
+        return self();
     }
 
     /**
      * Mark this entry as optional when generating tags
      * */
-    @SuppressWarnings("unchecked")
     public S asOptional(){
         isOptional = true;
-        return (S) this;
+        return self();
     }
 
     protected TagEntry asTag() {
@@ -186,7 +189,6 @@ public abstract class AbstractBuilder<R, T extends R, P, S extends AbstractBuild
      *            The tags to remove
      * @return this {@link Builder}
      */
-    @SuppressWarnings("unchecked")
     @SafeVarargs
     public final <TP extends TagsProvider<R> & RegistrumTagsProvider<R>> S removeTag(ProviderType<TP> type, TagKey<R>... tags) {
         if (tagsByType.containsKey(type)) {
@@ -194,7 +196,7 @@ public abstract class AbstractBuilder<R, T extends R, P, S extends AbstractBuild
                 tagsByType.remove(type, tag);
             }
         }
-        return (S) this;
+        return self();
     }
 
     /**
