@@ -15,11 +15,16 @@ package dev.anvilcraft.lib.v2.registrum.builders;
 
 import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullBiFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.client.extensions.common.IClientFluidTypeExtensions;
 import net.neoforged.neoforge.client.fluid.FluidTintSource;
@@ -256,6 +261,16 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractFluidBu
     }
 
     @Override
+    public BlockBuilder<LiquidBlock, FluidBuilder<T, P>> block() {
+        return super.block();
+    }
+
+    @Override
+    public <B extends LiquidBlock> BlockBuilder<B, FluidBuilder<T, P>> block(NonNullBiFunction<T, BlockBehaviour.Properties, ? extends B> factory) {
+        return super.block(factory);
+    }
+
+    @Override
     @Beta
     public FluidBuilder<T, P> noBlock() {
         return super.noBlock();
@@ -264,6 +279,16 @@ public class FluidBuilder<T extends BaseFlowingFluid, P> extends AbstractFluidBu
     @Override
     public FluidBuilder<T, P> defaultBucket() {
         return super.defaultBucket();
+    }
+
+    @Override
+    public ItemBuilder<BucketItem, FluidBuilder<T, P>> bucket() {
+        return super.bucket();
+    }
+
+    @Override
+    public <I extends BucketItem> ItemBuilder<I, FluidBuilder<T, P>> bucket(NonNullBiFunction<BaseFlowingFluid, Item.Properties, ? extends I> factory) {
+        return super.bucket(factory);
     }
 
     @Override
