@@ -225,7 +225,7 @@ public abstract class AbstractEntityBuilder<T extends Entity, P, B extends Abstr
      * @param tags The tags to assign
      * @return this builder
      */
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B tag(TagKey<EntityType<?>>... tags) {
         return tag(ProviderType.ENTITY_TAGS, tags);
     }

@@ -84,7 +84,7 @@ public abstract class AbstractBlockEntityBuilder<T extends BlockEntity, P, B ext
      * @param blocks An array of suppliers for the block to add at registration time
      * @return this builder
      */
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B validBlocks(NonNullSupplier<? extends Block>... blocks) {
         Arrays.stream(blocks).forEach(this::validBlock);
         return self();

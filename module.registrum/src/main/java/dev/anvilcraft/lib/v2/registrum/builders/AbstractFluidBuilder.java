@@ -403,7 +403,7 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
      * @param tags The tags to assign
      * @return this builder
      */
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B tag(TagKey<Fluid>... tags) {
         B ret = this.tag(ProviderType.FLUID_TAGS, tags);
         if (this.tags.isEmpty()) {
@@ -422,7 +422,7 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
      * @param tags The tags to remove
      * @return this builder
      */
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B removeTag(TagKey<Fluid>... tags) {
         this.tags.removeAll(Arrays.asList(tags));
         return this.removeTag(ProviderType.FLUID_TAGS, tags);

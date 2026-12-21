@@ -1,3 +1,16 @@
+/*
+ *
+ * Original work copyright (c) 2019 tterrag1098 (Registrate)
+ * Additional modifications copyright (c) 2026 Anvil-Dev (AnvilLib-Registrum)
+ *
+ * This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * Original File: https://github.com/tterrag1098/Registrate/blob/1.21.5/dev/src/main/java/com/tterrag/registrate/builders/ItemBuilder.java
+ *
+ */
+
 package dev.anvilcraft.lib.v2.registrum.builders;
 
 import com.google.common.collect.Maps;
@@ -45,7 +58,8 @@ import java.util.function.Supplier;
  * @param <B> Self builder type
  */
 @SuppressWarnings("unused")
-public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractItemBuilder<T, P, B>> extends AbstractBuilder<Item, T, P, B>{
+public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractItemBuilder<T, P, B>>
+    extends AbstractBuilder<Item, T, P, B> {
     private final NonNullFunction<Item.Properties, T> factory;
 
     private NonNullSupplier<Item.Properties> initialProperties = Item.Properties::new;
@@ -288,7 +302,7 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
      * @param tags The tag to assign
      * @return this builder
      */
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B tag(TagKey<Item>... tags) {
         return tag(ProviderType.ITEM_TAGS, tags);
     }

@@ -368,7 +368,7 @@ public abstract class AbstractBlockBuilder<T extends Block, P, B extends Abstrac
      * @param tags The tags to assign
      * @return this builder
      */
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B tag(TagKey<Block>... tags) {
         return tag(ProviderType.BLOCK_TAGS, tags);
     }

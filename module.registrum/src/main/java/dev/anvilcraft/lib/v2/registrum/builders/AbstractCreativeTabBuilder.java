@@ -144,7 +144,7 @@ public abstract class AbstractCreativeTabBuilder<P, B extends AbstractCreativeTa
         return self();
     }
 
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B withTabsBefore(DeferredHolder<CreativeModeTab, CreativeModeTab>... tabs) {
         @SuppressWarnings("unchecked") ResourceKey<CreativeModeTab>[] array = (ResourceKey<CreativeModeTab>[]) new ResourceKey[tabs.length];
         for (int i = 0; i < tabs.length; i++) {
@@ -154,7 +154,7 @@ public abstract class AbstractCreativeTabBuilder<P, B extends AbstractCreativeTa
         return self();
     }
 
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B withTabsAfter(DeferredHolder<CreativeModeTab, CreativeModeTab>... tabs) {
         @SuppressWarnings("unchecked") ResourceKey<CreativeModeTab>[] array = (ResourceKey<CreativeModeTab>[]) new ResourceKey[tabs.length];
         for (int i = 0; i < tabs.length; i++) {
@@ -164,13 +164,13 @@ public abstract class AbstractCreativeTabBuilder<P, B extends AbstractCreativeTa
         return self();
     }
 
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B withTabsBefore(ResourceKey<CreativeModeTab>... tabs) {
         this.builder = this.builder.withTabsBefore(tabs);
         return self();
     }
 
-    @SuppressWarnings("varargs")
+    @SuppressWarnings("unchecked")
     public B withTabsAfter(ResourceKey<CreativeModeTab>... tabs) {
         this.builder = this.builder.withTabsAfter(tabs);
         return self();
