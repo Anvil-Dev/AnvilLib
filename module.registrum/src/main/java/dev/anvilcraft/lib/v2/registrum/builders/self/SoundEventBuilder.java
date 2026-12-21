@@ -26,35 +26,24 @@ package dev.anvilcraft.lib.v2.registrum.builders.self;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
 import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
-import dev.anvilcraft.lib.v2.registrum.builders.SelfBuilder;
-import dev.anvilcraft.lib.v2.registrum.util.entry.SoundEventEntry;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvent;
-import net.neoforged.neoforge.registries.DeferredHolder;
 
-public class SoundEventBuilder<P> extends SelfBuilder<SoundEvent, P, SoundEventBuilder<P>> {
-    public SoundEventBuilder(AbstractRegistrum<?> owner,
-                             P parent,
-                             String name,
-                             BuilderCallback callback) {
-        super(owner, parent, name, callback, Registries.SOUND_EVENT, () -> SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(owner.getModid(), name)));
-    }
-    public SoundEventBuilder(AbstractRegistrum<?> owner,
-                             P parent,
-                             String name,
-                             BuilderCallback callback,
-                             float fix) {
-        super(owner, parent, name, callback, Registries.SOUND_EVENT, () -> SoundEvent.createFixedRangeEvent(Identifier.fromNamespaceAndPath(owner.getModid(), name), fix));
+public class SoundEventBuilder<P> extends AbstractSoundEventBuilder<P, SoundEventBuilder<P>> {
+    public SoundEventBuilder(
+        AbstractRegistrum<?> owner,
+        P parent,
+        String name,
+        BuilderCallback callback
+    ) {
+        super(owner, parent, name, callback);
     }
 
-    @Override
-    public SoundEventEntry register() {
-        return (SoundEventEntry) super.register();
-    }
-
-    @Override
-    protected SoundEventEntry createEntryWrapper(DeferredHolder<SoundEvent, SoundEvent> delegate) {
-        return new SoundEventEntry(getOwner(), delegate);
+    public SoundEventBuilder(
+        AbstractRegistrum<?> owner,
+        P parent,
+        String name,
+        BuilderCallback callback,
+        float fix
+    ) {
+        super(owner, parent, name, callback, fix);
     }
 }
