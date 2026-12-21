@@ -26,35 +26,21 @@ package dev.anvilcraft.lib.v2.registrum.builders.self;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
 import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
-import dev.anvilcraft.lib.v2.registrum.builders.SelfBuilder;
-import dev.anvilcraft.lib.v2.registrum.util.entry.SoundEventEntry;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.sounds.SoundEvent;
-import net.neoforged.neoforge.registries.DeferredHolder;
 
-public class SoundEventBuilder<P> extends SelfBuilder<SoundEvent, P, SoundEventBuilder<P>> {
+public class SoundEventBuilder<P>
+    extends AbstractSoundEventBuilder<P, SoundEventBuilder<P>> {
     public SoundEventBuilder(AbstractRegistrum<?> owner,
                              P parent,
                              String name,
                              BuilderCallback callback) {
-        super(owner, parent, name, callback, Registries.SOUND_EVENT, () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(owner.getModid(), name)));
+        super(owner, parent, name, callback);
     }
+
     public SoundEventBuilder(AbstractRegistrum<?> owner,
                              P parent,
                              String name,
                              BuilderCallback callback,
                              float fix) {
-        super(owner, parent, name, callback, Registries.SOUND_EVENT, () -> SoundEvent.createFixedRangeEvent(ResourceLocation.fromNamespaceAndPath(owner.getModid(), name), fix));
-    }
-
-    @Override
-    public SoundEventEntry register() {
-        return (SoundEventEntry) super.register();
-    }
-
-    @Override
-    protected SoundEventEntry createEntryWrapper(DeferredHolder<SoundEvent, SoundEvent> delegate) {
-        return new SoundEventEntry(getOwner(), delegate);
+        super(owner, parent, name, callback, fix);
     }
 }

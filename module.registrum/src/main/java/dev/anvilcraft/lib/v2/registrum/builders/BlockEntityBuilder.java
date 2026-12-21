@@ -14,30 +14,15 @@
 package dev.anvilcraft.lib.v2.registrum.builders;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
-import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
-import dev.anvilcraft.lib.v2.registrum.util.RegistrumDistExecutor;
-import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntityEntry;
-import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.registries.DeferredHolder;
-
-import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.function.Function;
-import javax.annotation.Nullable;
 
 /**
  * A builder for block entities, allows for customization of the valid blocks.
@@ -46,8 +31,7 @@ import javax.annotation.Nullable;
  * @param <P> Parent object type
  */
 public class BlockEntityBuilder<T extends BlockEntity, P>
-    extends AbstractBuilder<BlockEntityType<?>, BlockEntityType<T>, P, BlockEntityBuilder<T, P>> {
-
+    extends AbstractBlockEntityBuilder<T, P, BlockEntityBuilder<T, P>> {
     public interface BlockEntityFactory<T extends BlockEntity> {
 
         public T create(BlockEntityType<T> type, BlockPos pos, BlockState state);
@@ -78,11 +62,6 @@ public class BlockEntityBuilder<T extends BlockEntity, P>
         return new BlockEntityBuilder<>(owner, parent, name, callback, factory);
     }
 
-    private final BlockEntityFactory<T> factory;
-    private final Set<NonNullSupplier<? extends Block>> validBlocks = new HashSet<>();
-    @Nullable
-    private NonNullSupplier<NonNullFunction<BlockEntityRendererProvider.Context, BlockEntityRenderer<? super T>>> renderer;
-
     protected BlockEntityBuilder(
         AbstractRegistrum<?> owner,
         P parent,
@@ -90,77 +69,22 @@ public class BlockEntityBuilder<T extends BlockEntity, P>
         BuilderCallback callback,
         BlockEntityFactory<T> factory
     ) {
-        super(owner, parent, name, callback, Registries.BLOCK_ENTITY_TYPE);
-        this.factory = factory;
+        super(owner, parent, name, callback, factory);
     }
 
-    /**
-     * Add a valid block for this block entity.
-     *
-     * @param block A supplier for the block to add at registration time
-     * @return this {@link BlockEntityBuilder}
-     */
+    @Override
     public BlockEntityBuilder<T, P> validBlock(NonNullSupplier<? extends Block> block) {
-        validBlocks.add(block);
-        return this;
+        return super.validBlock(block);
     }
 
-    /**
-     * Add valid blocks for this block entity.
-     *
-     * @param blocks An array of suppliers for the block to add at registration time
-     * @return this {@link BlockEntityBuilder}
-     */
+    @Override
     @SafeVarargs
     public final BlockEntityBuilder<T, P> validBlocks(NonNullSupplier<? extends Block>... blocks) {
-        Arrays.stream(blocks).forEach(this::validBlock);
-        return this;
+        return super.validBlocks(blocks);
     }
 
-    /**
-     * Register an {@link BlockEntityRenderer} for this block entity.
-     * <p>
-     *
-     * @param renderer A (server safe) supplier to an {@link Function} that will provide this block entity's renderer given the renderer dispatcher
-     * @return this {@link BlockEntityBuilder}
-     * @apiNote This requires the {@link Class} of the block entity object, which can only be gotten by inspecting an instance of it. Thus, the entity will be constructed to register the renderer.
-     */
+    @Override
     public BlockEntityBuilder<T, P> renderer(NonNullSupplier<NonNullFunction<BlockEntityRendererProvider.Context, BlockEntityRenderer<? super T>>> renderer) {
-        if (this.renderer == null) { // First call only
-            RegistrumDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerRenderer);
-        }
-        this.renderer = renderer;
-        return this;
-    }
-
-    protected void registerRenderer() {
-        OneTimeEventReceiver.addModListener(
-            getOwner(), FMLClientSetupEvent.class, $ -> {
-                var renderer = this.renderer;
-                if (renderer != null) {
-                    BlockEntityRenderers.register(getEntry(), renderer.get()::apply);
-                }
-            }
-        );
-    }
-
-    @Override
-    protected BlockEntityType<T> createEntry() {
-        BlockEntityFactory<T> factory = this.factory;
-        final var supplier = asSupplier();
-        return new BlockEntityType<>(
-            (pos, state) -> factory.create(supplier.get(), pos, state),
-            validBlocks.stream().map(NonNullSupplier::get).toArray(Block[]::new)
-        );
-    }
-
-    @Override
-    protected RegistryEntry<BlockEntityType<?>, BlockEntityType<T>> createEntryWrapper(DeferredHolder<BlockEntityType<?>, BlockEntityType<T>> delegate) {
-        return new BlockEntityEntry<>(getOwner(), delegate);
-    }
-
-    @Override
-    public BlockEntityEntry<T> register() {
-        return (BlockEntityEntry<T>) super.register();
+        return super.renderer(renderer);
     }
 }
