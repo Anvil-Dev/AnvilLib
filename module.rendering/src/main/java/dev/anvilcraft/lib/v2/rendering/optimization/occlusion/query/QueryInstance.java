@@ -98,7 +98,7 @@ public final class QueryInstance implements GpuReusableResource {
                 max.x - min.x,
                 max.y - min.y,
                 max.z - min.z
-            );
+        );
     }
 
     @Override
@@ -121,33 +121,33 @@ public final class QueryInstance implements GpuReusableResource {
 
     @Override
     public void close() {
-        if (!closed) {
+        if (!this.closed) {
             // nothing to close if we handle all lifecycle logic correct
             this.closed = true;
         }
     }
 
     public GpuBuffer vertexBuffer() {
-        return vertexBuffer;
+        return this.vertexBuffer;
     }
 
     public FullTransformsUbo transformsUbo() {
-        return transformsUbo;
+        return this.transformsUbo;
     }
 
     @Nullable
     public OcclusionKey key() {
-        return key;
+        return this.key;
     }
 
     @Nullable
     public GpuQueryObject queryObject() {
-        return queryObject;
+        return this.queryObject;
     }
 
     @Nullable
     public GpuBufferSlice uniform() {
-        return uniform;
+        return this.uniform;
     }
 
     public void uniform(GpuBufferSlice uniform) {
@@ -226,20 +226,17 @@ public final class QueryInstance implements GpuReusableResource {
             bufferBuilder.addVertex(x1, y0, z1);
             bufferBuilder.addVertex(x0, y0, z1);
 
-            MeshData orThrow = bufferBuilder.buildOrThrow();
+            try (MeshData orThrow = bufferBuilder.buildOrThrow()) {
+                if (vertexBuffer == null) {
+                    vertexBuffer = context.device.createBuffer(
+                        () -> "Gpu Occlusion Query Vertex Buffer",
+                        GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST,
+                        DEFAULT_VERTEX_BUFFER_SIZE
+                    );
+                }
 
-            if (vertexBuffer == null) {
-                vertexBuffer = context.device.createBuffer(
-                    () -> "Gpu Occlusion Query Vertex Buffer",
-                    GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST,
-                    DEFAULT_VERTEX_BUFFER_SIZE
-                );
+                context.commandEncoder.writeToBuffer(vertexBuffer.slice(), orThrow.vertexBuffer());
             }
-
-            context.commandEncoder.writeToBuffer(vertexBuffer.slice(), orThrow.vertexBuffer());
-
-            orThrow.close();
         }
-
     }
 }
