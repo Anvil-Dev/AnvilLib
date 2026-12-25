@@ -1,22 +1,16 @@
 package dev.anvilcraft.lib.v2.rendering.projection;
 
+import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderBuffers;
-import net.minecraft.client.renderer.StagedVertexBuffer;
-import dev.anvilcraft.lib.v2.rendering.foundation.FeatureGeometryCapture;
 import dev.anvilcraft.lib.v2.rendering.foundation.FeatureRendering;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.buffers.GpuBuffer;
-import java.util.Optional;
-import java.util.OptionalDouble;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
@@ -30,34 +24,42 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Reuses native entity render submission for both opaque previews and translucent projections. */
+/// 复用原版实体渲染提交流程，同时支持不透明预览与半透明投影。
 public final class ProjectionFeatures implements AutoCloseable {
     private boolean closed;
     private final SubmitNodeStorage nodes = new SubmitNodeStorage();
     private final GhostBuffers buffers = new GhostBuffers();
-    private final RenderBuffers renderBuffers = new RenderBuffers(1);
-    private final FeatureRenderDispatcher features;
     private final Map<BlockEntity, BlockEntityRenderState> states = new IdentityHashMap<>();
 
+    /// 创建一个新的投影特征绘制容器。
     public ProjectionFeatures() {
-        this.features = FeatureRendering.dispatcher(this.renderBuffers);
     }
 
+    /// 释放全部内部缓冲并清空状态。
     @Override
     public void close() {
-        if (this.closed) return;
+        if (this.closed) {
+            return;
+        }
         this.closed = true;
         this.buffers.close();
-        this.renderBuffers.close();
-        this.features.close();
         this.clear();
     }
 
+    /// 清空已缓存的渲染状态、提交节点与临时构建缓冲。
     public void clear() {
+        this.buffers.resetFrame();
         this.states.clear();
         FeatureRendering.clear(this.nodes);
     }
 
+    /// 绘制方块实体与实体的不透明预览或半透明投影。
+    ///
+    /// @param blockEntities 待绘制的方块实体列表
+    /// @param entities 待绘制的实体列表
+    /// @param pose 变换矩阵栈
+    /// @param camera 相机渲染状态
+    /// @param alpha 透明度（`0` 到 `255`）
     public void render(List<BlockEntity> blockEntities, List<Entity> entities, PoseStack pose, CameraRenderState camera, int alpha) {
         this.render(blockEntities, entities, pose, camera, alpha, false);
     }
@@ -70,32 +72,35 @@ public final class ProjectionFeatures implements AutoCloseable {
         this.buffers.reversed = pose.last().pose().determinant3x3() < 0;
         this.states.keySet().retainAll(blockEntities);
         var client = Minecraft.getInstance();
-        for (BlockEntity entity : blockEntities) {
-            BlockEntityRenderer renderer = client.getBlockEntityRenderDispatcher().getRenderer(entity);
-            if (renderer == null) continue;
-            BlockEntityRenderState state = this.states.computeIfAbsent(entity, ignored -> renderer.createRenderState());
-            renderer.extractRenderState(entity, state, 0, Vec3.ZERO, null);
-            state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
-            pose.pushPose();
-            try {
-                var pos = entity.getBlockPos();
-                pose.translate(pos.getX(), pos.getY(), pos.getZ());
-                renderer.submit(state, pose, this.nodes, camera);
-            } finally {
-                pose.popPose();
+        try {
+            for (BlockEntity entity : blockEntities) {
+                BlockEntityRenderer renderer = client.getBlockEntityRenderDispatcher().getRenderer(entity);
+                if (renderer == null) {
+                    continue;
+                }
+                BlockEntityRenderState state = this.states.computeIfAbsent(entity, ignored -> renderer.createRenderState());
+                renderer.extractRenderState(entity, state, 0, Vec3.ZERO, null);
+                state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+                pose.pushPose();
+                try {
+                    var pos = entity.getBlockPos();
+                    pose.translate(pos.getX(), pos.getY(), pos.getZ());
+                    renderer.submit(state, pose, this.nodes, camera);
+                } finally {
+                    pose.popPose();
+                }
             }
+            for (Entity entity : entities) {
+                var state = client.getEntityRenderDispatcher().extractEntity(entity, 0);
+                state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
+                client.getEntityRenderDispatcher().submit(state, camera, entity.getX(), entity.getY(), entity.getZ(), pose, this.nodes);
+            }
+            FeatureRendering.capture(this.nodes, this.buffers::getBuffer);
+            this.buffers.endBatch();
+        } finally {
+            this.buffers.resetFrame();
+            FeatureRendering.clear(this.nodes);
         }
-        for (Entity entity : entities) {
-            var state = client.getEntityRenderDispatcher().extractEntity(entity, 0);
-            state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
-            client.getEntityRenderDispatcher().submit(state, camera, entity.getX(), entity.getY(), entity.getZ(), pose, this.nodes);
-        }
-        try (FeatureGeometryCapture capture = new FeatureGeometryCapture(this.buffers::getBuffer);
-             var frame = this.features.prepareFrame(this.nodes)) {
-            // Feature preparation writes the same native geometry into opacity-aware buffers.
-        }
-        this.buffers.endBatch();
-        this.renderBuffers.endFrame();
     }
 
     private static final class GhostBuffers implements AutoCloseable {
@@ -109,23 +114,34 @@ public final class ProjectionFeatures implements AutoCloseable {
             RenderType type = this.alpha == 255 && !this.depthOnly ? original : ProjectionRenderTypes.ghost(original, this.depthOnly);
             var builder = this.builders.computeIfAbsent(type, key -> new BufferBuilder(
                 this.memory.computeIfAbsent(key, ignored -> new ByteBufferBuilder(1024)), key.primitiveTopology(), key.format()));
-            return this.alpha == 255 && !this.depthOnly ? builder : new ProjectionRenderer.GhostConsumer(builder, BlockPos.ZERO, this.alpha);
+            return this.alpha == 255 && !this.depthOnly
+                ? builder
+                : new ProjectionRenderer.GhostConsumer(builder, BlockPos.ZERO, this.alpha);
         }
 
         public void endBatch() {
-            var target = Minecraft.getInstance().gameRenderer.mainRenderTarget();
             for (var entry : this.builders.entrySet()) {
                 RenderType type = entry.getKey();
                 var mesh = entry.getValue().build();
-                if (mesh == null) continue;
+                if (mesh == null) {
+                    continue;
+                }
                 try (mesh) {
-                    if (this.reversed && type.pipeline().isCull()) ProjectionMesh.reverseWinding(mesh);
-                    if (type.sortOnUpload()) mesh.sortQuads(this.memory.get(type), RenderSystem.getProjectionType().vertexSorting());
+                    if (this.reversed && type.pipeline().isCull()) {
+                        ProjectionMesh.reverseWinding(mesh);
+                    }
+                    if (type.sortOnUpload()) {
+                        mesh.sortQuads(this.memory.get(type), RenderSystem.getProjectionType().vertexSorting());
+                    }
                     var device = RenderSystem.getDevice();
                     var state = mesh.drawState();
                     var sequential = RenderSystem.getSequentialBuffer(type.primitiveTopology());
                     sequential.getBuffer(state.indexCount());
-                    try (var vertices = device.createBuffer(() -> "Projection entity vertices", GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
+                    try (var vertices = device.createBuffer(
+                        () -> "Projection entity vertices",
+                        GpuBuffer.USAGE_VERTEX,
+                        mesh.vertexBuffer()
+                    );
                          var indices = mesh.indexBuffer() == null ? null : device.createBuffer(
                              () -> "Projection entity indices", GpuBuffer.USAGE_INDEX, mesh.indexBuffer())) {
                         var prepared = type.prepare();
@@ -134,8 +150,16 @@ public final class ProjectionFeatures implements AutoCloseable {
                             indices == null ? sequential.type() : state.indexType(), 0, 0, state.indexCount());
                     }
                 }
-                this.memory.get(type).clear();
             }
+        }
+
+        void resetFrame() {
+            this.builders.keySet().forEach(type -> {
+                ByteBufferBuilder builder = this.memory.get(type);
+                if (builder != null) {
+                    builder.clear();
+                }
+            });
             this.builders.clear();
         }
 

@@ -9,18 +9,20 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
-import org.jspecify.annotations.NullMarked;
 import lombok.Getter;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.NullMarked;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import javax.annotation.ParametersAreNonnullByDefault;
 
-/**
- * @author ZhuRuoLing
- */
+/// 按渲染类型缓存全部顶点的缓冲源，用于延迟上传至区块缓冲并在结束后统一释放。
+///
+/// @author ZhuRuoLing
 @ParametersAreNonnullByDefault
 @NullMarked
 @ApiStatus.Internal
@@ -32,75 +34,125 @@ public class FullyBufferedBufferSource implements AutoCloseable {
     @Getter
     private final Map<RenderType, MeshData.SortState> meshSorts = new HashMap<>();
 
-
     private ByteBufferBuilder getByteBuffer(RenderType renderType) {
-        return byteBuffers.computeIfAbsent(renderType, _ -> new ByteBufferBuilder(786432));
+        return this.byteBuffers.computeIfAbsent(renderType, _ -> new ByteBufferBuilder(786432));
     }
 
+    /// 获取指定渲染类型对应的顶点构建器。
+    ///
+    /// @param renderType 渲染类型
+    /// @return 顶点输出对象
     public VertexConsumer getBuffer(RenderType renderType) {
-        return bufferBuilders.computeIfAbsent(
+        return this.bufferBuilders.computeIfAbsent(
             renderType,
             it -> new BufferBuilder(
-                getByteBuffer(renderType),
+                this.getByteBuffer(renderType),
                 it.primitiveTopology(),
                 it.format()
             )
         );
     }
 
+    /// 判断当前缓冲源是否没有写入任何顶点数据。
+    ///
+    /// @return 无有效顶点时返回 `true`
     public boolean isEmpty() {
-        return bufferBuilders.values().stream().noneMatch(it -> it.vertices > 0);
+        return this.bufferBuilders.values().stream().noneMatch(it -> it.vertices > 0);
     }
 
+    /// 返回包含有效顶点数据的渲染类型集合。
+    ///
+    /// @return 活跃渲染类型集合
+    public Set<RenderType> getActiveRenderTypes() {
+        Set<RenderType> active = new HashSet<>();
+        for (Map.Entry<RenderType, BufferBuilder> entry : this.bufferBuilders.entrySet()) {
+            if (entry.getValue().vertices > 0) {
+                active.add(entry.getKey());
+            }
+        }
+        return active;
+    }
+
+    /// 兼容空实现，保留统一调用入口。
+    ///
+    /// @param renderType 渲染类型
     public void endBatch(RenderType renderType) {
     }
 
-    public void endLastBatch() {
-    }
-
+    /// 兼容空实现，保留统一调用入口。
     public void endBatch() {
     }
 
+    /// 兼容空实现，保留统一调用入口。
+    public void endLastBatch() {
+    }
+
+    /// 提交各有效渲染层的上传动作，并立即释放零顶点渲染层的缓冲。
+    ///
+    /// @param host 目标缓冲宿主
     public void upload(VertexBufferHost host) {
-        for (RenderType renderType : java.util.List.copyOf(bufferBuilders.keySet())) {
-            host.acceptUploadAction(() -> uploadNow(host, renderType));
+        for (RenderType renderType : java.util.List.copyOf(this.bufferBuilders.keySet())) {
+            BufferBuilder builder = this.bufferBuilders.get(renderType);
+            if (builder == null || builder.vertices <= 0) {
+                this.close(renderType);
+                continue;
+            }
+            host.acceptUploadAction(() -> this.uploadNow(host, renderType));
         }
     }
 
     @SuppressWarnings("resource")
     private void uploadNow(VertexBufferHost host, RenderType renderType) {
-        BufferBuilder bufferBuilder = bufferBuilders.get(renderType);
-        ByteBufferBuilder byteBuffer = byteBuffers.get(renderType);
-        int compiledVertices = bufferBuilder.vertices * bufferBuilder.format.getVertexSize();
-        if (compiledVertices >= 0) {
-            MeshData mesh = bufferBuilder.build();
-            indexCountMap.put(renderType, bufferBuilder.primitiveTopology.indexCount(bufferBuilder.vertices));
-            if (mesh != null) {
-                if (renderType.sortOnUpload()) {
-                    MeshData.SortState sortState = mesh.sortQuads(
-                        host.getSortingByteBufferBuilder(renderType),
-                        ProjectionType.PERSPECTIVE.vertexSorting()
-                    );
-
-                    meshSorts.put(renderType, sortState);
-                }
-
-                GpuBuffer vertexBuffer = host.getVertexBuffer(renderType, compiledVertices);
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(vertexBuffer.slice(), mesh.vertexBuffer());
-                mesh.close();
+        BufferBuilder bufferBuilder = this.bufferBuilders.remove(renderType);
+        ByteBufferBuilder byteBuffer = this.byteBuffers.remove(renderType);
+        if (bufferBuilder == null || byteBuffer == null) {
+            if (byteBuffer != null) {
+                byteBuffer.close();
             }
+            return;
         }
-        byteBuffer.close();
-        bufferBuilders.remove(renderType);
-        byteBuffers.remove(renderType);
+        try {
+            int compiledVertices = bufferBuilder.vertices * bufferBuilder.format.getVertexSize();
+            if (compiledVertices > 0) {
+                try (MeshData mesh = bufferBuilder.build()) {
+                    this.indexCountMap.put(renderType, bufferBuilder.primitiveTopology.indexCount(bufferBuilder.vertices));
+                    if (mesh != null) {
+                        if (renderType.sortOnUpload()) {
+                            MeshData.SortState sortState = mesh.sortQuads(
+                                host.getSortingByteBufferBuilder(renderType),
+                                ProjectionType.PERSPECTIVE.vertexSorting()
+                            );
+
+                            this.meshSorts.put(renderType, sortState);
+                        }
+
+                        GpuBuffer vertexBuffer = host.getVertexBuffer(renderType, compiledVertices);
+                        RenderSystem.getDevice().createCommandEncoder().writeToBuffer(vertexBuffer.slice(), mesh.vertexBuffer());
+                    }
+                }
+            }
+        } finally {
+            byteBuffer.close();
+        }
     }
 
+    /// 释放并移除指定渲染类型对应的缓冲。
+    ///
+    /// @param renderType 渲染类型
     public void close(RenderType renderType) {
-        ByteBufferBuilder builder = byteBuffers.get(renderType);
-        builder.close();
+        this.bufferBuilders.remove(renderType);
+        ByteBufferBuilder builder = this.byteBuffers.remove(renderType);
+        if (builder != null) {
+            builder.close();
+        }
     }
 
+    /// 释放全部尚未关闭的堆外缓冲并清空内部映射。
     public void close() {
-        byteBuffers.keySet().forEach(this::close);
+        for (ByteBufferBuilder builder : this.byteBuffers.values()) {
+            builder.close();
+        }
+        this.byteBuffers.clear();
+        this.bufferBuilders.clear();
     }
 }
