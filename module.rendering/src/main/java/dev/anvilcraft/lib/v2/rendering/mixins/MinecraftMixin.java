@@ -7,6 +7,7 @@ import dev.anvilcraft.lib.v2.rendering.ALRPostEffects;
 import dev.anvilcraft.lib.v2.rendering.cachedber.pipeline.CachedBlockEntityRenderingPipeline;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRHICapabilities;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.ALRComputeCapabilities;
+import dev.anvilcraft.lib.v2.rendering.foundation.FeatureRendering;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.main.GameConfig;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -51,20 +52,6 @@ public class MinecraftMixin {
         if (ALRPostEffects.getBloomPostEffect() != null) ALROptimizations.getOcclusionCuller().beforeExtract();
     }
 
-//    @Inject(
-//        method = "resizeGui",
-//        at = @At("RETURN")
-//    )
-//    private void onResizeGui(CallbackInfo ci) {
-//        BloomPostEffect bloomPostEffect = ALRPostEffects.getBloomPostEffect();
-//        if (bloomPostEffect != null) {
-//            bloomPostEffect.resize(
-//                this.window.getWidth(),
-//                this.window.getHeight()
-//            );
-//        }
-//    }
-
     @Inject(
         method = "updateLevelInEngines(Lnet/minecraft/client/multiplayer/ClientLevel;Z)V",
         at = @At("RETURN")
@@ -72,9 +59,15 @@ public class MinecraftMixin {
     private void onUpdateLevel(ClientLevel level, boolean stopSound, CallbackInfo ci) {
         CachedBlockEntityRenderingPipeline.updateLevel(level);
     }
+
     @Inject(method = "close", at = @At("HEAD"))
     private void anvillib$closeRendering(CallbackInfo ci) {
+        FeatureRendering.closeSharedCapture();
         ALRPostEffects.close();
+        var cachedPipeline = CachedBlockEntityRenderingPipeline.getInstance();
+        if (cachedPipeline != null) {
+            cachedPipeline.releaseBuffers();
+        }
     }
 
 }
