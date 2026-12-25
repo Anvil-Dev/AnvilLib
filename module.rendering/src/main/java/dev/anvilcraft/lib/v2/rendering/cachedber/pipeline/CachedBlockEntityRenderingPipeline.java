@@ -104,7 +104,7 @@ public class CachedBlockEntityRenderingPipeline {
         this.level = level;
     }
 
-    /// 执行待处理的编译与上传任务，并在全部上传结束或管线失效时释放待回收的缓冲源。
+    /// 执行待处理的编译与上传任务，并在上传结束或异常时清空剩余上传任务并释放待回收的缓冲源。
     public void runTasks() {
         try {
             while (!this.pendingCompiles.isEmpty() && this.valid) {
@@ -116,9 +116,8 @@ public class CachedBlockEntityRenderingPipeline {
                     this.pendingUploads.poll().run();
                 }
             } finally {
-                if (this.pendingUploads.isEmpty() || !this.valid) {
-                    this.closePendingBufferSources();
-                }
+                this.pendingUploads.clear();
+                this.closePendingBufferSources();
             }
         }
     }

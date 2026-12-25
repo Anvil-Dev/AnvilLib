@@ -448,6 +448,7 @@ public class CachedRenderingChunk implements VertexBufferHost {
     }
 
     void onRebuildEmpty() {
+        this.blockEntities.removeIf(BlockEntity::isRemoved);
         if (this.blockEntities.isEmpty()) {
             this.pipeline.removeEmptyChunk(this);
         }
