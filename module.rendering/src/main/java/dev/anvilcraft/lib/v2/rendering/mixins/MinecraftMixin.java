@@ -10,7 +10,6 @@ import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.compute.ALRComputeCapab
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.main.GameConfig;
 import net.minecraft.client.multiplayer.ClientLevel;
-import org.lwjgl.opengl.GL46;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -51,25 +50,19 @@ public class MinecraftMixin {
         ALROptimizations.getOcclusionCuller().beforeExtract();
     }
 
-//    @Inject(
-//        method = "resizeGui",
-//        at = @At("RETURN")
-//    )
-//    private void onResizeGui(CallbackInfo ci) {
-//        BloomPostEffect bloomPostEffect = ALRPostEffects.getBloomPostEffect();
-//        if (bloomPostEffect != null) {
-//            bloomPostEffect.resize(
-//                this.window.getWidth(),
-//                this.window.getHeight()
-//            );
-//        }
-//    }
-
     @Inject(
         method = "updateLevelInEngines(Lnet/minecraft/client/multiplayer/ClientLevel;Z)V",
         at = @At("RETURN")
     )
     private void onUpdateLevel(ClientLevel level, boolean stopSound, CallbackInfo ci) {
         CachedBlockEntityRenderingPipeline.updateLevel(level);
+    }
+
+    @Inject(method = "close", at = @At("HEAD"))
+    private void anvillib$closeRendering(CallbackInfo ci) {
+        var cachedPipeline = CachedBlockEntityRenderingPipeline.getInstance();
+        if (cachedPipeline != null) {
+            cachedPipeline.releaseBuffers();
+        }
     }
 }

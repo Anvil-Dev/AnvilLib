@@ -13,6 +13,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix4fc;
 
+/// 后处理效果静态入口，管理泛光与故障后处理实例。
 @Slf4j
 @EventBusSubscriber
 public class ALRPostEffects {
@@ -21,25 +22,31 @@ public class ALRPostEffects {
     @Getter
     private static GlitchPostEffect glitchPostEffect;
 
+    /// 创建并缓存泛光与故障后处理效果实例。
     public static void createPostEffects() {
         bloomPostEffect = new BloomPostEffect();
         glitchPostEffect = new GlitchPostEffect();
     }
 
+    /// 使用临时特征渲染分发器执行泛光渲染并在结束后释放其资源。
+    ///
+    /// @param mvMat 模型视图矩阵
     public static void runBloomDraws(Matrix4fc mvMat) {
-        try {
-            Minecraft minecraft = Minecraft.getInstance();
-            RenderBuffers renderBuffers = minecraft.renderBuffers();
-            FeatureRenderDispatcher frd = new FeatureRenderDispatcher(
-                bloomPostEffect.getSubmitNodeStorage(),
-                minecraft.getModelManager(),
-                renderBuffers.bufferSource(),
-                minecraft.getAtlasManager(),
-                renderBuffers.outlineBufferSource(),
-                renderBuffers.crumblingBufferSource(),
-                minecraft.font,
-                minecraft.gameRenderer.getGameRenderState()
-            );
+        if (bloomPostEffect == null) {
+            return;
+        }
+        Minecraft minecraft = Minecraft.getInstance();
+        RenderBuffers renderBuffers = minecraft.renderBuffers();
+        try (FeatureRenderDispatcher frd = new FeatureRenderDispatcher(
+            bloomPostEffect.getSubmitNodeStorage(),
+            minecraft.getModelManager(),
+            renderBuffers.bufferSource(),
+            minecraft.getAtlasManager(),
+            renderBuffers.outlineBufferSource(),
+            renderBuffers.crumblingBufferSource(),
+            minecraft.font,
+            minecraft.gameRenderer.getGameRenderState()
+        )) {
             bloomPostEffect.runBloomDraws(mvMat, frd);
         } catch (Exception e) {
             log.error("runBloomDraws boom!", e);
