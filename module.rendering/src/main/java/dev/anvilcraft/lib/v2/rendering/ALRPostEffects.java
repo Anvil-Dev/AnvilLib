@@ -53,10 +53,13 @@ public class ALRPostEffects {
         bloomRenderBuffers = null;
         bloomPostEffect = null;
         glitchPostEffect = null;
-        if (dispatcher != null) {
-            dispatcher.close();
+        try {
+            if (dispatcher != null) {
+                dispatcher.close();
+            }
+        } finally {
+            FeatureRendering.closeFeatureBuffers(buffers);
         }
-        FeatureRendering.closeFeatureBuffers(buffers);
     }
 
     @ApiStatus.Internal
