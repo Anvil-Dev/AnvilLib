@@ -2,9 +2,11 @@ package dev.anvilcraft.lib.v2.rendering.cachedber.pipeline;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.anvilcraft.lib.v2.rendering.cachedber.renderer.CachedBlockEntityRenderDispatcher;
+import dev.anvilcraft.lib.v2.rendering.foundation.buffers.FullyBufferedBufferSource;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import net.minecraft.client.renderer.oit.OitStage;
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -19,21 +21,26 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL46;
 
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 /**
  * @author ZhuRuoLing
  */
+@Slf4j
 @SuppressWarnings("unused")
 @EventBusSubscriber(Dist.CLIENT)
 public class CachedBlockEntityRenderingPipeline {
@@ -43,6 +50,7 @@ public class CachedBlockEntityRenderingPipeline {
     private final ClientLevel level;
     private final Queue<Runnable> pendingCompiles = new ArrayDeque<>();
     private final Queue<Runnable> pendingUploads = new ArrayDeque<>();
+    private final Set<FullyBufferedBufferSource> pendingBufferSources = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<ChunkPos, CachedRenderingChunk> chunks = new HashMap<>();
     @Getter
     private boolean valid = true;
@@ -88,12 +96,36 @@ public class CachedBlockEntityRenderingPipeline {
     }
 
     public void runTasks() {
-        while (!pendingCompiles.isEmpty() && valid) {
-            pendingCompiles.poll().run();
+        try {
+            while (!pendingCompiles.isEmpty() && valid) {
+                pendingCompiles.poll().run();
+            }
+        } finally {
+            try {
+                while (!pendingUploads.isEmpty() && valid) {
+                    pendingUploads.poll().run();
+                }
+            } finally {
+                if (pendingUploads.isEmpty() || !valid) {
+                    closePendingBufferSources();
+                }
+            }
         }
-        while (!pendingUploads.isEmpty() && valid) {
-            pendingUploads.poll().run();
+    }
+
+    void trackPendingBufferSource(FullyBufferedBufferSource bufferSource) {
+        pendingBufferSources.add(bufferSource);
+    }
+
+    private void closePendingBufferSources() {
+        for (FullyBufferedBufferSource bufferSource : pendingBufferSources) {
+            try {
+                bufferSource.close();
+            } catch (RuntimeException exception) {
+                log.error("Failed to close pending cached block entity buffer source", exception);
+            }
         }
+        pendingBufferSources.clear();
     }
 
     /**
@@ -119,9 +151,14 @@ public class CachedBlockEntityRenderingPipeline {
      * @param be The removed {@link BlockEntity}
      */
     public void blockRemoved(BlockEntity be) {
-        if (!CachedBlockEntityRenderDispatcher.INSTANCE.hasRenderer(be)) return;
+        if (!CachedBlockEntityRenderDispatcher.INSTANCE.hasRenderer(be)) {
+            return;
+        }
         ChunkPos chunkPos = ChunkPos.containing(be.getBlockPos());
-        getRenderRegion(chunkPos).blockRemoved(be);
+        CachedRenderingChunk chunk = chunks.get(chunkPos);
+        if (chunk != null) {
+            chunk.blockRemoved(be);
+        }
     }
 
     public void update(BlockEntity be) {
@@ -134,8 +171,17 @@ public class CachedBlockEntityRenderingPipeline {
      * @param be The updated {@link BlockEntity}
      */
     public void update(BlockEntity be, boolean forced) {
-        if (!CachedBlockEntityRenderDispatcher.INSTANCE.hasRenderer(be)) return;
+        if (!CachedBlockEntityRenderDispatcher.INSTANCE.hasRenderer(be)) {
+            return;
+        }
         ChunkPos chunkPos = ChunkPos.containing(be.getBlockPos());
+        if (be.isRemoved()) {
+            CachedRenderingChunk chunk = chunks.get(chunkPos);
+            if (chunk != null) {
+                chunk.update(be, forced);
+            }
+            return;
+        }
         getRenderRegion(chunkPos).update(be, forced);
     }
 
@@ -147,12 +193,30 @@ public class CachedBlockEntityRenderingPipeline {
         pendingCompiles.add(task);
     }
 
+    void removeEmptyChunk(CachedRenderingChunk chunk) {
+        if (chunks.get(chunk.getChunkPos()) == chunk && chunk.getBlockEntities().isEmpty()) {
+            chunks.remove(chunk.getChunkPos());
+            chunk.releaseBuffers();
+        }
+    }
+
+    private void unloadChunk(ChunkPos chunkPos) {
+        CachedRenderingChunk chunk = chunks.remove(chunkPos);
+        if (chunk != null) {
+            chunk.releaseBuffers();
+        }
+    }
+
     /**
      * Releases all buffers in use and mark current pipeline instance as invalid.
      */
     public void releaseBuffers() {
-        chunks.values().forEach(CachedRenderingChunk::releaseBuffers);
         valid = false;
+        pendingCompiles.clear();
+        pendingUploads.clear();
+        closePendingBufferSources();
+        chunks.values().forEach(CachedRenderingChunk::releaseBuffers);
+        chunks.clear();
     }
 
     public void render(Frustum frustum, boolean translucent) {
@@ -194,7 +258,10 @@ public class CachedBlockEntityRenderingPipeline {
     }
 
     public void forcedUpdate(BlockPos pos) {
-        getRenderRegion(ChunkPos.containing(pos)).forcedUpdate();
+        CachedRenderingChunk chunk = chunks.get(ChunkPos.containing(pos));
+        if (chunk != null) {
+            chunk.forcedUpdate();
+        }
     }
 
     @ApiStatus.Internal
@@ -214,6 +281,14 @@ public class CachedBlockEntityRenderingPipeline {
     public static void on(RenderFrameEvent.Pre event) {
         if (instance != null) {
             instance.handleIntegration();
+        }
+    }
+
+    @ApiStatus.Internal
+    @SubscribeEvent
+    public static void on(ChunkEvent.Unload event) {
+        if (instance != null && event.getLevel() == instance.level) {
+            instance.unloadChunk(event.getChunk().getPos());
         }
     }
 

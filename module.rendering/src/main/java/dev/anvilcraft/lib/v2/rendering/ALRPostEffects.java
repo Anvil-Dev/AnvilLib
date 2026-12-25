@@ -28,7 +28,7 @@ public class ALRPostEffects {
     public static void createPostEffects() {
         bloomPostEffect = new BloomPostEffect();
         glitchPostEffect = new GlitchPostEffect();
-        bloomBuffers = new RenderBuffers(1);
+        bloomBuffers = FeatureRendering.createFeatureBuffers();
         bloomDispatcher = FeatureRendering.dispatcher(bloomBuffers);
     }
 
@@ -41,10 +41,24 @@ public class ALRPostEffects {
     }
 
     public static void close() {
-        if (bloomDispatcher != null) bloomDispatcher.close();
-        if (bloomBuffers != null) bloomBuffers.close();
-        if (bloomPostEffect != null) bloomPostEffect.close();
-        if (glitchPostEffect != null) glitchPostEffect.close();
+        FeatureRenderDispatcher dispatcher = bloomDispatcher;
+        RenderBuffers buffers = bloomBuffers;
+        BloomPostEffect bloom = bloomPostEffect;
+        GlitchPostEffect glitch = glitchPostEffect;
+        bloomDispatcher = null;
+        bloomBuffers = null;
+        bloomPostEffect = null;
+        glitchPostEffect = null;
+        if (dispatcher != null) {
+            dispatcher.close();
+        }
+        FeatureRendering.closeFeatureBuffers(buffers);
+        if (bloom != null) {
+            bloom.close();
+        }
+        if (glitch != null) {
+            glitch.close();
+        }
     }
 
     @ApiStatus.Internal

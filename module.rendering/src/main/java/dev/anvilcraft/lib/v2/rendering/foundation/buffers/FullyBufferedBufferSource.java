@@ -16,7 +16,9 @@ import org.jetbrains.annotations.ApiStatus;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author ZhuRuoLing
@@ -52,6 +54,16 @@ public class FullyBufferedBufferSource implements AutoCloseable {
         return bufferBuilders.values().stream().noneMatch(it -> it.vertices > 0);
     }
 
+    public Set<RenderType> getActiveRenderTypes() {
+        Set<RenderType> active = new HashSet<>();
+        for (Map.Entry<RenderType, BufferBuilder> entry : bufferBuilders.entrySet()) {
+            if (entry.getValue().vertices > 0) {
+                active.add(entry.getKey());
+            }
+        }
+        return active;
+    }
+
     public void endBatch(RenderType renderType) {
     }
 
@@ -63,48 +75,67 @@ public class FullyBufferedBufferSource implements AutoCloseable {
 
     public void upload(VertexBufferHost host) {
         for (RenderType renderType : java.util.List.copyOf(bufferBuilders.keySet())) {
+            BufferBuilder builder = bufferBuilders.get(renderType);
+            if (builder == null || builder.vertices <= 0) {
+                close(renderType);
+                continue;
+            }
             host.acceptUploadAction(() -> uploadNow(host, renderType));
         }
     }
 
     @SuppressWarnings("resource")
     private void uploadNow(VertexBufferHost host, RenderType renderType) {
-        BufferBuilder bufferBuilder = bufferBuilders.get(renderType);
-        ByteBufferBuilder byteBuffer = byteBuffers.get(renderType);
-        int compiledVertices = bufferBuilder.vertices * bufferBuilder.format.getVertexSize();
-        if (compiledVertices >= 0) {
-            MeshData mesh = bufferBuilder.build();
-            indexCountMap.put(renderType, bufferBuilder.primitiveTopology.indexCount(bufferBuilder.vertices));
-            if (mesh != null) {
-                if (renderType.sortOnUpload()
-                    && mesh.drawState().primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS) {
-                    var centroids = new com.mojang.blaze3d.vertex.CompactVectorArray(mesh.drawState().vertexCount() / 4);
-                    MeshData.decodeQuadCentroids(
-                        mesh.vertexBuffer(),
-                        mesh.drawState().vertexCount(),
-                        renderType.format(),
-                        centroids,
-                        0
-                    );
-                    meshSorts.put(renderType, new MeshData.SortState(centroids, mesh.drawState().indexType()));
-                }
-
-                GpuBuffer vertexBuffer = host.getVertexBuffer(renderType, compiledVertices);
-                RenderSystem.getDevice().createCommandEncoder().writeToBuffer(vertexBuffer.slice(), mesh.vertexBuffer());
-                mesh.close();
+        BufferBuilder bufferBuilder = bufferBuilders.remove(renderType);
+        ByteBufferBuilder byteBuffer = byteBuffers.remove(renderType);
+        if (bufferBuilder == null || byteBuffer == null) {
+            if (byteBuffer != null) {
+                byteBuffer.close();
             }
+            return;
         }
-        byteBuffer.close();
-        bufferBuilders.remove(renderType);
-        byteBuffers.remove(renderType);
+        try {
+            int compiledVertices = bufferBuilder.vertices * bufferBuilder.format.getVertexSize();
+            if (compiledVertices > 0) {
+                try (MeshData mesh = bufferBuilder.build()) {
+                    indexCountMap.put(renderType, bufferBuilder.primitiveTopology.indexCount(bufferBuilder.vertices));
+                    if (mesh != null) {
+                        if (renderType.sortOnUpload()
+                            && mesh.drawState().primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS) {
+                            var centroids = new com.mojang.blaze3d.vertex.CompactVectorArray(mesh.drawState().vertexCount() / 4);
+                            MeshData.decodeQuadCentroids(
+                                mesh.vertexBuffer(),
+                                mesh.drawState().vertexCount(),
+                                renderType.format(),
+                                centroids,
+                                0
+                            );
+                            meshSorts.put(renderType, new MeshData.SortState(centroids, mesh.drawState().indexType()));
+                        }
+
+                        GpuBuffer vertexBuffer = host.getVertexBuffer(renderType, compiledVertices);
+                        RenderSystem.getDevice().createCommandEncoder().writeToBuffer(vertexBuffer.slice(), mesh.vertexBuffer());
+                    }
+                }
+            }
+        } finally {
+            byteBuffer.close();
+        }
     }
 
     public void close(RenderType renderType) {
-        ByteBufferBuilder builder = byteBuffers.get(renderType);
-        builder.close();
+        bufferBuilders.remove(renderType);
+        ByteBufferBuilder builder = byteBuffers.remove(renderType);
+        if (builder != null) {
+            builder.close();
+        }
     }
 
     public void close() {
-        byteBuffers.keySet().forEach(this::close);
+        for (ByteBufferBuilder builder : byteBuffers.values()) {
+            builder.close();
+        }
+        byteBuffers.clear();
+        bufferBuilders.clear();
     }
 }

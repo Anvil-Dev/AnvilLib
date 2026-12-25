@@ -9,14 +9,11 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import dev.anvilcraft.lib.v2.rendering.foundation.FeatureGeometryCapture;
 import dev.anvilcraft.lib.v2.rendering.foundation.FeatureRendering;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderBuffers;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.BlockPos;
@@ -38,29 +35,27 @@ public final class ProjectionFeatures implements AutoCloseable {
     private boolean closed;
     private final SubmitNodeStorage nodes = new SubmitNodeStorage();
     private final Storage standalone = new Storage();
-    private final RenderBuffers renderBuffers = new RenderBuffers(1);
-    private final FeatureRenderDispatcher features;
     private final Map<BlockEntity, BlockEntityRenderState> states = new IdentityHashMap<>();
     private final Map<RenderType, ByteBufferBuilder> memory = new LinkedHashMap<>();
     private final Map<RenderType, BufferBuilder> builders = new LinkedHashMap<>();
 
     public ProjectionFeatures() {
-        this.features = FeatureRendering.dispatcher(this.renderBuffers);
     }
 
     @Override
     public void close() {
-        if (this.closed) return;
+        if (this.closed) {
+            return;
+        }
         this.closed = true;
         this.clear();
-        this.renderBuffers.close();
-        this.features.close();
     }
 
     public void clear() {
         this.standalone.close();
         this.memory.values().forEach(ByteBufferBuilder::close);
         this.memory.clear();
+        this.builders.clear();
         this.states.clear();
         FeatureRendering.clear(this.nodes);
     }
@@ -77,16 +72,17 @@ public final class ProjectionFeatures implements AutoCloseable {
         boolean reversed = pose.last().pose().determinant3x3() < 0;
         try {
             this.submit(blockEntities, entities, pose, camera);
-            try (var capture = new FeatureGeometryCapture(type -> this.getBuffer(type, alpha));
-                 var frame = this.features.prepareFrame(this.nodes)) {
-                // Capture once so animated features use identical geometry in both passes.
-            }
+            FeatureRendering.capture(this.nodes, type -> this.getBuffer(type, alpha));
             this.endBatch(alpha, reversed, storage, depth, color);
         } finally {
-            this.builders.keySet().forEach(type -> this.memory.get(type).clear());
+            this.builders.keySet().forEach(type -> {
+                ByteBufferBuilder builder = this.memory.get(type);
+                if (builder != null) {
+                    builder.clear();
+                }
+            });
             this.builders.clear();
             FeatureRendering.clear(this.nodes);
-            this.renderBuffers.endFrame();
         }
     }
 

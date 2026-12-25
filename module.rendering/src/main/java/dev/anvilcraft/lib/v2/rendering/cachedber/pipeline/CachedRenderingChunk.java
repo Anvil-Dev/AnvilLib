@@ -15,6 +15,7 @@ import java.util.Optional;
 import dev.anvilcraft.lib.v2.rendering.ALRPostEffects;
 import dev.anvilcraft.lib.v2.rendering.extension.ALRRenderTypeExtension;
 import dev.anvilcraft.lib.v2.rendering.foundation.ALRMeshSorting;
+import dev.anvilcraft.lib.v2.rendering.foundation.buffers.FullyBufferedBufferSource;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.VertexBufferHost;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
@@ -87,6 +88,24 @@ public class CachedRenderingChunk implements VertexBufferHost {
         );
     }
 
+    private void scheduleRebuild() {
+        if (this.lastRebuildTask != null) {
+            if (!this.lastRebuildTask.isStarted()) {
+                return;
+            }
+            this.lastRebuildTask.cancel();
+        }
+        RebuildTask task = new RebuildTask(this);
+        this.lastRebuildTask = task;
+        this.pipeline.submitCompileTask(task);
+    }
+
+    void clearLastRebuildTask(RebuildTask task) {
+        if (this.lastRebuildTask == task) {
+            this.lastRebuildTask = null;
+        }
+    }
+
     /**
      * Updates the block entities collection and triggers a rebuild of the region.
      * <p>
@@ -95,20 +114,19 @@ public class CachedRenderingChunk implements VertexBufferHost {
      * @see CachedBlockEntityRenderingPipeline#update(BlockEntity)
      */
     public void update(BlockEntity be, boolean forced) {
-        if (lastRebuildTask != null) {
-            lastRebuildTask.cancel();
-        }
         boolean shouldRecompile = blockEntities.removeIf(BlockEntity::isRemoved);
         if (be.isRemoved()) {
             shouldRecompile |= blockEntities.remove(be);
             if (shouldRecompile) {
-                pipeline.submitCompileTask(new RebuildTask(this));
+                scheduleRebuild();
+            } else if (blockEntities.isEmpty() && lastRebuildTask == null) {
+                pipeline.removeEmptyChunk(this);
             }
             return;
         }
         shouldRecompile |= blockEntities.add(be);
         if (shouldRecompile || forced) {
-            pipeline.submitCompileTask(new RebuildTask(this));
+            scheduleRebuild();
         }
     }
 
@@ -123,12 +141,12 @@ public class CachedRenderingChunk implements VertexBufferHost {
      * @see CachedBlockEntityRenderingPipeline#blockRemoved(BlockEntity)
      */
     public void blockRemoved(BlockEntity be) {
-        if (lastRebuildTask != null) {
-            lastRebuildTask.cancel();
-        }
-        boolean removedAny = blockEntities.removeIf(BlockEntity::isRemoved) || blockEntities.remove(be);
+        boolean removedAny = blockEntities.removeIf(BlockEntity::isRemoved);
+        removedAny |= blockEntities.remove(be);
         if (removedAny) {
-            pipeline.submitCompileTask(new RebuildTask(this));
+            scheduleRebuild();
+        } else if (blockEntities.isEmpty() && lastRebuildTask == null) {
+            pipeline.removeEmptyChunk(this);
         }
     }
 
@@ -259,9 +277,12 @@ public class CachedRenderingChunk implements VertexBufferHost {
     }
 
     public void releaseBuffers() {
-        buffers.values().forEach(GpuBuffer::close);
-        indexBuffers.values().forEach(GpuBuffer::close);
-        sortBuffers.values().forEach(ByteBufferBuilder::close);
+        if (this.lastRebuildTask != null) {
+            this.lastRebuildTask.cancel();
+            this.lastRebuildTask = null;
+        }
+        this.clearMeshData();
+        this.blockEntities.clear();
     }
 
     private CachedRenderingChunk.IndexGenerationResult getIndexBuffer(
@@ -321,7 +342,7 @@ public class CachedRenderingChunk implements VertexBufferHost {
     }
 
     public void forcedUpdate() {
-        pipeline.submitCompileTask(new RebuildTask(this));
+        scheduleRebuild();
     }
 
     private RenderType modifyRenderTypeIfNeeded(RenderType rt) {
@@ -331,8 +352,12 @@ public class CachedRenderingChunk implements VertexBufferHost {
     public <E extends BlockEntity> void addIfPossible(E blockEntity) {
         if (!blockEntities.contains(blockEntity)) {
             blockEntities.add(blockEntity);
-            pipeline.submitCompileTask(new RebuildTask(this));
+            scheduleRebuild();
         }
+    }
+
+    void trackPendingBufferSource(FullyBufferedBufferSource bufferSource) {
+        this.pipeline.trackPendingBufferSource(bufferSource);
     }
 
     @Override
@@ -344,11 +369,54 @@ public class CachedRenderingChunk implements VertexBufferHost {
         Map<RenderType, MeshData.SortState> meshSorts,
         Reference2IntMap<RenderType> indexCountMap
     ) {
+        this.replaceMeshData(meshSorts, indexCountMap, indexCountMap.keySet());
+    }
+
+    void replaceMeshData(
+        Map<RenderType, MeshData.SortState> meshSorts,
+        Reference2IntMap<RenderType> indexCountMap,
+        Set<RenderType> activeRenderTypes
+    ) {
+        this.buffers.entrySet().removeIf(entry -> {
+            if (!activeRenderTypes.contains(entry.getKey())) {
+                entry.getValue().close();
+                return true;
+            }
+            return false;
+        });
+        this.sortBuffers.entrySet().removeIf(entry -> {
+            if (!activeRenderTypes.contains(entry.getKey())) {
+                entry.getValue().close();
+                return true;
+            }
+            return false;
+        });
         this.meshSorting = meshSorts;
         this.indexCountMap = indexCountMap;
         this.indexBuffers.forEach((_, buffers) -> buffers.close());
         this.indexBuffers.clear();
+        this.preparedLayers.clear();
         this.isFreshMesh = true;
+    }
+
+    void clearMeshData() {
+        this.buffers.values().forEach(GpuBuffer::close);
+        this.buffers.clear();
+        this.indexBuffers.values().forEach(GpuBuffer::close);
+        this.indexBuffers.clear();
+        this.sortBuffers.values().forEach(ByteBufferBuilder::close);
+        this.sortBuffers.clear();
+        this.meshSorting.clear();
+        this.indexCountMap.clear();
+        this.preparedLayers.clear();
+        this.isEmpty = true;
+        this.isFreshMesh = true;
+    }
+
+    void onRebuildEmpty() {
+        if (this.blockEntities.isEmpty()) {
+            this.pipeline.removeEmptyChunk(this);
+        }
     }
 
     private record IndexGenerationResult(@Nullable GpuBuffer indices, @Nullable IndexType indexType) {

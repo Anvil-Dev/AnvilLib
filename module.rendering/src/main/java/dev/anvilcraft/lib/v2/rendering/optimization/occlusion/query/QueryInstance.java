@@ -191,61 +191,60 @@ public final class QueryInstance implements GpuReusableResource {
             float y1 = 1;
             float z1 = 1;
 
-            ByteBufferBuilder meshBuffer = new ByteBufferBuilder(1024);
-            BufferBuilder bufferBuilder = new BufferBuilder(meshBuffer,
-                    com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS,
-                    DefaultVertexFormat.POSITION
-                );
+            try (ByteBufferBuilder meshBuffer = new ByteBufferBuilder(1024)) {
+                BufferBuilder bufferBuilder = new BufferBuilder(meshBuffer,
+                        com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS,
+                        DefaultVertexFormat.POSITION
+                    );
 
-            // z+
-            bufferBuilder.addVertex(x0, y0, z1);
-            bufferBuilder.addVertex(x1, y0, z1);
-            bufferBuilder.addVertex(x1, y1, z1);
-            bufferBuilder.addVertex(x0, y1, z1);
+                // z+
+                bufferBuilder.addVertex(x0, y0, z1);
+                bufferBuilder.addVertex(x1, y0, z1);
+                bufferBuilder.addVertex(x1, y1, z1);
+                bufferBuilder.addVertex(x0, y1, z1);
 
-            // z-
-            bufferBuilder.addVertex(x0, y0, z0);
-            bufferBuilder.addVertex(x0, y1, z0);
-            bufferBuilder.addVertex(x1, y1, z0);
-            bufferBuilder.addVertex(x1, y0, z0);
+                // z-
+                bufferBuilder.addVertex(x0, y0, z0);
+                bufferBuilder.addVertex(x0, y1, z0);
+                bufferBuilder.addVertex(x1, y1, z0);
+                bufferBuilder.addVertex(x1, y0, z0);
 
-            // x+
-            bufferBuilder.addVertex(x1, y0, z0);
-            bufferBuilder.addVertex(x1, y0, z1);
-            bufferBuilder.addVertex(x1, y1, z1);
-            bufferBuilder.addVertex(x1, y1, z0);
+                // x+
+                bufferBuilder.addVertex(x1, y0, z0);
+                bufferBuilder.addVertex(x1, y0, z1);
+                bufferBuilder.addVertex(x1, y1, z1);
+                bufferBuilder.addVertex(x1, y1, z0);
 
-            // x-
-            bufferBuilder.addVertex(x0, y0, z0);
-            bufferBuilder.addVertex(x0, y1, z0);
-            bufferBuilder.addVertex(x0, y1, z1);
-            bufferBuilder.addVertex(x0, y0, z1);
+                // x-
+                bufferBuilder.addVertex(x0, y0, z0);
+                bufferBuilder.addVertex(x0, y1, z0);
+                bufferBuilder.addVertex(x0, y1, z1);
+                bufferBuilder.addVertex(x0, y0, z1);
 
-            // y+
-            bufferBuilder.addVertex(x0, y1, z0);
-            bufferBuilder.addVertex(x0, y1, z1);
-            bufferBuilder.addVertex(x1, y1, z1);
-            bufferBuilder.addVertex(x1, y1, z0);
+                // y+
+                bufferBuilder.addVertex(x0, y1, z0);
+                bufferBuilder.addVertex(x0, y1, z1);
+                bufferBuilder.addVertex(x1, y1, z1);
+                bufferBuilder.addVertex(x1, y1, z0);
 
-            // y-
-            bufferBuilder.addVertex(x0, y0, z0);
-            bufferBuilder.addVertex(x1, y0, z0);
-            bufferBuilder.addVertex(x1, y0, z1);
-            bufferBuilder.addVertex(x0, y0, z1);
+                // y-
+                bufferBuilder.addVertex(x0, y0, z0);
+                bufferBuilder.addVertex(x1, y0, z0);
+                bufferBuilder.addVertex(x1, y0, z1);
+                bufferBuilder.addVertex(x0, y0, z1);
 
-            MeshData orThrow = bufferBuilder.buildOrThrow();
+                try (MeshData orThrow = bufferBuilder.buildOrThrow()) {
+                    if (vertexBuffer == null) {
+                        vertexBuffer = context.device.createBuffer(
+                            () -> "Gpu Occlusion Query Vertex Buffer",
+                            GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST,
+                            DEFAULT_VERTEX_BUFFER_SIZE
+                        );
+                    }
 
-            if (vertexBuffer == null) {
-                vertexBuffer = context.device.createBuffer(
-                    () -> "Gpu Occlusion Query Vertex Buffer",
-                    GpuBuffer.USAGE_VERTEX | GpuBuffer.USAGE_COPY_DST,
-                    DEFAULT_VERTEX_BUFFER_SIZE
-                );
+                    context.commandEncoder.writeToBuffer(vertexBuffer.slice(), orThrow.vertexBuffer());
+                }
             }
-
-            context.commandEncoder.writeToBuffer(vertexBuffer.slice(), orThrow.vertexBuffer());
-
-            orThrow.close();
         }
 
     }
