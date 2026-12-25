@@ -30,7 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Reuses native entity render submission for both opaque previews and translucent projections. */
+/// 复用原版实体渲染提交流程，同时支持不透明预览与半透明投影。
 public final class ProjectionFeatures implements AutoCloseable {
     private boolean closed;
     private final SubmitNodeStorage nodes = new SubmitNodeStorage();
@@ -39,9 +39,11 @@ public final class ProjectionFeatures implements AutoCloseable {
     private final Map<RenderType, ByteBufferBuilder> memory = new LinkedHashMap<>();
     private final Map<RenderType, BufferBuilder> builders = new LinkedHashMap<>();
 
+    /// 创建一个新的投影特征绘制容器。
     public ProjectionFeatures() {
     }
 
+    /// 释放全部内部缓冲并清空状态。
     @Override
     public void close() {
         if (this.closed) {
@@ -51,6 +53,7 @@ public final class ProjectionFeatures implements AutoCloseable {
         this.clear();
     }
 
+    /// 清空已缓存的渲染状态、提交节点与临时构建缓冲。
     public void clear() {
         this.standalone.close();
         this.memory.values().forEach(ByteBufferBuilder::close);
@@ -60,11 +63,19 @@ public final class ProjectionFeatures implements AutoCloseable {
         FeatureRendering.clear(this.nodes);
     }
 
-    /** Standalone GUI/preview draw. Must be called outside a render pass. */
+    /// 独立的界面或预览绘制入口，必须在渲染通道之外调用。
+    ///
+    /// @param blockEntities 待绘制的方块实体列表
+    /// @param entities 待绘制的实体列表
+    /// @param pose 变换矩阵栈
+    /// @param camera 相机渲染状态
+    /// @param alpha 透明度（`0` 到 `255`）
     public void render(List<BlockEntity> blockEntities, List<Entity> entities, PoseStack pose, CameraRenderState camera, int alpha) {
         var color = new ArrayList<ProjectionDraw>();
         this.prepare(blockEntities, entities, pose, camera, alpha, this.standalone, null, color);
-        if (!color.isEmpty()) ProjectionDraw.standalone(pass -> color.forEach(draw -> draw.draw(pass)));
+        if (!color.isEmpty()) {
+            ProjectionDraw.standalone(pass -> color.forEach(draw -> draw.draw(pass)));
+        }
     }
 
     void prepare(List<BlockEntity> blockEntities, List<Entity> entities, PoseStack pose, CameraRenderState camera,
@@ -92,7 +103,9 @@ public final class ProjectionFeatures implements AutoCloseable {
         var client = Minecraft.getInstance();
         for (BlockEntity entity : blockEntities) {
             BlockEntityRenderer renderer = client.getBlockEntityRenderDispatcher().getRenderer(entity);
-            if (renderer == null) continue;
+            if (renderer == null) {
+                continue;
+            }
             BlockEntityRenderState state = this.states.computeIfAbsent(entity, ignored -> renderer.createRenderState());
             renderer.extractRenderState(entity, state, 0, Vec3.ZERO, null);
             state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
@@ -125,8 +138,12 @@ public final class ProjectionFeatures implements AutoCloseable {
             var original = entry.getKey();
             var type = alpha == 255 ? original : ProjectionRenderTypes.ghost(original, false);
             try (var mesh = entry.getValue().build()) {
-                if (mesh == null) continue;
-                if (reversed && type.nonOitPipeline.isCull()) ProjectionMesh.reverseWinding(mesh, type.format());
+                if (mesh == null) {
+                    continue;
+                }
+                if (reversed && type.nonOitPipeline.isCull()) {
+                    ProjectionMesh.reverseWinding(mesh, type.format());
+                }
                 var state = mesh.drawState();
                 var buffers = storage.layer(layer++);
                 buffers.vertices = upload(buffers.vertices, GpuBuffer.USAGE_VERTEX, mesh.vertexBuffer());
@@ -135,7 +152,10 @@ public final class ProjectionFeatures implements AutoCloseable {
                     var centroids = new CompactVectorArray(state.vertexCount() / 4);
                     MeshData.decodeQuadCentroids(mesh.vertexBuffer(), state.vertexCount(), type.format(), centroids, 0);
                     var sort = new MeshData.SortState(centroids, state.indexType());
-                    try (var sorted = sort.buildSortedIndexBuffer(this.memory.get(original), RenderSystem.getProjectionType().vertexSorting())) {
+                    try (var sorted = sort.buildSortedIndexBuffer(
+                        this.memory.get(original),
+                        RenderSystem.getProjectionType().vertexSorting()
+                    )) {
                         if (sorted != null) {
                             buffers.indices = upload(buffers.indices, GpuBuffer.USAGE_INDEX, sorted.byteBuffer());
                             indices = buffers.indices;

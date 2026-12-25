@@ -28,20 +28,20 @@ public class RebuildTask implements Runnable {
 
     @Override
     public void run() {
-        started = true;
-        if (cancelled) {
-            owner.clearLastRebuildTask(this);
+        this.started = true;
+        if (this.cancelled) {
+            this.owner.clearLastRebuildTask(this);
             return;
         }
-        owner.setLastRebuildTask(this);
+        this.owner.setLastRebuildTask(this);
         PoseStack poseStack = new PoseStack();
         FullyBufferedBufferSource bufferSource = new FullyBufferedBufferSource();
         SubmitNodeStorage submitNodeStorage = new SubmitNodeStorage();
         Minecraft minecraft = Minecraft.getInstance();
         boolean uploaded = false;
         try {
-            for (BlockEntity be : new ArrayList<>(owner.getBlockEntities())) {
-                if (cancelled) {
+            for (BlockEntity be : new ArrayList<>(this.owner.getBlockEntities())) {
+                if (this.cancelled) {
                     return;
                 }
                 if (be.isRemoved()) {
@@ -51,7 +51,7 @@ public class RebuildTask implements Runnable {
                 poseStack.pushPose();
                 try {
                     BlockPos pos = be.getBlockPos();
-                    ChunkPos chunkPos = owner.getChunkPos();
+                    ChunkPos chunkPos = this.owner.getChunkPos();
                     poseStack.translate(
                         pos.getX() - chunkPos.getMinBlockX(),
                         pos.getY(),
@@ -76,40 +76,40 @@ public class RebuildTask implements Runnable {
                     poseStack.popPose();
                 }
             }
-            if (cancelled) {
+            if (this.cancelled) {
                 return;
             }
 
             FeatureRendering.capture(submitNodeStorage, bufferSource::getBuffer);
-            if (cancelled) {
+            if (this.cancelled) {
                 return;
             }
 
             boolean empty = bufferSource.isEmpty();
-            owner.setEmpty(empty);
+            this.owner.setEmpty(empty);
             if (empty) {
-                owner.clearMeshData();
-                owner.onRebuildEmpty();
+                this.owner.clearMeshData();
+                this.owner.onRebuildEmpty();
                 return;
             }
-            Set<RenderType> activeRenderTypes = bufferSource.getActiveRenderTypes();
-            owner.trackPendingBufferSource(bufferSource);
-            bufferSource.upload(owner);
+            final Set<RenderType> activeRenderTypes = bufferSource.getActiveRenderTypes();
+            this.owner.trackPendingBufferSource(bufferSource);
+            bufferSource.upload(this.owner);
             uploaded = true;
-            owner.replaceMeshData(bufferSource.getMeshSorts(), bufferSource.getIndexCountMap(), activeRenderTypes);
+            this.owner.replaceMeshData(bufferSource.getMeshSorts(), bufferSource.getIndexCountMap(), activeRenderTypes);
         } finally {
             if (!uploaded) {
                 bufferSource.close();
             }
-            owner.clearLastRebuildTask(this);
+            this.owner.clearLastRebuildTask(this);
         }
     }
 
     boolean isStarted() {
-        return started;
+        return this.started;
     }
 
     void cancel() {
-        cancelled = true;
+        this.cancelled = true;
     }
 }
