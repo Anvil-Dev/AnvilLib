@@ -54,15 +54,24 @@ public class ALRPostEffects {
         bloomBuffers = null;
         bloomPostEffect = null;
         glitchPostEffect = null;
-        if (dispatcher != null) {
-            dispatcher.close();
-        }
-        FeatureRendering.closeFeatureBuffers(buffers);
-        if (bloom != null) {
-            bloom.close();
-        }
-        if (glitch != null) {
-            glitch.close();
+        try {
+            if (dispatcher != null) {
+                dispatcher.close();
+            }
+        } finally {
+            try {
+                FeatureRendering.closeFeatureBuffers(buffers);
+            } finally {
+                try {
+                    if (bloom != null) {
+                        bloom.close();
+                    }
+                } finally {
+                    if (glitch != null) {
+                        glitch.close();
+                    }
+                }
+            }
         }
     }
 

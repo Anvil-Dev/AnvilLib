@@ -45,6 +45,7 @@ public class RebuildTask implements Runnable {
                     return;
                 }
                 if (be.isRemoved()) {
+                    this.owner.getBlockEntities().remove(be);
                     continue;
                 }
 
