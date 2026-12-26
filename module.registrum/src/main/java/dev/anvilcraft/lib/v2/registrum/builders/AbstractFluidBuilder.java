@@ -19,9 +19,11 @@ import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
 import dev.anvilcraft.lib.v2.registrum.builders.FluidBuilder.DefaultFluidModel;
 import dev.anvilcraft.lib.v2.registrum.builders.FluidBuilder.FluidFactory;
 import dev.anvilcraft.lib.v2.registrum.builders.FluidBuilder.FluidTypeFactory;
+import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
 import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumLangProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumTagsProvider;
+import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumItemModelGenerator;
 import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.RegistrumDistExecutor;
 import dev.anvilcraft.lib.v2.registrum.util.entry.FluidEntry;
@@ -86,6 +88,9 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
 
     @Nullable
     private Boolean defaultSource, defaultBlock, defaultBucket;
+
+    @Nullable
+    private DynamicBucketModel dynamicBucketModel;
 
     private NonNullConsumer<FluidType.Properties> typeProperties = _ -> {
     };
@@ -385,7 +390,64 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
         }
         return getOwner().<I, B>item(self(), bucketName, p -> factory.apply(source.get(), p))
             .properties(p -> p.craftRemainder(Items.BUCKET).stacksTo(1))
-            .model(() -> (ctx, prov) -> prov.generateFlatItem(ctx.get(), ModelTemplates.FLAT_ITEM));
+            .model(this.createBucketModelProvider(source));
+    }
+
+    /// Configure the bucket item to use NeoForge's `DynamicFluidContainerModel` with the given custom configuration.
+    ///
+    /// May be called before or after [#bucket()] or [#defaultBucket()].
+    /// An explicit [AbstractItemBuilder#model(NonNullSupplier)] call on the bucket builder always takes precedence.
+    ///
+    /// @param model The dynamic bucket model configuration
+    /// @return this builder
+    public B bucketModel(DynamicBucketModel model) {
+        this.dynamicBucketModel = model;
+        return self();
+    }
+
+    /// Use the default flat item model ([ModelTemplates#FLAT_ITEM]) for this fluid's bucket item.
+    ///
+    /// This only resets the default bucket model configured on this fluid builder and does not undo an explicit
+    /// [AbstractItemBuilder#model(NonNullSupplier)] call made on the bucket builder.
+    ///
+    /// @return this builder
+    public B flatBucketModel() {
+        this.dynamicBucketModel = null;
+        return self();
+    }
+
+    /// Use NeoForge's dynamic fluid container model with the standard `neoforge:item/mask/bucket_fluid` mask
+    /// for this fluid's bucket item.
+    ///
+    /// @return this builder
+    public B dynamicBucketModel() {
+        return this.bucketModel(DynamicBucketModel.bucketFluid());
+    }
+
+    /// Use NeoForge's dynamic fluid container model with the dripping `neoforge:item/mask/bucket_fluid_drip` mask
+    /// for this fluid's bucket item.
+    ///
+    /// @return this builder
+    public B dynamicDripBucketModel() {
+        return this.bucketModel(DynamicBucketModel.bucketFluidDrip());
+    }
+
+    /// Create the lazy item model generator callback used by [#bucket(NonNullBiFunction)].
+    ///
+    /// @param fluid Supplier of the fluid being built
+    /// @param <I>   The type of the bucket item
+    /// @return Lazy item model generator callback
+    protected <I extends BucketItem> NonNullSupplier<
+        NonNullBiConsumer<DataGenContext<Item, I>, RegistrumItemModelGenerator>
+    > createBucketModelProvider(NonNullSupplier<? extends Fluid> fluid) {
+        return () -> (ctx, prov) -> {
+            DynamicBucketModel model = this.dynamicBucketModel;
+            if (model == null) {
+                prov.generateFlatItem(ctx.get(), ModelTemplates.FLAT_ITEM);
+            } else {
+                prov.generateFluidContainer(ctx.get(), fluid.get(), model);
+            }
+        };
     }
 
     @Beta
@@ -540,5 +602,204 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     @Override
     protected RegistryEntry<Fluid, T> createEntryWrapper(DeferredHolder<Fluid, T> delegate) {
         return new FluidEntry<>(getOwner(), delegate);
+    }
+
+    /// Common-safe configuration for NeoForge's `DynamicFluidContainerModel`.
+    ///
+    /// When `coverIsMask` is `true` (the default), `coverTexture` is used as an alpha mask over `baseTexture` and is
+    /// ignored by NeoForge if `baseTexture` is `null`. To render `coverTexture` directly as a standalone overlay,
+    /// set `coverIsMask` to `false`.
+    ///
+    /// @param particleTexture      The particle texture, or `null` to omit
+    /// @param baseTexture          The base container texture, or `null` to omit
+    /// @param fluidTexture         The fluid mask texture, or `null` to omit
+    /// @param coverTexture         The cover texture or mask, or `null` to omit
+    /// @param flipGas              Whether to flip the model vertically for gaseous fluids
+    /// @param coverIsMask          Whether `coverTexture` acts as an alpha mask over `baseTexture`
+    /// @param applyFluidLuminosity Whether to apply the fluid's light level to the model
+    /// @param forceOpaqueFluid     Whether to force opaque rendering for the fluid layer
+    public record DynamicBucketModel(
+        @Nullable Identifier particleTexture,
+        @Nullable Identifier baseTexture,
+        @Nullable Identifier fluidTexture,
+        @Nullable Identifier coverTexture,
+        boolean flipGas,
+        boolean coverIsMask,
+        boolean applyFluidLuminosity,
+        boolean forceOpaqueFluid
+    ) {
+        public static final Identifier DEFAULT_BUCKET_BASE = Identifier.withDefaultNamespace("item/bucket");
+        public static final Identifier BUCKET_FLUID_MASK = Identifier.fromNamespaceAndPath("neoforge", "item/mask/bucket_fluid");
+        public static final Identifier BUCKET_FLUID_DRIP_MASK = Identifier.fromNamespaceAndPath("neoforge", "item/mask/bucket_fluid_drip");
+        public static final Identifier BUCKET_FLUID_COVER_MASK = Identifier.fromNamespaceAndPath(
+            "neoforge",
+            "item/mask/bucket_fluid_cover"
+        );
+        public static final Identifier BUCKET_FLUID_COVER_DRIP_MASK = Identifier.fromNamespaceAndPath(
+            "neoforge",
+            "item/mask/bucket_fluid_cover_drip"
+        );
+
+        public DynamicBucketModel {
+            if (particleTexture == null && baseTexture == null && fluidTexture == null && coverTexture == null) {
+                throw new IllegalArgumentException(
+                    "Dynamic fluid container model requires at least one particle, base, fluid or cover texture."
+                );
+            }
+        }
+
+        /// Creates the standard NeoForge dynamic fluid bucket preset using `neoforge:item/mask/bucket_fluid`.
+        ///
+        /// @return A standard dynamic fluid bucket model configuration
+        public static DynamicBucketModel bucketFluid() {
+            return new DynamicBucketModel(null, DEFAULT_BUCKET_BASE, BUCKET_FLUID_MASK, null, true, true, true, true);
+        }
+
+        /// Creates the dripping NeoForge dynamic fluid bucket preset using `neoforge:item/mask/bucket_fluid_drip`.
+        ///
+        /// @return A dripping dynamic fluid bucket model configuration
+        public static DynamicBucketModel bucketFluidDrip() {
+            return new DynamicBucketModel(null, DEFAULT_BUCKET_BASE, BUCKET_FLUID_DRIP_MASK, null, true, true, true, true);
+        }
+
+        /// Returns a copy with the updated particle texture.
+        ///
+        /// @param particleTexture The particle texture, or `null` to omit
+        /// @return A copy with the updated particle texture
+        public DynamicBucketModel withParticleTexture(@Nullable Identifier particleTexture) {
+            return new DynamicBucketModel(
+                particleTexture,
+                this.baseTexture,
+                this.fluidTexture,
+                this.coverTexture,
+                this.flipGas,
+                this.coverIsMask,
+                this.applyFluidLuminosity,
+                this.forceOpaqueFluid
+            );
+        }
+
+        /// Returns a copy with the updated base container texture.
+        ///
+        /// @param baseTexture The base texture, or `null` to omit
+        /// @return A copy with the updated base texture
+        public DynamicBucketModel withBaseTexture(@Nullable Identifier baseTexture) {
+            return new DynamicBucketModel(
+                this.particleTexture,
+                baseTexture,
+                this.fluidTexture,
+                this.coverTexture,
+                this.flipGas,
+                this.coverIsMask,
+                this.applyFluidLuminosity,
+                this.forceOpaqueFluid
+            );
+        }
+
+        /// Returns a copy with the updated fluid mask texture.
+        ///
+        /// @param fluidTexture The fluid texture, or `null` to omit
+        /// @return A copy with the updated fluid texture
+        public DynamicBucketModel withFluidTexture(@Nullable Identifier fluidTexture) {
+            return new DynamicBucketModel(
+                this.particleTexture,
+                this.baseTexture,
+                fluidTexture,
+                this.coverTexture,
+                this.flipGas,
+                this.coverIsMask,
+                this.applyFluidLuminosity,
+                this.forceOpaqueFluid
+            );
+        }
+
+        /// Sets the cover layer texture.
+        ///
+        /// When [#coverIsMask()] is `true` (the default), this texture acts as a mask over [#baseTexture()]
+        /// rather than a standalone overlay texture (and is ignored if [#baseTexture()] is `null`).
+        /// Call [#withCoverIsMask(boolean)] with `false` to render it directly as an overlay.
+        ///
+        /// @param coverTexture The cover texture (or mask), or `null` to omit the cover layer
+        /// @return A copy with the updated cover texture
+        public DynamicBucketModel withCoverTexture(@Nullable Identifier coverTexture) {
+            return new DynamicBucketModel(
+                this.particleTexture,
+                this.baseTexture,
+                this.fluidTexture,
+                coverTexture,
+                this.flipGas,
+                this.coverIsMask,
+                this.applyFluidLuminosity,
+                this.forceOpaqueFluid
+            );
+        }
+
+        /// Returns a copy with the updated gas-flipping flag.
+        ///
+        /// @param flipGas Whether to flip the model vertically for gaseous fluids
+        /// @return A copy with the updated gas-flipping flag
+        public DynamicBucketModel withFlipGas(boolean flipGas) {
+            return new DynamicBucketModel(
+                this.particleTexture,
+                this.baseTexture,
+                this.fluidTexture,
+                this.coverTexture,
+                flipGas,
+                this.coverIsMask,
+                this.applyFluidLuminosity,
+                this.forceOpaqueFluid
+            );
+        }
+
+        /// Returns a copy with the updated cover mask mode.
+        ///
+        /// @param coverIsMask Whether `coverTexture` acts as an alpha mask over `baseTexture`
+        /// @return A copy with the updated cover mask mode
+        public DynamicBucketModel withCoverIsMask(boolean coverIsMask) {
+            return new DynamicBucketModel(
+                this.particleTexture,
+                this.baseTexture,
+                this.fluidTexture,
+                this.coverTexture,
+                this.flipGas,
+                coverIsMask,
+                this.applyFluidLuminosity,
+                this.forceOpaqueFluid
+            );
+        }
+
+        /// Returns a copy with the updated fluid luminosity flag.
+        ///
+        /// @param applyFluidLuminosity Whether to apply the fluid's light level to the model
+        /// @return A copy with the updated fluid luminosity flag
+        public DynamicBucketModel withApplyFluidLuminosity(boolean applyFluidLuminosity) {
+            return new DynamicBucketModel(
+                this.particleTexture,
+                this.baseTexture,
+                this.fluidTexture,
+                this.coverTexture,
+                this.flipGas,
+                this.coverIsMask,
+                applyFluidLuminosity,
+                this.forceOpaqueFluid
+            );
+        }
+
+        /// Returns a copy with the updated opaque fluid rendering flag.
+        ///
+        /// @param forceOpaqueFluid Whether to force opaque rendering for the fluid layer
+        /// @return A copy with the updated opaque fluid rendering flag
+        public DynamicBucketModel withForceOpaqueFluid(boolean forceOpaqueFluid) {
+            return new DynamicBucketModel(
+                this.particleTexture,
+                this.baseTexture,
+                this.fluidTexture,
+                this.coverTexture,
+                this.flipGas,
+                this.coverIsMask,
+                this.applyFluidLuminosity,
+                forceOpaqueFluid
+            );
+        }
     }
 }
