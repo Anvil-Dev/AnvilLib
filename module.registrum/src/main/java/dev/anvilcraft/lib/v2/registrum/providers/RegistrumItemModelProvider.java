@@ -13,16 +13,18 @@
 package dev.anvilcraft.lib.v2.registrum.providers;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.builders.AbstractFluidBuilder;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
-
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.PackOutput;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.material.Fluid;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.neoforge.client.model.generators.ItemModelBuilder;
 import net.neoforged.neoforge.client.model.generators.ItemModelProvider;
 import net.neoforged.neoforge.client.model.generators.ModelFile;
+import net.neoforged.neoforge.client.model.generators.loaders.DynamicFluidContainerModelBuilder;
 import net.neoforged.neoforge.common.data.ExistingFileHelper;
 
 public class RegistrumItemModelProvider extends ItemModelProvider implements RegistrumProvider {
@@ -99,5 +101,40 @@ public class RegistrumItemModelProvider extends ItemModelProvider implements Reg
 
     public ItemModelBuilder handheld(NonNullSupplier<? extends ItemLike> item, ResourceLocation texture) {
         return withExistingParent(name(item), "item/handheld").texture("layer0", texture);
+    }
+
+    /**
+     * Generates and registers a dynamic fluid container item model using {@link DynamicFluidContainerModelBuilder}.
+     *
+     * @param item   Supplier of the target item
+     * @param fluid  The fluid rendered inside the container
+     * @param config The dynamic bucket model configuration
+     * @return The configured {@link ItemModelBuilder}
+     */
+    public ItemModelBuilder generateFluidContainer(
+        NonNullSupplier<? extends ItemLike> item,
+        Fluid fluid,
+        AbstractFluidBuilder.DynamicBucketModel config
+    ) {
+        ItemModelBuilder builder = this.getBuilder(this.name(item))
+            .parent(new ModelFile.UncheckedModelFile(ResourceLocation.fromNamespaceAndPath("neoforge", "item/default")));
+        if (config.particleTexture() != null) {
+            builder.texture("particle", config.particleTexture());
+        }
+        if (config.baseTexture() != null) {
+            builder.texture("base", config.baseTexture());
+        }
+        if (config.fluidTexture() != null) {
+            builder.texture("fluid", config.fluidTexture());
+        }
+        if (config.coverTexture() != null) {
+            builder.texture("cover", config.coverTexture());
+        }
+        return builder.customLoader(DynamicFluidContainerModelBuilder::begin)
+            .fluid(fluid)
+            .flipGas(config.flipGas())
+            .coverIsMask(config.coverIsMask())
+            .applyFluidLuminosity(config.applyFluidLuminosity())
+            .end();
     }
 }
