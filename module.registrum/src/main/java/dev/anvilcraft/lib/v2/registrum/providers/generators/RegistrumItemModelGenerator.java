@@ -14,6 +14,7 @@
 package dev.anvilcraft.lib.v2.registrum.providers.generators;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.builders.AbstractFluidBuilder;
 import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
@@ -26,7 +27,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.client.model.item.DynamicFluidContainerModel;
 
+import java.util.Optional;
 import java.util.function.BiConsumer;
 
 public class RegistrumItemModelGenerator extends ItemModelGenerators {
@@ -71,5 +75,41 @@ public class RegistrumItemModelGenerator extends ItemModelGenerators {
 
     public void generateTintedModel(@NonnullType Item entry, ResourceLocation model, ItemTintSource tint) {
         this.itemModelOutput.accept(entry, ItemModelUtils.tintedModel(model, tint));
+    }
+
+    /**
+     * Registers a {@link DynamicFluidContainerModel.Unbaked} item model for the given item.
+     *
+     * @param item  The target item
+     * @param model The unbaked dynamic fluid container model
+     */
+    public void generateFluidContainer(Item item, DynamicFluidContainerModel.Unbaked model) {
+        this.itemModelOutput.accept(item, model);
+    }
+
+    /**
+     * Generates and registers a {@link DynamicFluidContainerModel.Unbaked} item model from a common-safe bucket configuration.
+     *
+     * @param item   The target item
+     * @param fluid  The fluid rendered inside the container
+     * @param config The dynamic bucket model configuration
+     */
+    public void generateFluidContainer(Item item, Fluid fluid, AbstractFluidBuilder.DynamicBucketModel config) {
+        DynamicFluidContainerModel.Textures textures = new DynamicFluidContainerModel.Textures(
+            Optional.ofNullable(config.particleTexture()),
+            Optional.ofNullable(config.baseTexture()),
+            Optional.ofNullable(config.fluidTexture()),
+            Optional.ofNullable(config.coverTexture())
+        );
+        this.generateFluidContainer(
+            item,
+            new DynamicFluidContainerModel.Unbaked(
+                textures,
+                fluid,
+                config.flipGas(),
+                config.coverIsMask(),
+                config.applyFluidLuminosity()
+            )
+        );
     }
 }
