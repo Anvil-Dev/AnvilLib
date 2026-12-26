@@ -27,6 +27,12 @@ class BuilderExtensionCompileTest {
     }
 
     static <B extends AbstractFluidBuilder<?, ?, B>> B fluid(B builder) {
-        return builder.block().build().bucket().build();
+        return builder
+            .flatBucketModel()
+            .dynamicBucketModel()
+            .dynamicDripBucketModel()
+            .bucketModel(AbstractFluidBuilder.DynamicBucketModel.bucketFluidDrip().withFlipGas(false))
+            .block().build()
+            .bucket().build();
     }
 }
