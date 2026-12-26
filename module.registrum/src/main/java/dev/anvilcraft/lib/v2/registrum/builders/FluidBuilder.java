@@ -157,6 +157,26 @@ public class FluidBuilder<T extends BaseFlowingFluid, P>
     }
 
     @Override
+    public FluidBuilder<T, P> bucketModel(DynamicBucketModel model) {
+        return super.bucketModel(model);
+    }
+
+    @Override
+    public FluidBuilder<T, P> flatBucketModel() {
+        return super.flatBucketModel();
+    }
+
+    @Override
+    public FluidBuilder<T, P> dynamicBucketModel() {
+        return super.dynamicBucketModel();
+    }
+
+    @Override
+    public FluidBuilder<T, P> dynamicDripBucketModel() {
+        return super.dynamicDripBucketModel();
+    }
+
+    @Override
     public ItemBuilder<BucketItem, FluidBuilder<T, P>> bucket() {
         return super.bucket();
     }

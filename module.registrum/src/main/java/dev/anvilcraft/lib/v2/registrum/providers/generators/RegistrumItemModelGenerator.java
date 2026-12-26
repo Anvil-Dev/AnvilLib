@@ -14,6 +14,7 @@
 package dev.anvilcraft.lib.v2.registrum.providers.generators;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.builders.AbstractFluidBuilder;
 import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
@@ -22,11 +23,15 @@ import net.minecraft.client.data.models.ItemModelGenerators;
 import net.minecraft.client.data.models.ItemModelOutput;
 import net.minecraft.client.data.models.model.ItemModelUtils;
 import net.minecraft.client.data.models.model.ModelInstance;
+import net.minecraft.client.resources.model.sprite.Material;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.material.Fluid;
+import net.neoforged.neoforge.client.model.item.DynamicFluidContainerModel;
 
+import java.util.Optional;
 import java.util.function.BiConsumer;
 
 @SuppressWarnings("unused")
@@ -72,5 +77,29 @@ public class RegistrumItemModelGenerator extends ItemModelGenerators {
 
     public void generateTintedModel(@NonnullType Item entry, Identifier model, ItemTintSource tint) {
         this.itemModelOutput.accept(entry, ItemModelUtils.tintedModel(model, tint));
+    }
+
+    public void generateFluidContainer(Item item, DynamicFluidContainerModel.Unbaked model) {
+        this.itemModelOutput.accept(item, model);
+    }
+
+    public void generateFluidContainer(Item item, Fluid fluid, AbstractFluidBuilder.DynamicBucketModel config) {
+        DynamicFluidContainerModel.Textures textures = new DynamicFluidContainerModel.Textures(
+            Optional.ofNullable(config.particleTexture()).map(Material::new),
+            Optional.ofNullable(config.baseTexture()).map(Material::new),
+            Optional.ofNullable(config.fluidTexture()).map(Material::new),
+            Optional.ofNullable(config.coverTexture()).map(Material::new)
+        );
+        this.generateFluidContainer(
+            item,
+            new DynamicFluidContainerModel.Unbaked(
+                textures,
+                fluid,
+                config.flipGas(),
+                config.coverIsMask(),
+                config.applyFluidLuminosity(),
+                config.forceOpaqueFluid()
+            )
+        );
     }
 }
