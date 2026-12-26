@@ -292,6 +292,9 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
 
     /**
      * Use the default flat item model ({@link ModelTemplates#FLAT_ITEM}) for this fluid's bucket item.
+     * <p>
+     * This only resets the default bucket model configured on this fluid builder and does not undo an explicit
+     * {@link AbstractItemBuilder#model(NonNullSupplier)} call made on the bucket builder.
      *
      * @return this builder
      */
@@ -471,6 +474,10 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
 
     /**
      * Common-safe configuration for NeoForge's {@code DynamicFluidContainerModel}.
+     * <p>
+     * Note: when {@code coverIsMask} is {@code true} (the default), {@code coverTexture} is used as an alpha mask over
+     * {@code baseTexture} and is ignored by NeoForge if {@code baseTexture} is {@code null}. To render {@code coverTexture}
+     * directly as a standalone overlay, set {@code coverIsMask} to {@code false}.
      */
     public record DynamicBucketModel(
         @Nullable Identifier particleTexture,
@@ -543,6 +550,16 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
             );
         }
 
+        /**
+         * Set the cover layer texture.
+         * <p>
+         * When {@link #coverIsMask()} is {@code true} (the default), this texture acts as a mask over {@link #baseTexture()}
+         * rather than a standalone overlay texture (and is ignored if {@link #baseTexture()} is {@code null}).
+         * Call {@link #withCoverIsMask(boolean) withCoverIsMask(false)} to render it directly as an overlay.
+         *
+         * @param coverTexture The cover texture (or mask), or {@code null} to omit the cover layer
+         * @return A copy with the updated cover texture
+         */
         public DynamicBucketModel withCoverTexture(@Nullable Identifier coverTexture) {
             return new DynamicBucketModel(
                 this.particleTexture,
