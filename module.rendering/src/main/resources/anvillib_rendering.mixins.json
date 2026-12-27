@@ -17,6 +17,7 @@
     "GuiGraphicsExtractorMixin",
     "GuiRendererMixin",
     "ItemStackRenderStateMixin",
+    "LevelRendererMixin",
     "MinecraftMixin",
     "RenderTypeMixin",
     "blaze3d.CommandEncoderMixin",

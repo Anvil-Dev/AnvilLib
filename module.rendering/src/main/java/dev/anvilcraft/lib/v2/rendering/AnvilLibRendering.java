@@ -18,8 +18,8 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent;
 import net.neoforged.neoforge.client.event.RegisterPictureInPictureRenderersEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
-import net.neoforged.neoforge.client.event.PrepareRenderBuffersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 import org.jetbrains.annotations.ApiStatus;
 
 @Slf4j
@@ -78,7 +78,8 @@ public class AnvilLibRendering {
     }
 
     @SubscribeEvent
-    public static void on(PrepareRenderBuffersEvent event) {
+    public static void on(SubmitCustomGeometryEvent event) {
+        // Queue cached bloom before LevelRenderer decides whether to allocate separate gizmo depth.
         var pipeline = CachedBlockEntityRenderingPipeline.getInstance();
         if (pipeline != null) {
             var camera = event.getLevelRenderState().cameraRenderState;
