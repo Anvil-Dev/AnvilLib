@@ -6,6 +6,7 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.Arrays;
 
+/// @param maxLabelLength 调试标签的字符上限，0 表示不支持标签，[Integer#MAX_VALUE] 表示不截断。
 @ApiStatus.Internal
 public record ALRHICapabilities(
     boolean compute,
@@ -13,7 +14,8 @@ public record ALRHICapabilities(
     boolean persistentMappedBuffer,
     boolean shaderSubgroup,
     int maxImageUnit,
-    int[] maxComputeWorkgroup
+    int[] maxComputeWorkgroup,
+    int maxLabelLength
 ) {
 
     public static ALRHICapabilities getInstance() {
@@ -30,6 +32,7 @@ public record ALRHICapabilities(
             ", shaderSubgroup=" + shaderSubgroup +
             ", maxImageUnit=" + maxImageUnit +
             ", maxComputeWorkgroup=" + Arrays.toString(maxComputeWorkgroup) +
+            ", maxLabelLength=" + maxLabelLength +
             '}';
     }
 }

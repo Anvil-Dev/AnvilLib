@@ -53,7 +53,7 @@ public class GpuDeviceMixin implements ALRGpuDeviceExtension {
     @Override
     public ALRHICapabilities alrhiCreateCapabilities() {
         return this.backend instanceof ALRGpuDeviceBackendExtension extension ? extension.alrhiCreateCapabilities()
-            : new ALRHICapabilities(false, false, false, false, 0, new int[3]);
+            : new ALRHICapabilities(false, false, false, false, 0, new int[3], 0);
     }
 
     @Override

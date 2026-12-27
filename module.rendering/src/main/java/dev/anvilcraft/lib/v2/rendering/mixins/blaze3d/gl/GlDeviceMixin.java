@@ -128,13 +128,20 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
                     maxComputeWorkgroupCount[i] = buf.get();
                 }
             }
+            int maxLabelLength = 0;
+            if (capabilities.GL_KHR_debug) {
+                maxLabelLength = GL46.glGetInteger(GL46.GL_MAX_LABEL_LENGTH) / 2;
+            } else if (capabilities.GL_EXT_debug_label) {
+                maxLabelLength = 256;
+            }
             this.alr$capabilities = new ALRHICapabilities(
                 capabilities.GL_ARB_compute_shader,
                 capabilities.GL_ARB_bindless_texture,
                 capabilities.GL_ARB_buffer_storage,
                 capabilities.GL_KHR_shader_subgroup,
                 GL46.glGetInteger(GL46.GL_MAX_IMAGE_UNITS),
-                maxComputeWorkgroupCount
+                maxComputeWorkgroupCount,
+                maxLabelLength
             );
         }
         return alr$capabilities;
