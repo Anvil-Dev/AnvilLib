@@ -98,9 +98,6 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     private NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel;
 
     public B fluidModel(NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel) {
-        if (this.fluidModel == null) {
-            RegistrumDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerFluidModel);
-        }
         this.fluidModel = fluidModel;
         return self();
     }
@@ -110,13 +107,28 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     }
 
     protected void registerFluidModel() {
-        OneTimeEventReceiver.addModListener(
-            getOwner(), RegisterFluidModelsEvent.class, e -> {
-                NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel = this.fluidModel;
-                if (fluidModel != null) {
-                    DefaultFluidModel model = fluidModel.get().get();
+        NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel = this.fluidModel;
+        if (fluidModel == null) {
+            return;
+        }
+        NonNullSupplier<T> fluidSupplier = getOwner().<Fluid, T>getOptional(getName(), getRegistryKey())
+            .<NonNullSupplier<T>>map(entry -> entry)
+            .orElseGet(this::asSupplier);
+        registerFluidModel(getOwner(), fluidSupplier, fluidModel);
+    }
+
+    private static void registerFluidModel(
+        AbstractRegistrum<?> owner,
+        NonNullSupplier<? extends Fluid> fluidSupplier,
+        NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel
+    ) {
+        owner.addModEventListener(
+            RegisterFluidModelsEvent.class, e -> {
+                DefaultFluidModel model = fluidModel.get().get();
+                //noinspection ConstantValue
+                if (model != null) {
                     e.register(
-                        getEntry(),
+                        fluidSupplier.get(),
                         new FluidModel.Unbaked(
                             new Material(
                                 model.stillTexture(),
@@ -454,7 +466,11 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
             bucket().register();
         }
 
-        return (FluidEntry<T>) super.register();
+        FluidEntry<T> entry = (FluidEntry<T>) super.register();
+        if (this.fluidModel != null) {
+            RegistrumDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerFluidModel);
+        }
+        return entry;
     }
 
     @Override
