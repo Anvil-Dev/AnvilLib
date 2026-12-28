@@ -169,7 +169,8 @@ public abstract class VulkanDeviceMixin implements ALRGpuDeviceBackendExtension,
                     true,
                     quadSubgroups,
                     maxImages,
-                    maxWorkgroups
+                    maxWorkgroups,
+                    Integer.MAX_VALUE
                 );
             }
         }

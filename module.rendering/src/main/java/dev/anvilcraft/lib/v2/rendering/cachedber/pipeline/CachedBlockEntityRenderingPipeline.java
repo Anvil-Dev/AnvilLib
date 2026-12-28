@@ -3,6 +3,7 @@ package dev.anvilcraft.lib.v2.rendering.cachedber.pipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.anvilcraft.lib.v2.rendering.cachedber.renderer.CachedBlockEntityRenderDispatcher;
+import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRHICapabilities;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.FullyBufferedBufferSource;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -24,8 +25,6 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
-import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL46;
 
 import java.util.ArrayDeque;
 import java.util.Collections;
@@ -57,7 +56,7 @@ public class CachedBlockEntityRenderingPipeline {
     private static Vec3 cameraOldPosition = null;
     @Getter
     private static boolean cameraMoved = true;
-    private static int glMaxLabelLength = 0;
+    private static int maxLabelLength;
     private static final Map<RenderType, Supplier<RenderTarget>> BLOOM_TARGETS = new ConcurrentHashMap<>();
 
     /// 为已启用泛光的缓存渲染层指定独立的颜色和深度目标。未注册的层继续写入默认泛光缓冲。
@@ -77,11 +76,7 @@ public class CachedBlockEntityRenderingPipeline {
 
     /// 初始化管线调试标签最大长度。
     public static void create() {
-        if ("OpenGL".equals(com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().backendName())
-            && GL.getCapabilities().GL_KHR_debug) {
-            glMaxLabelLength = GL46.glGetInteger(GL46.GL_MAX_LABEL_LENGTH);
-            glMaxLabelLength /= 2;
-        }
+        maxLabelLength = ALRHICapabilities.getInstance().maxLabelLength();
     }
 
     /// 获取或创建指定区块坐标对应的缓存渲染区块。
@@ -261,12 +256,12 @@ public class CachedBlockEntityRenderingPipeline {
         }
     }
 
-    /// 按 OpenGL 调试标签长度上限截断名称。
+    /// 按当前渲染后端的调试标签长度上限截断名称。
     ///
     /// @param s 原始名称
     /// @return 截断后的名称
     public String truncateName(String s) {
-        return StringUtil.truncateStringIfNecessary(s, glMaxLabelLength, true);
+        return StringUtil.truncateStringIfNecessary(s, maxLabelLength, true);
     }
 
     /// 获取当前客户端世界对应的渲染管线实例。

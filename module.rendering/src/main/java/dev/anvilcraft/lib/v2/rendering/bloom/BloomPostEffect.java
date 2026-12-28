@@ -112,6 +112,7 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
     private int width;
     private int height;
     private int indexCount;
+    @Getter
     private boolean dirty = false;
     @Getter
     private boolean drawingBloom;
