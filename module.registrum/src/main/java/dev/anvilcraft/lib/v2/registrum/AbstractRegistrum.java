@@ -74,7 +74,6 @@ import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
 import lombok.Value;
 import lombok.experimental.Accessors;
 import lombok.extern.log4j.Log4j2;
@@ -112,8 +111,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.IModBusEvent;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
@@ -260,9 +261,65 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      * Get the mod event bus that event listeners will be registered to. Useful when Registrum is used in mods that use alternative language loaders, such as forgelin.
      */
     @Getter
-    @Setter
     @Nullable
     private IEventBus modEventBus;
+
+    private final List<Consumer<IEventBus>> pendingModBusListeners = new ArrayList<>();
+
+    /// Set the mod event bus and flush any persistent mod event listeners queued before the bus was attached.
+    ///
+    /// @param modEventBus The mod event bus
+    public void setModEventBus(@Nullable IEventBus modEventBus) {
+        List<Consumer<IEventBus>> toRegister = null;
+        synchronized (this.pendingModBusListeners) {
+            this.modEventBus = modEventBus;
+            if (modEventBus != null && !this.pendingModBusListeners.isEmpty()) {
+                toRegister = new ArrayList<>(this.pendingModBusListeners);
+                this.pendingModBusListeners.clear();
+            }
+        }
+        if (toRegister != null) {
+            for (Consumer<IEventBus> registrar : toRegister) {
+                registrar.accept(modEventBus);
+            }
+        }
+    }
+
+    /// Register a persistent listener on this Registrum's mod event bus (for events that may fire multiple times,
+    /// such as resource-reload client events). If the mod event bus is not yet attached, registration is deferred
+    /// until [#setModEventBus(IEventBus)] or [#registerEventListeners(IEventBus)] is called.
+    ///
+    /// @param evtClass The event class to listen for
+    /// @param listener The listener callback
+    /// @param <T>      The mod bus event type
+    public <T extends Event & IModBusEvent> void addModEventListener(
+        Class<T> evtClass,
+        Consumer<T> listener
+    ) {
+        this.addModEventListener(EventPriority.NORMAL, evtClass, listener);
+    }
+
+    /// Register a persistent listener on this Registrum's mod event bus with an explicit priority.
+    ///
+    /// @param priority The listener priority
+    /// @param evtClass The event class to listen for
+    /// @param listener The listener callback
+    /// @param <T>      The mod bus event type
+    public <T extends Event & IModBusEvent> void addModEventListener(
+        EventPriority priority,
+        Class<T> evtClass,
+        Consumer<T> listener
+    ) {
+        IEventBus bus;
+        synchronized (this.pendingModBusListeners) {
+            bus = this.modEventBus;
+            if (bus == null) {
+                this.pendingModBusListeners.add(b -> b.addListener(priority, false, evtClass, listener));
+                return;
+            }
+        }
+        bus.addListener(priority, false, evtClass, listener);
+    }
 
     @Nullable
     private String currentName;
@@ -297,7 +354,7 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      */
     public S registerEventListeners(IEventBus bus) {
         if (this.modEventBus == null) {
-            this.modEventBus = bus;
+            this.setModEventBus(bus);
         }
 
         Consumer<RegisterEvent> onRegister = this::onRegister;
