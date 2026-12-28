@@ -108,6 +108,8 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     @Nullable
     private NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel;
 
+    private boolean fluidModelRegistered;
+
     protected AbstractFluidBuilder(
         AbstractRegistrum<?> owner,
         P parent,
@@ -179,9 +181,6 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     }
 
     public B fluidModel(NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel) {
-        if (this.fluidModel == null) {
-            RegistrumDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerFluidModel);
-        }
         this.fluidModel = fluidModel;
         return self();
     }
@@ -191,12 +190,27 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     }
 
     protected void registerFluidModel() {
-        OneTimeEventReceiver.addModListener(
-            getOwner(), RegisterFluidModelsEvent.class, e -> {
-                NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel = this.fluidModel;
-                NonNullSupplier<? extends BaseFlowingFluid> fluid = this.source;
-                if (fluidModel != null && fluid != null) {
-                    DefaultFluidModel model = fluidModel.get().get();
+        if (this.fluidModelRegistered) {
+            return;
+        }
+        NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel = this.fluidModel;
+        NonNullSupplier<? extends BaseFlowingFluid> fluid = this.source;
+        if (fluidModel == null || fluid == null) {
+            return;
+        }
+        this.fluidModelRegistered = true;
+        registerFluidModel(getOwner(), fluid, fluidModel);
+    }
+
+    private static void registerFluidModel(
+        AbstractRegistrum<?> owner,
+        NonNullSupplier<? extends Fluid> fluidSupplier,
+        NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel
+    ) {
+        owner.addModEventListener(
+            RegisterFluidModelsEvent.class, e -> {
+                DefaultFluidModel model = fluidModel.get().get();
+                if (model != null) {
                     e.register(
                         new FluidModel.Unbaked(
                             new Material(
@@ -213,7 +227,7 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
                             ),
                             model.fluidTintSource()
                         ),
-                        fluid.get()
+                        fluidSupplier.get()
                     );
                 }
             }
@@ -596,7 +610,11 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
             throw new IllegalStateException("Fluid must have a source version: " + getName());
         }
 
-        return (FluidEntry<T>) super.register();
+        FluidEntry<T> entry = (FluidEntry<T>) super.register();
+        if (this.fluidModel != null) {
+            RegistrumDistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> this::registerFluidModel);
+        }
+        return entry;
     }
 
     @Override
