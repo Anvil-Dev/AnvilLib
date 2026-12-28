@@ -265,11 +265,9 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
 
     private final List<Consumer<IEventBus>> pendingModBusListeners = new ArrayList<>();
 
-    /**
-     * Set the mod event bus and flush any persistent mod event listeners queued before the bus was attached.
-     *
-     * @param modEventBus The mod event bus
-     */
+    /// Set the mod event bus and flush any persistent mod event listeners queued before the bus was attached.
+    ///
+    /// @param modEventBus The mod event bus
     public void setModEventBus(@Nullable IEventBus modEventBus) {
         List<Consumer<IEventBus>> toRegister = null;
         synchronized (this.pendingModBusListeners) {
@@ -286,15 +284,13 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         }
     }
 
-    /**
-     * Register a persistent listener on this Registrum's mod event bus (for events that may fire multiple times,
-     * such as resource-reload client events). If the mod event bus is not yet attached, registration is deferred
-     * until {@link #setModEventBus(IEventBus)} or {@link #registerEventListeners(IEventBus)} is called.
-     *
-     * @param evtClass The event class to listen for
-     * @param listener The listener callback
-     * @param <T>      The mod bus event type
-     */
+    /// Register a persistent listener on this Registrum's mod event bus (for events that may fire multiple times,
+    /// such as resource-reload client events). If the mod event bus is not yet attached, registration is deferred
+    /// until [#setModEventBus(IEventBus)] or [#registerEventListeners(IEventBus)] is called.
+    ///
+    /// @param evtClass The event class to listen for
+    /// @param listener The listener callback
+    /// @param <T>      The mod bus event type
     public <T extends Event & IModBusEvent> void addModEventListener(
         Class<T> evtClass,
         Consumer<T> listener
@@ -302,14 +298,12 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         this.addModEventListener(EventPriority.NORMAL, evtClass, listener);
     }
 
-    /**
-     * Register a persistent listener on this Registrum's mod event bus with an explicit priority.
-     *
-     * @param priority The listener priority
-     * @param evtClass The event class to listen for
-     * @param listener The listener callback
-     * @param <T>      The mod bus event type
-     */
+    /// Register a persistent listener on this Registrum's mod event bus with an explicit priority.
+    ///
+    /// @param priority The listener priority
+    /// @param evtClass The event class to listen for
+    /// @param listener The listener callback
+    /// @param <T>      The mod bus event type
     public <T extends Event & IModBusEvent> void addModEventListener(
         EventPriority priority,
         Class<T> evtClass,

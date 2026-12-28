@@ -97,6 +97,8 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     @Nullable
     private NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel;
 
+    private boolean fluidModelRegistered;
+
     public B fluidModel(NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel) {
         this.fluidModel = fluidModel;
         return self();
@@ -107,10 +109,14 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
     }
 
     protected void registerFluidModel() {
+        if (this.fluidModelRegistered) {
+            return;
+        }
         NonNullSupplier<Supplier<DefaultFluidModel>> fluidModel = this.fluidModel;
         if (fluidModel == null) {
             return;
         }
+        this.fluidModelRegistered = true;
         NonNullSupplier<T> fluidSupplier = getOwner().<Fluid, T>getOptional(getName(), getRegistryKey())
             .<NonNullSupplier<T>>map(entry -> entry)
             .orElseGet(this::asSupplier);
@@ -125,7 +131,6 @@ public abstract class AbstractFluidBuilder<T extends BaseFlowingFluid, P, B exte
         owner.addModEventListener(
             RegisterFluidModelsEvent.class, e -> {
                 DefaultFluidModel model = fluidModel.get().get();
-                //noinspection ConstantValue
                 if (model != null) {
                     e.register(
                         fluidSupplier.get(),
