@@ -34,6 +34,7 @@ public class FontManager {
         "PingFang",
         "苹方-简",
         "苹方",
+        "Noto Sans CJK SC",
         "Cantarell",
         "Noto Sans"
     );
