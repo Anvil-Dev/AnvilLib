@@ -144,11 +144,13 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
         private void propagate(byte[] coverage, float[] distance, int invert) {
             Arrays.fill(this.dx, 0, coverage.length, 0);
             Arrays.fill(this.dy, 0, coverage.length, 0);
-            boolean changed;
-            do {
-                changed = this.sweep(coverage, distance, invert, 1);
-                changed |= this.sweep(coverage, distance, invert, -1);
-            } while (changed);
+            // Try both directions. Each sweep reads only already-visited neighbors, so an
+            // unchanged pass leaves no new input for the preceding direction to propagate.
+            this.sweep(coverage, distance, invert, 1);
+            int step = -1;
+            while (this.sweep(coverage, distance, invert, step)) {
+                step = -step;
+            }
         }
 
         private boolean sweep(byte[] coverage, float[] distance, int invert, int step) {

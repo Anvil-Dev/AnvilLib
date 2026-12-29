@@ -2,11 +2,13 @@ package dev.anvilcraft.lib.v2.font.sdf.source.freetype;
 
 import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
+import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.CLongBuffer;
@@ -17,6 +19,7 @@ import org.lwjgl.util.freetype.FT_GlyphSlot;
 
 import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 
 import static org.lwjgl.util.freetype.FreeType.FT_GLYPH_FORMAT_OUTLINE;
 import static org.lwjgl.util.freetype.FreeType.FT_Get_Advance;
@@ -29,15 +32,23 @@ import static org.lwjgl.util.freetype.FreeType.FT_RENDER_MODE_NORMAL;
 import static org.lwjgl.util.freetype.FreeType.FT_Render_Glyph;
 
 @ApiStatus.Internal
+@Slf4j
 public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     private static final int LOAD_FLAGS = FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP;
 
-    // Loading another glyph invalidates the slot and its bitmap. EDTAA3 runs after we release this lock.
+    // Measurement and kerning share this face. Rasterization uses it only as a fallback.
     private final FT_Face face;
     private final SdfFontMetrics metrics;
     private final Supplier<ITextShaper> shaper;
 
-    FreeTypeGlyphSource(FT_Face face, SdfFontMetrics metrics, Supplier<ITextShaper> shaper) {
+    private final Supplier<@Nullable FT_Face> openRasterFace;
+    private final ArrayDeque<FT_Face> idleFaces = new ArrayDeque<>();
+    private int remainingFaces = SdfGlyphAtlas.GLYPH_WORKERS;
+
+    FreeTypeGlyphSource(
+        FT_Face face, SdfFontMetrics metrics, Supplier<ITextShaper> shaper, Supplier<@Nullable FT_Face> openRasterFace
+    ) {
+        this.openRasterFace = openRasterFace;
         this.face = face;
         this.metrics = metrics;
         this.shaper = Suppliers.memoize(shaper);
@@ -86,21 +97,52 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
         return coverage == null ? null : toSdf(cell, coverage);
     }
 
-    // A negative codepoint requests glyph index zero (.notdef) directly.
-    private @Nullable SdfGlyphRasterizeResult paint(int codepoint, GlyphCell cell) {
-        try {
-            synchronized (this.face) {
-                int glyph = codepoint < 0 ? 0 : FT_Get_Char_Index(this.face, codepoint);
-                if (glyph == 0 && codepoint >= 0) return null;
-                if (FT_Load_Glyph(this.face, glyph, LOAD_FLAGS) != 0) return null;
-                FT_GlyphSlot slot = this.face.glyph();
-                if (slot == null || slot.format() != FT_GLYPH_FORMAT_OUTLINE) return null;
-                if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) != 0) return null;
-                return copyBitmap(slot, cell);
-            }
-        } finally {
-            Reference.reachabilityFence(this);
+    private @Nullable FT_Face acquireRasterFace() {
+        synchronized (this.idleFaces) {
+            FT_Face idle = this.idleFaces.pollFirst();
+            if (idle != null) return idle;
+            if (this.remainingFaces == 0) return null;
+            this.remainingFaces--;
         }
+        // Do not hold the pool lock during native initialization or rasterization.
+        try {
+            FT_Face opened = this.openRasterFace.get();
+            if (opened != null) return opened;
+        } catch (RuntimeException | LinkageError e) {
+            log.warn("Cannot open an additional FreeType face", e);
+        }
+        synchronized (this.idleFaces) {
+            this.remainingFaces = 0;
+        }
+        return null;
+    }
+
+    private @Nullable SdfGlyphRasterizeResult paint(int codepoint, GlyphCell cell) {
+        FT_Face rasterFace = acquireRasterFace();
+        if (rasterFace == null) {
+            synchronized (this.face) {
+                return paint(this.face, codepoint, cell);
+            }
+        }
+        try {
+            return paint(rasterFace, codepoint, cell);
+        } finally {
+            // The slot can be reused as soon as its bitmap has been copied, before EDTAA3.
+            synchronized (this.idleFaces) {
+                this.idleFaces.addFirst(rasterFace);
+            }
+        }
+    }
+
+    // A negative codepoint requests glyph index zero (.notdef) directly.
+    private static @Nullable SdfGlyphRasterizeResult paint(FT_Face face, int codepoint, GlyphCell cell) {
+        int glyph = codepoint < 0 ? 0 : FT_Get_Char_Index(face, codepoint);
+        if (glyph == 0 && codepoint >= 0) return null;
+        if (FT_Load_Glyph(face, glyph, LOAD_FLAGS) != 0) return null;
+        FT_GlyphSlot slot = face.glyph();
+        if (slot == null || slot.format() != FT_GLYPH_FORMAT_OUTLINE) return null;
+        if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) != 0) return null;
+        return copyBitmap(slot, cell);
     }
 
     private static @Nullable SdfGlyphRasterizeResult copyBitmap(FT_GlyphSlot slot, GlyphCell cell) {

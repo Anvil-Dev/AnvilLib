@@ -50,6 +50,7 @@ import java.util.function.Supplier;
 @ApiStatus.Internal
 @Slf4j
 public final class SdfGlyphAtlas {
+    public static final int GLYPH_WORKERS = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
     static final int PAGE_SIZE = 1024;
     private static final int INSET = 2;
     private static final int ATLAS_FONT_SIZE = 64;
@@ -66,7 +67,7 @@ public final class SdfGlyphAtlas {
     );
 
     private static final ExecutorService GLYPH_EXECUTOR = Executors.newFixedThreadPool(
-        Math.max(1, Runtime.getRuntime().availableProcessors() / 2),
+        GLYPH_WORKERS,
         Thread.ofPlatform().daemon().name("AnvilLib-SDF-Glyph-", 0).factory()
     );
 

@@ -5,6 +5,7 @@ import dev.anvilcraft.lib.v2.font.discovery.DiscoveredFont;
 import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import dev.anvilcraft.lib.v2.font.sdf.source.FontFile;
 import dev.anvilcraft.lib.v2.font.sdf.source.FontFileCache;
+import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
@@ -19,6 +20,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -100,6 +105,42 @@ class NativeTextShapingTest {
     }
 
     @Test
+    void concurrentRasterizationKeepsGlyphSlotsIndependentOfMeasurementAndKerning() throws Exception {
+        var discovery = new Discovery(installed("Liberation Serif"));
+        var factory = FreeTypeGlyphSourceFactory.INSTANCE;
+        var reference = factory.create(ALIAS, List.of(discovery));
+        var shared = factory.create(ALIAS, List.of(discovery));
+        assertNotNull(reference);
+        assertNotNull(shared);
+        var cell = new GlyphCell(100, 16, 2, 75);
+        var chars = "AVijgÉ.".codePoints().toArray();
+        var expected = IntStream.of(chars).mapToObj(cp -> reference.render(cp, cell)).toList();
+        var start = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(8)) {
+            var tasks = IntStream.range(0, 8).mapToObj(worker -> workers.submit(() -> {
+                start.await();
+                for (int i = 0; i < 24; i++) {
+                    int index = (i + worker) % chars.length;
+                    int cp = chars[index];
+                    assertEquals(reference.advance(cp), shared.advance(cp));
+                    assertEquals(-8.25f, shared.shaper().pairAdjustment('A', 'V'), 0.001f);
+                    var glyph = shared.render(cp, cell);
+                    assertNotNull(glyph);
+                    var target = expected.get(index);
+                    assertEquals(target.left(), glyph.left());
+                    assertEquals(target.top(), glyph.top());
+                    assertEquals(target.width(), glyph.width());
+                    assertEquals(target.height(), glyph.height());
+                    assertArrayEquals(target.pixels(), glyph.pixels());
+                }
+                return null;
+            })).toList();
+            start.countDown();
+            for (var task : tasks) task.get(30, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Windows locks mapped files against replacement")
     void lazyShapingKeepsTheOpenedFileAfterReplacement(@TempDir Path directory) throws IOException {
         Path path = Files.write(directory.resolve("font.ttf"), standaloneFont("Noto Sans"));
@@ -109,9 +150,18 @@ class NativeTextShapingTest {
         var opened = factory.create(ALIAS, discovery);
         assertNotNull(opened);
         float width = opened.advance('A');
+        var cell = new GlyphCell(100, 16, 2, 75);
+        var reference = factory.create(ALIAS, discovery);
+        assertNotNull(reference);
+        var expected = reference.render('A', cell);
+        assertNotNull(expected);
         Files.move(replacement, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         assertEquals(-2.56f, opened.shaper().pairAdjustment('A', 'V'), 0.001f);
         assertEquals(width, opened.advance('A'));
+        // The first raster face is created after replacement and must still borrow the original mapping.
+        var actual = opened.render('A', cell);
+        assertNotNull(actual);
+        assertArrayEquals(expected.pixels(), actual.pixels());
         var fresh = factory.create(ALIAS, discovery);
         assertNotNull(fresh);
         assertEquals(-5.12f, fresh.shaper().pairAdjustment('A', 'V'), 0.001f);

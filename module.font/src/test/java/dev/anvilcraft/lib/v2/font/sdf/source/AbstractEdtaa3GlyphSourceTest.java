@@ -33,6 +33,18 @@ class AbstractEdtaa3GlyphSourceTest {
     }
 
     @Test
+    void insideDistancesPropagateBackwardEvenWhenFirstSweepChangesNothing() {
+        byte[] coverage = new byte[SIZE * SIZE];
+        int last = coverage.length - 1;
+        Arrays.fill(coverage, 0, last, (byte) 255);
+        // The only transparent pixel is last in forward order.
+        byte[] sdf = transform(new SdfGlyphRasterizeResult(0, 0, SIZE, SIZE, coverage));
+        assertEquals(136, Byte.toUnsignedInt(sdf[last - 1]));
+        assertEquals(248, Byte.toUnsignedInt(sdf[last - 8 * SIZE]));
+        assertEquals(255, Byte.toUnsignedInt(sdf[last - 9 * SIZE]));
+    }
+
+    @Test
     void clippedMarginsKeepTheLastDistanceSampleAndDoNotLeakAcrossGlyphs() {
         for (int corner : new int[]{0, SIZE * SIZE - 1}) {
             byte[] sdf = transform(new SdfGlyphRasterizeResult(corner % SIZE, corner / SIZE, 1, 1, new byte[]{(byte) 255}));

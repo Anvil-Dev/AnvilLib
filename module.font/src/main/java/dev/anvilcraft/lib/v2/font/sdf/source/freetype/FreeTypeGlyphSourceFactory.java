@@ -79,28 +79,8 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
     private @Nullable FreeTypeGlyphSource openFace(float size, FontFile file, FontFileCache files) throws IOException {
         if (file.index() < 0 || !Float.isFinite(size) || size <= 0) return null;
         ByteBuffer data = files.map(file.path());
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            PointerBuffer out = stack.mallocPointer(1);
-            if (FT_Init_FreeType(out) != 0) return null;
-            long library = out.get(0);
-            FT_Face face = null;
-            FreeTypeGlyphSource source = null;
-            try {
-                if (FT_New_Memory_Face(library, data, file.index(), out) != 0) return null;
-                face = FT_Face.create(out.get(0));
-                source = configure(library, face, size, file, files, data);
-                return source;
-            } finally {
-                if (source == null) release(library, face == null ? 0 : face.address(), data);
-            }
-        }
-    }
-
-    private @Nullable FreeTypeGlyphSource configure(
-        long library, FT_Face face, float size, FontFile file, FontFileCache files, ByteBuffer data
-    ) {
-        if (!FT_IS_SCALABLE(face) || FT_Select_Charmap(face, FT_ENCODING_UNICODE) != 0) return null;
-        if (FT_Set_Char_Size(face, 0, Math.round(size * 64f), 72, 72) != 0) return null;
+        FT_Face face = openSizedFace(data, file.index(), size);
+        if (face == null) return null;
         int unitsPerEm = Short.toUnsignedInt(face.units_per_EM());
         if (unitsPerEm == 0) return null;
         float missingAdvance = FreeTypeGlyphSource.glyphAdvance(face, 0);
@@ -111,11 +91,34 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
         int descent = (int) Math.ceil(-face.descender() * scale);
         int lineGap = Math.round((face.height() - face.ascender() + face.descender()) * scale);
         SdfFontMetrics fontMetrics = new SdfFontMetrics(ascent, descent, lineGap, Math.round(missingAdvance));
-        FreeTypeGlyphSource source = new FreeTypeGlyphSource(face, fontMetrics, shaper(face, size, file, files, data));
-        // Either the source or a retained shaper can keep the face and its private library alive.
-        long address = face.address();
-        CLEANER.register(face, () -> release(library, address, data));
-        return source;
+        return new FreeTypeGlyphSource(
+            face, fontMetrics, shaper(face, size, file, files, data),
+            () -> openSizedFace(data.duplicate(), file.index(), size)
+        );
+    }
+
+    // Each face owns its library and glyph slot. Only the read-only mapped font bytes are shared.
+    private static @Nullable FT_Face openSizedFace(ByteBuffer data, int index, float size) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            PointerBuffer out = stack.mallocPointer(1);
+            if (FT_Init_FreeType(out) != 0) return null;
+            long library = out.get(0);
+            long address = 0;
+            boolean registered = false;
+            try {
+                if (FT_New_Memory_Face(library, data, index, out) != 0) return null;
+                address = out.get(0);
+                FT_Face face = FT_Face.create(address);
+                if (!FT_IS_SCALABLE(face) || FT_Select_Charmap(face, FT_ENCODING_UNICODE) != 0) return null;
+                if (FT_Set_Char_Size(face, 0, Math.round(size * 64f), 72, 72) != 0) return null;
+                long handle = address;
+                CLEANER.register(face, () -> release(library, handle, data));
+                registered = true;
+                return face;
+            } finally {
+                if (!registered) release(library, address, data);
+            }
+        }
     }
 
     private Supplier<ITextShaper> shaper(FT_Face face, float size, FontFile file, FontFileCache files, ByteBuffer data) {
