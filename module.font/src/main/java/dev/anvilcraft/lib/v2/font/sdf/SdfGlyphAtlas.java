@@ -53,7 +53,6 @@ public final class SdfGlyphAtlas {
     public static final int GLYPH_WORKERS = Math.max(1, Runtime.getRuntime().availableProcessors() / 2);
     static final int PAGE_SIZE = 1024;
     private static final int INSET = 2;
-    private static final int ATLAS_FONT_SIZE = 64;
     private static final int FIRST_CHAR = 32;
     private static final int LAST_CHAR = 126;
 
@@ -240,7 +239,7 @@ public final class SdfGlyphAtlas {
     }
 
     private static FontSpec resolveFont(FontSpec font) {
-        return Math.round(font.size()) < 4 ? font.withSize(ATLAS_FONT_SIZE) : font;
+        return Math.round(font.size()) < 4 ? font.withSize(FontSpec.DEFAULT.size()) : font;
     }
 
     /** Resolve a glyph for drawing without waiting for the rasterizer. */

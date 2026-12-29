@@ -20,7 +20,7 @@ public class FontSpec {
     public static final int PLAIN = 0;
     public static final int BOLD = 1;
     public static final int ITALIC = 2;
-    public static final FontSpec DEFAULT = new FontSpec("Dialog", PLAIN, 64);
+    public static final FontSpec DEFAULT = new FontSpec("Dialog", PLAIN, 48);
 
     private final String name;
     private final int style;

@@ -109,7 +109,7 @@ class FontStartupTest {
     void missingGlyphRemainsVisibleWithoutAnyBackend() throws Exception {
         var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(_ -> null), new SharedGlyphStorage());
         var glyph = awaitGlyph(atlas, 0x10FFFF);
-        assertEquals(64, glyph.advance());
+        assertEquals(Math.round(FontSpec.DEFAULT.size()), glyph.advance());
         assertTrue(hasInk(atlas, glyph));
     }
 

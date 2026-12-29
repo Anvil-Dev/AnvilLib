@@ -63,7 +63,7 @@ class FontSpecTest {
         assertEquals(FontSpec.PLAIN, literal.style());
         assertEquals("Example.bold", FontSpec.fromAwt(new Font("Example.bold", Font.PLAIN, 12)).name());
         assertSame(SdfGlyphAtlas.forFont(FontSpec.DEFAULT).join(),
-            SdfGlyphAtlas.getOrCreate(new Font("Dialog.plain", Font.PLAIN, 64)).join());
+            SdfGlyphAtlas.getOrCreate(new Font("Dialog.plain", Font.PLAIN, 48)).join());
     }
 
     @Test
@@ -108,8 +108,10 @@ class FontSpecTest {
         var atlas = SdfGlyphAtlas.forFont(spec, factories).join();
         assertSame(atlas, SdfGlyphAtlas.getOrCreate(FontSpec.toAwt(spec), factories).join());
         assertSame(atlas, SdfGlyphAtlas.readyFor(spec, factories));
-        assertEquals(spec.withSize(64), atlas.fontSpec());
+        assertEquals(spec.withSize(48), atlas.fontSpec());
         assertSame(atlas.fontSpec(), request.get());
+        assertSame(atlas, SdfGlyphAtlas.forFont(spec.withSize(48), factories).join());
+        assertEquals(spec.withSize(64), SdfGlyphAtlas.forFont(spec.withSize(64), factories).join().fontSpec());
         assertNotSame(atlas, SdfGlyphAtlas.forFont(spec.withStyle(FontSpec.BOLD), factories).join());
         assertSame(SdfGlyphAtlas.forFont(FontSpec.DEFAULT).join(), SdfGlyphAtlas.getOrCreate(null).join());
     }
