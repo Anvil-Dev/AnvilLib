@@ -10,6 +10,15 @@ import java.util.Map;
 import javax.annotation.Nullable;
 
 public interface LibGuiElementRenderState extends GuiElementRenderState {
+    /**
+     * Both states must opt in to sharing one draw. Only the last state's draw hooks run,
+     * so their bindings must be interchangeable. The GUI renderer still checks the
+     * pipeline, texture setup and scissor area.
+     */
+    default boolean canBatchWith(LibGuiElementRenderState other) {
+        return false;
+    }
+
     default Map<String, GpuBufferSlice> bufferSlices() {
         return Map.of();
     }
