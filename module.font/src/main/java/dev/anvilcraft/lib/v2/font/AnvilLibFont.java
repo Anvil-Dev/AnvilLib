@@ -1,7 +1,9 @@
 package dev.anvilcraft.lib.v2.font;
 
 import dev.anvilcraft.lib.v2.font.screen.FontConfigScreen;
+import dev.anvilcraft.lib.v2.font.sdf.SdfAtlasTexture;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
+import lombok.extern.slf4j.Slf4j;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -15,6 +17,7 @@ import java.awt.Font;
 import java.util.List;
 
 @Mod(value = AnvilLibFont.MOD_ID, dist = Dist.CLIENT)
+@Slf4j
 public class AnvilLibFont {
     public static final String MAIN_ID = "anvillib";
     public static final String MOD_ID = "anvillib_font";
@@ -29,11 +32,13 @@ public class AnvilLibFont {
     private void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             AnvilLibFontConfig.AnvilLibFontConfigManager.readConfig(AnvilLibFont.CONFIG);
-            // Start building the SDF atlas for the base font and all common style
-            // variants on background threads during client setup. This avoids render-
-            // thread blocking (visible lag) when bold/italic text is first drawn.
+            // All styles rasterize on the CPU. Only the base ASCII set is uploaded eagerly.
             Font base = getSelectFont();
-            SdfGlyphAtlas.getOrCreate(base).thenAccept(SdfGlyphAtlas::preWarmAscii);
+            SdfGlyphAtlas.getOrCreate(base).thenCompose(SdfAtlasTexture::preWarmAscii)
+                .exceptionally(error -> {
+                    log.error("Failed to pre-upload ASCII for {}", base.getFontName(), error);
+                    return null;
+                });
             for (int style : List.of(Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC)) {
                 SdfGlyphAtlas.getOrCreate(base.deriveFont(style)).thenAccept(SdfGlyphAtlas::preWarmAscii);
             }

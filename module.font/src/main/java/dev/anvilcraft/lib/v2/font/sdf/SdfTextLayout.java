@@ -61,7 +61,7 @@ public final class SdfTextLayout {
         return layout;
     }
 
-    /** Bypasses the layout cache. Missing glyphs are queued, not awaited or uploaded. */
+    /** Inspect the current placement without requesting or packing glyphs. */
     public static String debugLayout(SdfGlyphAtlas atlas, String text, float scale) {
         try (Formatter details = new Formatter(Locale.ROOT)) {
             SdfTextLayout layout = computeLayout(atlas, text, scale, details);
@@ -110,7 +110,7 @@ public final class SdfTextLayout {
 
         for (int ci = 0; ci < text.length(); ) {
             int cp = text.codePointAt(ci);
-            SdfGlyphAtlas.GlyphEntry glyph = atlas.glyph(cp, ignored -> {});
+            SdfGlyphAtlas.GlyphEntry glyph = debug == null ? atlas.glyph(cp, ignored -> {}) : atlas.placedGlyph(cp);
             float penX = pen.place(cp) * scale;
             if (debug != null) {
                 debug.format("%n  [%d] U+%04X '%c' penX=%.4f advance=%.4f", ci, cp, cp, penX, pen.x() * scale - penX);
@@ -148,8 +148,7 @@ public final class SdfTextLayout {
             int pi = entry.getKey();
             SdfGlyphPage page = atlas.page(pi);
             Identifier tex = page.getTextureId();
-            // A worker can publish a new page between ensureUploaded and layout.
-            // Do not permanently cache a page that has no texture yet.
+            // The first draw resolves the texture after layout. Avoid caching a pending handle.
             if (tex == null) allAvailable = false;
             pages.add(new PageQuads(pi, tex, page.getImage().getWidth(), page.getImage().getHeight(), entry.getValue()));
         }

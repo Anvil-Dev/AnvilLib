@@ -7,6 +7,7 @@ import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -18,6 +19,21 @@ public final class SdfAtlasTexture {
     private static final Map<Identifier, PageEntry> CACHE = new ConcurrentHashMap<>();
 
     private SdfAtlasTexture() {
+    }
+
+    /** Rasterize and pack the base ASCII set off-thread, then upload its pages on the client thread. */
+    public static CompletableFuture<Void> preWarmAscii(SdfGlyphAtlas atlas) {
+        return atlas.preWarmAsciiAsync()
+            .handle((_, error) -> {
+                // A failed codepoint should not prevent the other ASCII glyphs from uploading.
+                if (error != null) log.warn("Incomplete ASCII rasterization for {}", atlas.key(), error);
+                return atlas.placeAscii();
+            })
+            .thenAcceptAsync(pages -> {
+                for (int i = pages.nextSetBit(0); i >= 0; i = pages.nextSetBit(i + 1)) {
+                    uploadPage(atlas, i);
+                }
+            }, Minecraft.getInstance());
     }
 
     /**
@@ -58,7 +74,7 @@ public final class SdfAtlasTexture {
     }
 
     /**
-     * Upload all dirty pages of an atlas. Called before rendering.
+     * Explicitly upload all pages. Normal text drawing only uploads the layout's referenced pages.
      */
     public static void ensureUploaded(SdfGlyphAtlas atlas) {
         for (int i = 0; i < atlas.pageCount(); i++) {

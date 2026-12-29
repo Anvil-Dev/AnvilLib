@@ -152,12 +152,9 @@ public final class SdfTextRenderer {
     ) {
         SdfGlyphAtlas atlas = getAtlas(font);
         float scale = scaleFor(atlas);
-        SdfAtlasTexture.ensureUploaded(atlas);
         SdfTextLayout layout = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale);
         for (SdfTextLayout.PageQuads pq : layout.pages()) {
-            if (pq.atlasTexture() != null && !pq.quads().isEmpty()) {
-                drawAtlasPipeline(graphics, pq, this.diffuseSampler, color, x, y);
-            }
+            drawAtlasPipeline(graphics, atlas, pq, this.diffuseSampler, color, x, y);
         }
         return x + layout.width() + atlas.kerning(text.codePointBefore(text.length()), next) * scale;
     }
@@ -231,17 +228,20 @@ public final class SdfTextRenderer {
 
     private static void drawAtlasPipeline(
         GuiGraphicsExtractor graphics,
+        SdfGlyphAtlas atlas,
         SdfTextLayout.PageQuads pq,
         GpuSampler diffuseSampler,
         int color,
         float originX,
         int originY
     ) {
-        if (pq.atlasTexture() == null || pq.quads().isEmpty()) return;
+        if (pq.quads().isEmpty()) return;
+        // Resolve after layout, even on a cache hit: pages may be new, dirty or released.
+        var texture = SdfAtlasTexture.uploadPage(atlas, pq.pageIndex());
         SdfTextRenderState state = new SdfTextRenderState(
             new Matrix3x2f(graphics.pose()),
             pq.quads(),
-            pq.atlasTexture(),
+            texture,
             diffuseSampler,
             pq.pageWidth(),
             pq.pageHeight(),

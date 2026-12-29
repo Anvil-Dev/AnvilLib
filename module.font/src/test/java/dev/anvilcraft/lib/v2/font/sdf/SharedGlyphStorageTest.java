@@ -12,12 +12,46 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import static dev.anvilcraft.lib.v2.font.sdf.FontStartupTest.awaitGlyph;
 import static dev.anvilcraft.lib.v2.font.sdf.FontStartupTest.markPageUploaded;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SharedGlyphStorageTest {
+    @Test
+    void onlyBaseAsciiIsPackedBeforeDrawingAndOtherRastersAreReused() throws Exception {
+        var storage = new SharedGlyphStorage();
+        var base = atlas(storage, Font.SERIF, 69, 19, 40, 190);
+        var renders = new AtomicInteger();
+        var other = atlas(storage, Font.MONOSPACED, 69, 19, 50, 230, new CountDownLatch(0), renders);
+        other.preWarmAscii();
+        other.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
+        base.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
+        assertEquals(95, renders.get());
+        assertEquals(0, base.pageCount());
+        other.measureText("ABA");
+        SdfTextLayout.debugLayout(other, "ABA", 1f);
+        assertEquals(0, other.pageCount());
+
+        assertArrayEquals(new int[]{0, 1}, base.placeAscii().stream().toArray());
+        assertEquals(64, base.page(0).getVersion());
+        var shared = base.page(1);
+        assertEquals(31, shared.getVersion());
+        markPageUploaded(shared);
+        var layout = SdfTextLayout.fromAtlas(other, "ABA", 0, 0, 1f);
+        assertEquals(1, layout.pages().size());
+        assertEquals(3, layout.pages().getFirst().quads().size());
+        assertSame(shared, other.page(0));
+        assertEquals(33, shared.getVersion());
+        assertNull(other.placedGlyph('C'));
+        assertEquals(230, pixel(shared, other.placedGlyph('A')));
+        other.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
+        assertEquals(95, renders.get());
+        assertSame(layout, SdfTextLayout.fromAtlas(other, "ABA", 0, 0, 1f));
+    }
+
     @Test
     void fontsSharePixelsAndTextureIdWithoutSharingMetricsOrGlyphs() throws Exception {
         var storage = new SharedGlyphStorage();
@@ -56,13 +90,20 @@ class SharedGlyphStorageTest {
         var storage = new SharedGlyphStorage();
         // The glyph executor may have just one worker on small machines.
         var ready = new CountDownLatch(Runtime.getRuntime().availableProcessors() >= 4 ? 2 : 0);
-        var first = atlas(storage, Font.SERIF, 69, 19, 40, 190, ready);
-        var second = atlas(storage, Font.MONOSPACED, 69, 19, 50, 230, ready);
+        var renders = new AtomicInteger();
+        var first = atlas(storage, Font.SERIF, 69, 19, 40, 190, ready, renders);
+        var second = atlas(storage, Font.MONOSPACED, 69, 19, 50, 230, ready, renders);
         for (int cp = 32; cp < 132; cp++) {
             first.glyph(cp, ignored -> {});
             second.glyph(cp, ignored -> {});
         }
         assertTrue(ready.await(5, TimeUnit.SECONDS), "both font workers should reach the first glyph");
+        first.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
+        second.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
+        IntStream.range(0, 380).parallel().forEach(i -> {
+            var atlas = (i & 1) == 0 ? first : second;
+            assertNotNull(atlas.glyph(32 + (i / 2) % 95, ignored -> {}));
+        });
         Set<SdfGlyphPage> pages = new HashSet<>();
         Set<Cell> cells = new HashSet<>();
         for (var atlas : List.of(first, second)) {
@@ -75,6 +116,7 @@ class SharedGlyphStorageTest {
             }
         }
         assertEquals(4, pages.size(), "200 cells at 64 cells per page");
+        assertEquals(200, renders.get());
         assertEquals(200, pages.stream().mapToInt(SdfGlyphPage::getVersion).sum());
 
         var glyph = awaitGlyph(first, 'A');
@@ -90,11 +132,12 @@ class SharedGlyphStorageTest {
     }
 
     private static SdfGlyphAtlas atlas(SharedGlyphStorage storage, String family, int ascent, int descent, int advance, int value) {
-        return atlas(storage, family, ascent, descent, advance, value, new CountDownLatch(0));
+        return atlas(storage, family, ascent, descent, advance, value, new CountDownLatch(0), new AtomicInteger());
     }
 
     private static SdfGlyphAtlas atlas(
-        SharedGlyphStorage storage, String family, int ascent, int descent, int advance, int value, CountDownLatch ready
+        SharedGlyphStorage storage, String family, int ascent, int descent, int advance, int value,
+        CountDownLatch ready, AtomicInteger renders
     ) {
         return new SdfGlyphAtlas(new Font(family, Font.PLAIN, 64), List.of(ignored -> new IGlyphSource() {
             @Override
@@ -109,6 +152,7 @@ class SharedGlyphStorageTest {
 
             @Override
             public byte[] render(int codepoint, GlyphCell cell) {
+                renders.incrementAndGet();
                 if (codepoint == 32) {
                     ready.countDown();
                     try {
