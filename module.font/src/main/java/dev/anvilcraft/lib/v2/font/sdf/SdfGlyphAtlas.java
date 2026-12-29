@@ -1,11 +1,17 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import com.google.common.base.Suppliers;
+import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
+import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.sdf.source.LogicalGlyphSource;
+import dev.anvilcraft.lib.v2.font.sdf.source.MissingGlyph;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
-import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSource;
+import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtKerning;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatMaps;
@@ -19,13 +25,10 @@ import org.jspecify.annotations.Nullable;
 
 import java.awt.AWTError;
 import java.awt.Font;
-import java.awt.font.FontRenderContext;
-import java.awt.font.TextAttribute;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,6 +39,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Multi-page on-demand SDF glyph atlas.
@@ -51,8 +55,6 @@ public final class SdfGlyphAtlas {
     private static final int ATLAS_FONT_SIZE = 64;
     private static final int FIRST_CHAR = 32;
     private static final int LAST_CHAR = 126;
-    private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
-    private static final Map<TextAttribute, Integer> KERNING_ATTRIBUTES = Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON);
 
     private static final Map<AtlasKey, CompletableFuture<SdfGlyphAtlas>> CACHE = new ConcurrentHashMap<>();
     private static final SharedGlyphStorage STORAGE = new SharedGlyphStorage();
@@ -69,8 +71,8 @@ public final class SdfGlyphAtlas {
     );
 
     private final String key;
-    private final Font font;
-    private final Font kernedFont;
+    private final FontSpec font;
+    private final Supplier<AwtKerning> kerning;
     private final List<IGlyphSource> glyphSources;
     private final SdfFontMetrics metrics;
     private final GlyphCell cell;
@@ -83,38 +85,57 @@ public final class SdfGlyphAtlas {
     private byte @Nullable [] missingGlyphPixels;
 
     SdfGlyphAtlas(Font font, List<? extends IGlyphSourceFactory> factories, SharedGlyphStorage storage) {
+        this(FontSpec.fromAwt(font), factories, storage);
+    }
+
+    SdfGlyphAtlas(FontSpec font, List<? extends IGlyphSourceFactory> factories, SharedGlyphStorage storage) {
+        this(font, factories, FontDiscoveryRegistry.discoveries(), storage);
+    }
+
+    private SdfGlyphAtlas(
+        FontSpec font, List<? extends IGlyphSourceFactory> factories, List<IFontDiscovery> discoveries, SharedGlyphStorage storage
+    ) {
         Arrays.setAll(this.stripes, _ -> new CacheStripe());
         this.storage = storage;
         this.font = font;
-        this.kernedFont = this.font.deriveFont(KERNING_ATTRIBUTES);
         // Layouts remain specific to the font and factory order even when pages are shared.
-        this.key = this.font.getFontName(Locale.ENGLISH) + "." + this.font.getStyle() + "." + this.font.getSize()
+        this.key = font.name() + "." + font.style() + "." + Math.round(font.size())
             + "." + NEXT_ID.getAndIncrement();
         List<IGlyphSource> sources = new ArrayList<>();
         SdfFontMetrics resolvedMetrics = null;
+        FontSpec kerningFont = font;
         for (IGlyphSourceFactory factory : factories) {
             try {
-                IGlyphSource source = factory.create(this.font);
+                IGlyphSource source = factory.create(font, discoveries);
                 if (source == null) {
                     continue;
                 }
                 if (resolvedMetrics == null) {
                     SdfFontMetrics candidateMetrics = source.metrics();
                     if (candidateMetrics == null) {
-                        log.warn("Glyph source {} returned null metrics for {}", factory, this.font.getPSName());
+                        log.warn("Glyph source {} returned null metrics for {}", factory, this.font.name());
                         continue;
                     }
                     resolvedMetrics = candidateMetrics;
                 }
-                sources.add(source);
+                // Cache the actual face index so a fallback glyph only allocates one coverage mask.
+                if (source instanceof LogicalGlyphSource logical) {
+                    if (sources.isEmpty()) kerningFont = logical.primaryFont();
+                    sources.add(logical.primary());
+                    if (logical.fallback() != null) sources.add(logical.fallback());
+                } else {
+                    sources.add(source);
+                }
             } catch (RuntimeException | LinkageError | AWTError e) {
-                log.warn("Failed to initialize glyph source {} for {}", factory, this.font.getPSName(), e);
+                log.warn("Failed to initialize glyph source {} for {}", factory, this.font.name(), e);
             }
         }
         this.glyphSources = List.copyOf(sources);
+        FontSpec primary = kerningFont;
+        this.kerning = Suppliers.memoize(() -> new AwtKerning(primary));
         this.metrics = resolvedMetrics != null
             ? resolvedMetrics
-            : new SdfFontMetrics(this.font.getSize(), 0, 0, this.font.getSize());
+            : new SdfFontMetrics(Math.round(font.size()), 0, 0, Math.round(font.size()));
 
         int size = Math.max(24, this.metrics.ascent() + this.metrics.descent() + 2 * INSET);
         int padding = Math.max(4, size / 6);
@@ -136,7 +157,15 @@ public final class SdfGlyphAtlas {
         @Nullable Font font,
         List<? extends IGlyphSourceFactory> factories
     ) {
-        return getOrCreate(new AtlasKey(resolveFont(font), List.copyOf(factories)));
+        return forFont(FontSpec.fromNullableAwt(font), factories);
+    }
+
+    public static CompletableFuture<SdfGlyphAtlas> forFont(FontSpec font) {
+        return forFont(font, GlyphSourceRegistry.factories());
+    }
+
+    public static CompletableFuture<SdfGlyphAtlas> forFont(FontSpec font, List<? extends IGlyphSourceFactory> factories) {
+        return getOrCreate(new AtlasKey(resolveFont(font), List.copyOf(factories), FontDiscoveryRegistry.discoveries()));
     }
 
     private static CompletableFuture<SdfGlyphAtlas> getOrCreate(AtlasKey key) {
@@ -155,7 +184,7 @@ public final class SdfGlyphAtlas {
             }
             METRICS_EXECUTOR.execute(() -> {
                 try {
-                    created.complete(new SdfGlyphAtlas(key.font(), key.factories(), STORAGE));
+                    created.complete(new SdfGlyphAtlas(key.font(), key.factories(), key.discoveries(), STORAGE));
                 } catch (Throwable error) {
                     CACHE.remove(key, created);
                     created.completeExceptionally(error);
@@ -180,7 +209,15 @@ public final class SdfGlyphAtlas {
         @Nullable Font font,
         List<? extends IGlyphSourceFactory> factories
     ) {
-        AtlasKey key = new AtlasKey(resolveFont(font), List.copyOf(factories));
+        return readyFor(FontSpec.fromNullableAwt(font), factories);
+    }
+
+    public static @Nullable SdfGlyphAtlas readyFor(FontSpec font) {
+        return readyFor(font, GlyphSourceRegistry.factories());
+    }
+
+    public static @Nullable SdfGlyphAtlas readyFor(FontSpec font, List<? extends IGlyphSourceFactory> factories) {
+        AtlasKey key = new AtlasKey(resolveFont(font), List.copyOf(factories), FontDiscoveryRegistry.discoveries());
         CompletableFuture<SdfGlyphAtlas> future = getOrCreate(key);
         try {
             return future.getNow(null);
@@ -191,10 +228,8 @@ public final class SdfGlyphAtlas {
         }
     }
 
-    private static Font resolveFont(@Nullable Font font) {
-        if (font == null) return new Font("Dialog", Font.PLAIN, ATLAS_FONT_SIZE);
-        if (font.getSize() < 4) return font.deriveFont((float) ATLAS_FONT_SIZE);
-        return font;
+    private static FontSpec resolveFont(FontSpec font) {
+        return Math.round(font.size()) < 4 ? font.withSize(ATLAS_FONT_SIZE) : font;
     }
 
     /** Resolve a glyph for drawing without waiting for the rasterizer. */
@@ -301,11 +336,7 @@ public final class SdfGlyphAtlas {
         return this.stripe(pairKey).pairAdjustments.computeIfAbsent(pairKey, _ -> {
             int source = this.measurement(left).sourceIndex();
             if (source == this.glyphSources.size() || source != this.measurement(right).sourceIndex()) return 0f;
-            char[] pair = {(char) left, (char) right};
-            var positioned = this.kernedFont.layoutGlyphVector(FRACTIONAL, pair, 0, 2, Font.LAYOUT_LEFT_TO_RIGHT);
-            if (positioned.getNumGlyphs() != 2) return 0f;
-            var plain = this.font.createGlyphVector(FRACTIONAL, pair);
-            return (float) (positioned.getGlyphPosition(2).getX() - plain.getGlyphPosition(2).getX());
+            return this.kerning.get().adjustment(left, right);
         });
     }
 
@@ -343,14 +374,7 @@ public final class SdfGlyphAtlas {
             if (pixels != null) return pixels;
         }
         if (this.missingGlyphPixels == null) {
-            try {
-                this.missingGlyphPixels = AwtGlyphSource.renderMissingGlyph(
-                    this.font, this.cell, this.metrics.missingAdvance()
-                );
-            } catch (RuntimeException | AWTError e) {
-                log.warn("Failed to render missing glyph for {}", this.font.getPSName(), e);
-                this.missingGlyphPixels = new byte[this.cell.paddedSize() * this.cell.paddedSize()];
-            }
+            this.missingGlyphPixels = MissingGlyph.render(this.glyphSources, this.cell, this.metrics.missingAdvance());
         }
         return this.missingGlyphPixels;
     }
@@ -406,6 +430,10 @@ public final class SdfGlyphAtlas {
     }
 
     public Font font() {
+        return FontSpec.toAwt(this.font);
+    }
+
+    public FontSpec fontSpec() {
         return this.font;
     }
 
@@ -469,7 +497,7 @@ public final class SdfGlyphAtlas {
         }
     }
 
-    private record AtlasKey(Font font, List<IGlyphSourceFactory> factories) {
+    private record AtlasKey(FontSpec font, List<IGlyphSourceFactory> factories, List<IFontDiscovery> discoveries) {
         private AtlasKey {
             if (factories.isEmpty())
                 throw new IllegalArgumentException("At least one glyph source factory is required");

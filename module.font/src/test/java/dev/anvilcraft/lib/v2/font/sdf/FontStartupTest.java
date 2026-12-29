@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
@@ -43,10 +44,14 @@ class FontStartupTest {
         return glyph;
     }
 
-    static void markPageUploaded(SdfGlyphPage page) {
+    static SdfGlyphPage.Upload fullSnapshot(SdfGlyphPage page) {
         var snapshot = page.snapshot(true);
         assertNotNull(snapshot);
-        page.uploaded(snapshot);
+        return snapshot;
+    }
+
+    static void markPageUploaded(SdfGlyphPage page) {
+        page.uploaded(fullSnapshot(page));
     }
 
     @Test
@@ -60,6 +65,52 @@ class FontStartupTest {
         assertSame(glyph, atlas.glyph(missing, ignored -> {}));
         assertEquals(atlas.metrics().missingAdvance(), atlas.textAdvance(text));
         assertFalse(hasInk(atlas, awaitGlyph(atlas, ' ')));
+    }
+
+    @Test
+    void missingGlyphUsesTheRegisteredSourceAndCachesItsPixels() throws Exception {
+        AtomicInteger renders = new AtomicInteger();
+        IGlyphSourceFactory custom = font -> new IGlyphSource() {
+            @Override
+            public SdfFontMetrics metrics() {
+                return new SdfFontMetrics(48, 16, 0, 28);
+            }
+
+            @Override
+            public float advance(int codepoint) {
+                return Float.NaN;
+            }
+
+            @Override
+            public byte[] render(int codepoint, GlyphCell cell) {
+                return fail("No codepoint is supported");
+            }
+
+            @Override
+            public byte[] renderMissingGlyph(GlyphCell cell, int advance) {
+                assertEquals(28, advance);
+                renders.incrementAndGet();
+                byte[] pixels = new byte[cell.paddedSize() * cell.paddedSize()];
+                pixels[0] = (byte) 211;
+                return pixels;
+            }
+        };
+        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(custom), new SharedGlyphStorage());
+        for (int cp : new int[]{0x10FFFE, 0x10FFFF}) {
+            var glyph = awaitGlyph(atlas, cp);
+            assertEquals(28, glyph.advance());
+            var page = fullSnapshot(atlas.page(glyph.pageIndex()));
+            assertEquals(211, page.pixels()[glyph.atlasY() * page.width() + glyph.atlasX()] & 255);
+        }
+        assertEquals(1, renders.get());
+    }
+
+    @Test
+    void missingGlyphRemainsVisibleWithoutAnyBackend() throws Exception {
+        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(_ -> null), new SharedGlyphStorage());
+        var glyph = awaitGlyph(atlas, 0x10FFFF);
+        assertEquals(64, glyph.advance());
+        assertTrue(hasInk(atlas, glyph));
     }
 
     private static boolean hasInk(SdfGlyphAtlas atlas, SdfGlyphAtlas.GlyphEntry glyph) {
@@ -84,8 +135,8 @@ class FontStartupTest {
             if (!candidate.canDisplay('W') || !candidate.canDisplay('A') || !candidate.canDisplay('V')) {
                 continue;
             }
-            if (FreeTypeGlyphSourceFactory.INSTANCE.create(candidate) != null
-                && StbGlyphSourceFactory.INSTANCE.create(candidate) != null) {
+            if (FreeTypeGlyphSourceFactory.INSTANCE.create(FontSpec.fromAwt(candidate)) != null
+                && StbGlyphSourceFactory.INSTANCE.create(FontSpec.fromAwt(candidate)) != null) {
                 return candidate;
             }
         }
@@ -103,7 +154,7 @@ class FontStartupTest {
         for (var factory : factories) {
             SdfGlyphAtlas atlas = new SdfGlyphAtlas(font, List.of(factory), new SharedGlyphStorage());
             String source = factory.getClass().getSimpleName();
-            var face = factory.create(font);
+            var face = factory.create(FontSpec.fromAwt(font));
             assertNotNull(face, source);
             assertTrue(Float.isNaN(face.advance(-1)), source);
             assertTrue(Float.isNaN(face.advance(0x10FFFF)), source);

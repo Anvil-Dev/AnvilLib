@@ -1,6 +1,9 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.freetype;
 
 import com.google.common.annotations.Beta;
+import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
+import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import dev.anvilcraft.lib.v2.font.sdf.source.FontFile;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
@@ -11,8 +14,8 @@ import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.freetype.FT_Face;
 
-import java.awt.Font;
 import java.lang.ref.Cleaner;
+import java.util.List;
 
 import static org.lwjgl.util.freetype.FreeType.FT_Done_Face;
 import static org.lwjgl.util.freetype.FreeType.FT_Done_FreeType;
@@ -31,17 +34,24 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
     private static final Cleaner CLEANER = Cleaner.create();
 
     @Override
-    public @Nullable IGlyphSource create(Font font) {
+    public @Nullable IGlyphSource create(FontSpec font) {
+        return create(font, FontDiscoveryRegistry.discoveries());
+    }
+
+    @Override
+    public @Nullable IGlyphSource create(FontSpec font, List<IFontDiscovery> discoveries) {
+        return FontFile.open(font, discoveries, FreeTypeGlyphSourceFactory::open);
+    }
+
+    private static @Nullable IGlyphSource open(FontSpec font, FontFile file) {
         try {
-            FontFile file = FontFile.find(font);
-            if (file == null) return null;
-            FreeTypeGlyphSource source = open(file, font.getSize2D());
+            FreeTypeGlyphSource source = open(file, font.size());
             if (source != null) {
-                log.debug("Using FreeType for {} ({}#{})", font.getPSName(), file.path(), file.index());
+                log.debug("Using FreeType for {} ({}#{})", font.name(), file.path(), file.index());
             }
             return source;
         } catch (RuntimeException | LinkageError e) {
-            log.warn("Cannot open {} with FreeType", font.getPSName(), e);
+            log.warn("Cannot open {} with FreeType", font.name(), e);
             return null;
         }
     }

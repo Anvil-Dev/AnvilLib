@@ -4,6 +4,7 @@ import com.google.common.annotations.Beta;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
+import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.state.SdfTextRenderState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -36,8 +37,8 @@ public final class SdfTextRenderer {
      * Wait only for font metrics, never for glyph rasterization or texture uploads.
      * The configured font and its style variants are prepared during client initialization.
      */
-    private static SdfGlyphAtlas getAtlas(@Nullable Font font) {
-        return SdfGlyphAtlas.getOrCreate(font).join();
+    private static SdfGlyphAtlas getAtlas(FontSpec font) {
+        return SdfGlyphAtlas.forFont(font).join();
     }
 
     public void drawString(
@@ -49,16 +50,28 @@ public final class SdfTextRenderer {
         int color,
         boolean dropShadow
     ) {
+        this.drawString(FontSpec.fromNullableAwt(font), graphics, text, x, y, color, dropShadow);
+    }
+
+    public void drawString(
+        FontSpec font,
+        GuiGraphicsExtractor graphics,
+        @Nullable String text,
+        int x,
+        int y,
+        int color,
+        boolean dropShadow
+    ) {
         if (text == null || text.isEmpty()) return;
-        this.drawFormatted(graphics, font, FormattedCharSequence.forward(text, Style.EMPTY), x, y, color, dropShadow);
+        this.drawFormatted(font, graphics, FormattedCharSequence.forward(text, Style.EMPTY), x, y, color, dropShadow);
     }
 
     private static float scaleFor(SdfGlyphAtlas atlas) {
         return Minecraft.getInstance().font.lineHeight / (float) atlas.metrics().height();
     }
 
-    private static Font styledFont(@Nullable Font base, boolean bold, boolean italic) {
-        return SdfTextMetrics.styledFont(base, Style.EMPTY.withBold(bold).withItalic(italic));
+    private static FontSpec styledFont(FontSpec base, boolean bold, boolean italic) {
+        return SdfTextMetrics.styledSpec(base, Style.EMPTY.withBold(bold).withItalic(italic));
     }
 
     private static int obfuscateCodepoint(int index, long t) {
@@ -75,12 +88,36 @@ public final class SdfTextRenderer {
         int color,
         boolean dropShadow
     ) {
-        this.drawFormatted(graphics, font, text.getVisualOrderText(), x, y, color, dropShadow);
+        this.drawComponent(FontSpec.fromNullableAwt(font), graphics, text, x, y, color, dropShadow);
+    }
+
+    public void drawComponent(
+        FontSpec font,
+        GuiGraphicsExtractor graphics,
+        Component text,
+        int x,
+        int y,
+        int color,
+        boolean dropShadow
+    ) {
+        this.drawFormatted(font, graphics, text.getVisualOrderText(), x, y, color, dropShadow);
     }
 
     public void drawFormatted(
         GuiGraphicsExtractor graphics,
         @Nullable Font font,
+        FormattedCharSequence text,
+        int x,
+        int y,
+        int color,
+        boolean dropShadow
+    ) {
+        this.drawFormatted(FontSpec.fromNullableAwt(font), graphics, text, x, y, color, dropShadow);
+    }
+
+    public void drawFormatted(
+        FontSpec font,
+        GuiGraphicsExtractor graphics,
         FormattedCharSequence text,
         int x,
         int y,
@@ -95,7 +132,7 @@ public final class SdfTextRenderer {
     }
 
     private void drawFormattedPass(
-        GuiGraphicsExtractor graphics, @Nullable Font font, FormattedCharSequence text,
+        GuiGraphicsExtractor graphics, FontSpec font, FormattedCharSequence text,
         float x, int y, int color, boolean shadow, long obfuscationTick
     ) {
         float[] pen = {
@@ -123,7 +160,7 @@ public final class SdfTextRenderer {
 
             if ((c != segColor[0] || b != segBold[0] || i != segItalic[0]
                 || u != segUnderline[0] || s != segStrikethrough[0]) && !buf.isEmpty()) {
-                Font segFont = styledFont(font, segBold[0], segItalic[0]);
+                FontSpec segFont = styledFont(font, segBold[0], segItalic[0]);
                 int next = b == segBold[0] && i == segItalic[0] ? codepoint : -1;
                 pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], next);
                 drawDecorations(graphics, pen[1], pen[0], y, segColor[0], segUnderline[0], segStrikethrough[0]);
@@ -141,14 +178,14 @@ public final class SdfTextRenderer {
         });
 
         if (!buf.isEmpty()) {
-            Font segFont = styledFont(font, segBold[0], segItalic[0]);
+            FontSpec segFont = styledFont(font, segBold[0], segItalic[0]);
             pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], -1);
             drawDecorations(graphics, pen[1], pen[0], y, segColor[0], segUnderline[0], segStrikethrough[0]);
         }
     }
 
     private float flushFormattedSegment(
-        GuiGraphicsExtractor graphics, @Nullable Font font, String text, float x, int y, int color, int next
+        GuiGraphicsExtractor graphics, FontSpec font, String text, float x, int y, int color, int next
     ) {
         SdfGlyphAtlas atlas = getAtlas(font);
         float scale = scaleFor(atlas);
@@ -200,20 +237,41 @@ public final class SdfTextRenderer {
         int color,
         boolean dropShadow
     ) {
+        this.drawWrapped(FontSpec.fromNullableAwt(font), graphics, text, x, y, width, color, dropShadow);
+    }
+
+    public void drawWrapped(
+        FontSpec font,
+        GuiGraphicsExtractor graphics,
+        FormattedText text,
+        int x,
+        int y,
+        int width,
+        int color,
+        boolean dropShadow
+    ) {
         int lineHeight = Minecraft.getInstance().font.lineHeight;
-        SdfTextMetrics metrics = new SdfTextMetrics(font, lineHeight);
+        SdfTextMetrics metrics = SdfTextMetrics.forFont(font, lineHeight);
         List<FormattedCharSequence> lines = Language.getInstance().getVisualOrder(metrics.split(text, width));
         for (int i = 0; i < lines.size(); i++) {
-            this.drawFormatted(graphics, font, lines.get(i), x, y + i * lineHeight, color, dropShadow);
+            this.drawFormatted(font, graphics, lines.get(i), x, y + i * lineHeight, color, dropShadow);
         }
     }
 
     public void drawCentered(GuiGraphicsExtractor graphics, @Nullable Font font, Component text, int x, int y, int color) {
-        drawCentered(graphics, font, text.getVisualOrderText(), x, y, color);
+        this.drawCentered(FontSpec.fromNullableAwt(font), graphics, text, x, y, color);
+    }
+
+    public void drawCentered(FontSpec font, GuiGraphicsExtractor graphics, Component text, int x, int y, int color) {
+        drawCentered(font, graphics, text.getVisualOrderText(), x, y, color);
     }
 
     public void drawCentered(GuiGraphicsExtractor graphics, @Nullable Font font, FormattedCharSequence text, int x, int y, int color) {
-        SdfTextMetrics metrics = new SdfTextMetrics(font, Minecraft.getInstance().font.lineHeight);
+        this.drawCentered(FontSpec.fromNullableAwt(font), graphics, text, x, y, color);
+    }
+
+    public void drawCentered(FontSpec font, GuiGraphicsExtractor graphics, FormattedCharSequence text, int x, int y, int color) {
+        SdfTextMetrics metrics = SdfTextMetrics.forFont(font, Minecraft.getInstance().font.lineHeight);
         float drawX = x - metrics.width(text) / 2;
         this.drawFormattedPass(graphics, font, text, drawX, y, color, false, System.currentTimeMillis() / 300L);
     }

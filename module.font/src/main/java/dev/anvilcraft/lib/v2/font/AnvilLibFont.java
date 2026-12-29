@@ -14,7 +14,6 @@ import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.awt.Font;
-import java.util.List;
 
 @Mod(value = AnvilLibFont.MOD_ID, dist = Dist.CLIENT)
 @Slf4j
@@ -33,24 +32,29 @@ public class AnvilLibFont {
         event.enqueueWork(() -> {
             AnvilLibFontConfig.AnvilLibFontConfigManager.readConfig(AnvilLibFont.CONFIG);
             // All styles rasterize on the CPU. Only the base ASCII set is uploaded eagerly.
-            Font base = getSelectFont();
-            SdfGlyphAtlas.getOrCreate(base).thenCompose(SdfAtlasTexture::preWarmAscii)
+            FontSpec base = getSelectedFontSpec();
+            SdfGlyphAtlas.forFont(base).thenCompose(SdfAtlasTexture::preWarmAscii)
                 .exceptionally(error -> {
-                    log.error("Failed to pre-upload ASCII for {}", base.getFontName(), error);
+                    log.error("Failed to pre-upload ASCII for {}", base.name(), error);
                     return null;
                 });
-            for (int style : List.of(Font.BOLD, Font.ITALIC, Font.BOLD | Font.ITALIC)) {
-                SdfGlyphAtlas.getOrCreate(base.deriveFont(style)).thenAccept(SdfGlyphAtlas::preWarmAscii);
+            for (int style = FontSpec.PLAIN; style <= (FontSpec.BOLD | FontSpec.ITALIC); style++) {
+                if (style == base.style()) continue;
+                SdfGlyphAtlas.forFont(base.withStyle(style)).thenAccept(SdfGlyphAtlas::preWarmAscii);
             }
         });
     }
 
     public static Font getSelectFont() {
-        Font font = FontManager.INSTANCE.getFont(AnvilLibFont.CONFIG.getFont());
+        return FontSpec.toAwt(getSelectedFontSpec());
+    }
+
+    public static FontSpec getSelectedFontSpec() {
+        FontSpec font = FontManager.INSTANCE.getFontSpec(AnvilLibFont.CONFIG.getFont());
         if (!FontManager.isDedicatedServer()) {
             // Eagerly start building the SDF atlas on a background thread so it is
             // ready (or nearly ready) by the time the first text is rendered.
-            SdfGlyphAtlas.getOrCreate(font);
+            SdfGlyphAtlas.forFont(font);
         }
         return font;
     }

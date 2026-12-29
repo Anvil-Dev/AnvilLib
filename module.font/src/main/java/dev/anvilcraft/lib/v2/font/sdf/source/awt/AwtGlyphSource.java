@@ -5,6 +5,7 @@ import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import org.jetbrains.annotations.ApiStatus;
 
+import java.awt.AWTError;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -52,6 +53,15 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
         if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return false;
         paint(font, cell, coverage, g -> g.drawString(Character.toString(codepoint), 0, 0));
         return true;
+    }
+
+    @Override
+    public byte[] renderMissingGlyph(GlyphCell cell, int advance) {
+        try {
+            return renderMissingGlyph(this.awtMetrics.getFont(), cell, advance);
+        } catch (AWTError e) {
+            throw new IllegalStateException("Cannot render the AWT missing glyph", e);
+        }
     }
 
     public static byte[] renderMissingGlyph(Font font, GlyphCell cell, int advance) {

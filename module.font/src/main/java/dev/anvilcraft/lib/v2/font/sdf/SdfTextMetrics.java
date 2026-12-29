@@ -1,12 +1,13 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.FontSpec;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.StringDecomposer;
 import org.jetbrains.annotations.ApiStatus;
-
 import org.jspecify.annotations.Nullable;
+
 import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,32 +15,48 @@ import java.util.List;
 /** Shared glyph advances and styled line breaking for measurement and rendering. */
 @ApiStatus.Internal
 public final class SdfTextMetrics {
-    private final Font font;
+    private final FontSpec font;
     private final float lineHeight;
     private final SdfGlyphAtlas[] atlases = new SdfGlyphAtlas[4];
 
     public SdfTextMetrics(@Nullable Font font, int lineHeight) {
-        this.font = font == null ? new Font("Dialog", Font.PLAIN, 64) : font;
+        this(FontSpec.fromNullableAwt(font), lineHeight);
+    }
+
+    public static SdfTextMetrics forFont(FontSpec font, int lineHeight) {
+        return new SdfTextMetrics(font, lineHeight);
+    }
+
+    private SdfTextMetrics(FontSpec font, int lineHeight) {
+        this.font = font;
         this.lineHeight = lineHeight;
     }
 
     private SdfTextMetrics(SdfGlyphAtlas atlas, float scale) {
-        this.font = atlas.font();
+        this.font = atlas.fontSpec();
         this.lineHeight = scale * atlas.metrics().height();
         this.atlases[0] = atlas;
     }
 
     public static Font styledFont(@Nullable Font font, Style style) {
-        Font base = font == null ? new Font("Dialog", Font.PLAIN, 64) : font;
-        int mask = base.getStyle() | (style.isBold() ? Font.BOLD : 0) | (style.isItalic() ? Font.ITALIC : 0);
+        Font base = font == null ? FontSpec.toAwt(FontSpec.DEFAULT) : font;
+        int mask = base.getStyle() | styleMask(style);
         return mask == base.getStyle() ? base : base.deriveFont(mask);
     }
 
+    public static FontSpec styledSpec(FontSpec base, Style style) {
+        return base.withStyle(base.style() | styleMask(style));
+    }
+
+    private static int styleMask(Style style) {
+        return (style.isBold() ? FontSpec.BOLD : 0) | (style.isItalic() ? FontSpec.ITALIC : 0);
+    }
+
     public SdfGlyphAtlas atlas(Style style) {
-        int mask = (style.isBold() ? Font.BOLD : 0) | (style.isItalic() ? Font.ITALIC : 0);
+        int mask = styleMask(style);
         SdfGlyphAtlas atlas = this.atlases[mask];
         if (atlas == null) {
-            atlas = SdfGlyphAtlas.getOrCreate(styledFont(this.font, style)).join();
+            atlas = SdfGlyphAtlas.forFont(styledSpec(this.font, style)).join();
             this.atlases[mask] = atlas;
         }
         return atlas;

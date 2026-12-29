@@ -1,13 +1,21 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
 import com.google.common.annotations.Beta;
+import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import org.jspecify.annotations.Nullable;
 
-import java.awt.Font;
+import java.util.List;
 
 @Beta
 @FunctionalInterface
-public interface IGlyphSourceFactory {
+public interface IGlyphSourceFactory extends LegacyGlyphSourceFactory {
     /** Called on the metrics executor. Return null to decline this font. */
-    @Nullable IGlyphSource create(Font font);
+    @Override
+    @Nullable IGlyphSource create(FontSpec font);
+
+    /** File-backed factories use the discovery order captured when the atlas was requested. */
+    default @Nullable IGlyphSource create(FontSpec font, List<IFontDiscovery> discoveries) {
+        return LegacyGlyphSourceFactory.invoke(this, font);
+    }
 }

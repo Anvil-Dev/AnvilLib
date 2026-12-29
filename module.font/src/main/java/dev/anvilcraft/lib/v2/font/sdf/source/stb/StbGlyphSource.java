@@ -70,12 +70,21 @@ public final class StbGlyphSource implements IGlyphSource {
 
     @Override
     public byte @Nullable [] render(int codepoint, GlyphCell cell) {
-        if (!Character.isValidCodePoint(codepoint)) return null;
+        return Character.isValidCodePoint(codepoint) ? renderFace(codepoint, cell) : null;
+    }
+
+    @Override
+    public byte @Nullable [] renderMissingGlyph(GlyphCell cell, int advance) {
+        return renderFace(-1, cell);
+    }
+
+    // A negative codepoint requests glyph index zero (.notdef) directly.
+    private byte @Nullable [] renderFace(int codepoint, GlyphCell cell) {
         int size = cell.paddedSize();
         float radius = cell.radius();
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            int glyph = stbtt_FindGlyphIndex(this.info, codepoint);
-            if (glyph == 0) return null;
+            int glyph = codepoint < 0 ? 0 : stbtt_FindGlyphIndex(this.info, codepoint);
+            if (glyph == 0 && codepoint >= 0) return null;
             if (stbtt_IsGlyphEmpty(this.info, glyph)) return new byte[size * size];
             IntBuffer width = stack.mallocInt(1);
             IntBuffer height = stack.mallocInt(1);

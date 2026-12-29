@@ -15,19 +15,25 @@ import net.minecraft.util.Mth;
 import java.awt.Font;
 import java.util.List;
 
-/** Wraps an AWT font with measurement and layout in GUI units. */
+/** Wraps a font with measurement and layout in GUI units. */
 @Beta
 public class ALFont {
     public final int lineHeight = Minecraft.getInstance().font.lineHeight;
-    private final Font font;
+    private final FontSpec font;
     private final SdfTextMetrics metrics;
 
     public ALFont(Font font) {
-        this.font = font;
-        this.metrics = new SdfTextMetrics(font, this.lineHeight);
+        this(FontSpec.fromAwt(font));
     }
 
-    public Font awtFont() { return this.font; }
+    public ALFont(FontSpec font) {
+        this.font = font;
+        this.metrics = SdfTextMetrics.forFont(font, this.lineHeight);
+    }
+
+    public Font awtFont() { return FontSpec.toAwt(this.font); }
+
+    public FontSpec fontSpec() { return this.font; }
 
     public int width(String str) {
         SdfGlyphAtlas atlas = this.metrics.atlas(Style.EMPTY);

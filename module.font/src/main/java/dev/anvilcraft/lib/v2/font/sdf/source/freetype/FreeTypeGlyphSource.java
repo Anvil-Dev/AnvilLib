@@ -4,6 +4,7 @@ import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.CLongBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.freetype.FT_Bitmap;
@@ -65,11 +66,22 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
 
     @Override
     protected boolean rasterize(int codepoint, GlyphCell cell, byte[] coverage) {
-        if (!Character.isValidCodePoint(codepoint)) return false;
+        return Character.isValidCodePoint(codepoint) && paint(codepoint, cell, coverage);
+    }
+
+    @Override
+    public byte @Nullable [] renderMissingGlyph(GlyphCell cell, int advance) {
+        byte[] coverage = new byte[cell.paddedSize() * cell.paddedSize()];
+        return paint(-1, cell, coverage) ? toSdf(cell, coverage) : null;
+    }
+
+    // A negative codepoint requests glyph index zero (.notdef) directly.
+    private boolean paint(int codepoint, GlyphCell cell, byte[] coverage) {
         try {
             synchronized (this.face) {
-                int glyph = FT_Get_Char_Index(this.face, codepoint);
-                if (glyph == 0 || FT_Load_Glyph(this.face, glyph, LOAD_FLAGS) != 0) return false;
+                int glyph = codepoint < 0 ? 0 : FT_Get_Char_Index(this.face, codepoint);
+                if (glyph == 0 && codepoint >= 0) return false;
+                if (FT_Load_Glyph(this.face, glyph, LOAD_FLAGS) != 0) return false;
                 FT_GlyphSlot slot = this.face.glyph();
                 if (slot == null || slot.format() != FT_GLYPH_FORMAT_OUTLINE) return false;
                 if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) != 0) return false;

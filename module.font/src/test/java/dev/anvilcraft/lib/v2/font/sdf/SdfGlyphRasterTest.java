@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
@@ -42,7 +43,7 @@ class SdfGlyphRasterTest {
         SdfGlyphPage first = null;
         for (var font : List.of(new Font(Font.SERIF, Font.ITALIC, 48), new Font(Font.DIALOG, Font.BOLD, 64))) {
             var atlas = new SdfGlyphAtlas(font, List.of(factory), storage);
-            var source = factory.create(font);
+            var source = factory.create(FontSpec.fromAwt(font));
             int size = atlas.cellSize();
             var cell = new GlyphCell(size, Math.max(4, size / 6), 2, atlas.metrics().ascent() + 2);
             for (int cp : "AVi.Égj正".codePoints().toArray()) {

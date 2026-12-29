@@ -13,4 +13,9 @@ public interface IGlyphSource {
 
     /** Returns a row-major RED8 square of side {@code cell.paddedSize()}, or null to try the next source. */
     byte @Nullable [] render(int codepoint, GlyphCell cell);
+
+    /** Render the face's missing glyph, or return null to defer to another source or the built-in box. */
+    default byte @Nullable [] renderMissingGlyph(GlyphCell cell, int advance) {
+        return null;
+    }
 }
