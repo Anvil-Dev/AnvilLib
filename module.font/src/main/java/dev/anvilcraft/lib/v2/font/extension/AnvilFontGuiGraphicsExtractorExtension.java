@@ -84,50 +84,74 @@ public interface AnvilFontGuiGraphicsExtractorExtension {
     }
 
     // Compatibility entry points.
+    /** @deprecated Use {@link #anvillib$text(FontSpec, String, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$text(Font font, @Nullable String str, int x, int y, int color) {
         this.anvillib$text(FontSpec.fromNullableAwt(font), str, x, y, color);
     }
 
+    /** @deprecated Use {@link #anvillib$text(FontSpec, String, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$text(Font font, @Nullable String str, int x, int y, int color, boolean dropShadow) {
         this.anvillib$text(FontSpec.fromNullableAwt(font), str, x, y, color, dropShadow);
     }
 
+    /** @deprecated Use {@link #anvillib$text(FontSpec, FormattedCharSequence, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$text(Font font, FormattedCharSequence str, int x, int y, int color) {
         this.anvillib$text(FontSpec.fromNullableAwt(font), str, x, y, color);
     }
 
+    /** @deprecated Use {@link #anvillib$text(FontSpec, FormattedCharSequence, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$text(Font font, FormattedCharSequence str, int x, int y, int color, boolean dropShadow) {
         this.anvillib$text(FontSpec.fromNullableAwt(font), str, x, y, color, dropShadow);
     }
 
+    /** @deprecated Use {@link #anvillib$text(FontSpec, Component, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$text(Font font, Component str, int x, int y, int color) {
         this.anvillib$text(FontSpec.fromNullableAwt(font), str, x, y, color);
     }
 
+    /** @deprecated Use {@link #anvillib$text(FontSpec, Component, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$text(Font font, Component str, int x, int y, int color, boolean dropShadow) {
         this.anvillib$text(FontSpec.fromNullableAwt(font), str, x, y, color, dropShadow);
     }
 
+    /** @deprecated Use {@link #anvillib$centeredText(FontSpec, String, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$centeredText(Font font, String str, int x, int y, int color) {
         this.anvillib$centeredText(FontSpec.fromNullableAwt(font), str, x, y, color);
     }
 
+    /** @deprecated Use {@link #anvillib$centeredText(FontSpec, Component, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$centeredText(Font font, Component text, int x, int y, int color) {
         this.anvillib$centeredText(FontSpec.fromNullableAwt(font), text, x, y, color);
     }
 
+    /** @deprecated Use {@link #anvillib$centeredText(FontSpec, FormattedCharSequence, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$centeredText(Font font, FormattedCharSequence text, int x, int y, int color) {
         this.anvillib$centeredText(FontSpec.fromNullableAwt(font), text, x, y, color);
     }
 
+    /** @deprecated Use {@link #anvillib$textWithWordWrap(FontSpec, FormattedText, int, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$textWithWordWrap(Font font, FormattedText string, int x, int y, int width, int col) {
         this.anvillib$textWithWordWrap(FontSpec.fromNullableAwt(font), string, x, y, width, col);
     }
 
+    /** @deprecated Use {@link #anvillib$textWithWordWrap(FontSpec, FormattedText, int, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$textWithWordWrap(Font font, FormattedText string, int x, int y, int width, int col, boolean dropShadow) {
         this.anvillib$textWithWordWrap(FontSpec.fromNullableAwt(font), string, x, y, width, col, dropShadow);
     }
 
+    /** @deprecated Use {@link #anvillib$textWithBackdrop(FontSpec, Component, int, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     default void anvillib$textWithBackdrop(Font font, Component str, int textX, int textY, int textWidth, int textColor) {
         this.anvillib$textWithBackdrop(FontSpec.fromNullableAwt(font), str, textX, textY, textWidth, textColor);
     }

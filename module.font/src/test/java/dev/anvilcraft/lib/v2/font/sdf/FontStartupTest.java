@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FontStartupTest {
     private static SdfGlyphAtlas atlas(int size) {
-        return new SdfGlyphAtlas(new Font("Dialog", Font.PLAIN, size), GlyphSourceRegistry.factories(), new SharedGlyphStorage());
+        return new SdfGlyphAtlas(FontSpec.DEFAULT.withSize(size), GlyphSourceRegistry.factories(), new SharedGlyphStorage());
     }
 
     static SdfGlyphAtlas.GlyphEntry awaitGlyph(SdfGlyphAtlas atlas, int cp) throws Exception {
@@ -146,15 +146,16 @@ class FontStartupTest {
     @Test
     void fractionalFontMetricsKeepTheSameGlyphSizeAcrossSources() throws Exception {
         Font font = findPhysicalTrueTypeFont();
+        FontSpec spec = FontSpec.fromAwt(font);
         var factories = List.of(
             AwtGlyphSourceFactory.INSTANCE, StbGlyphSourceFactory.INSTANCE, FreeTypeGlyphSourceFactory.INSTANCE
         );
-        int expectedHeight = SdfGlyphAtlas.getOrCreate(font, List.of(AwtGlyphSourceFactory.INSTANCE))
+        int expectedHeight = SdfGlyphAtlas.forFont(spec, List.of(AwtGlyphSourceFactory.INSTANCE))
             .get(30, TimeUnit.SECONDS).metrics().height();
         for (var factory : factories) {
-            SdfGlyphAtlas atlas = new SdfGlyphAtlas(font, List.of(factory), new SharedGlyphStorage());
+            SdfGlyphAtlas atlas = new SdfGlyphAtlas(spec, List.of(factory), new SharedGlyphStorage());
             String source = factory.getClass().getSimpleName();
-            var face = factory.create(FontSpec.fromAwt(font));
+            var face = factory.create(spec);
             assertNotNull(face, source);
             assertTrue(Float.isNaN(face.advance(-1)), source);
             assertTrue(Float.isNaN(face.advance(0x10FFFF)), source);
@@ -186,7 +187,7 @@ class FontStartupTest {
 
     private static void assertPositions(SdfGlyphAtlas atlas, String text, String source) throws Exception {
         float scale = 9f / atlas.metrics().height();
-        var font = atlas.font().deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));
+        var font = FontSpec.toAwt(atlas.fontSpec()).deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));
         var frc = new FontRenderContext(null, true, true);
         var expected = font.layoutGlyphVector(frc, text.toCharArray(), 0, text.length(), Font.LAYOUT_LEFT_TO_RIGHT);
         float width = atlas.textAdvance(text) * scale;
@@ -227,7 +228,7 @@ class FontStartupTest {
         var graphics = image.createGraphics();
         try {
             graphics.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
-            var metrics = graphics.getFontMetrics(atlas.font());
+            var metrics = graphics.getFontMetrics(FontSpec.toAwt(atlas.fontSpec()));
             for (int cp : text.codePoints().toArray()) {
                 assertEquals(atlas.textAdvance(Character.toString(cp)), atlas.advance(cp));
                 assertEquals(metrics.charWidth(cp), atlas.measureCodepoint(cp));
@@ -318,7 +319,7 @@ class FontStartupTest {
 
     @Test
     void failingFactoryFallsBackAndDoesNotPoisonCache() throws Exception {
-        Font font = new Font("Dialog", Font.PLAIN, 62);
+        FontSpec font = FontSpec.DEFAULT.withSize(62);
         IGlyphSourceFactory throwing = target -> {
             throw new IllegalStateException("boom");
         };
@@ -338,14 +339,14 @@ class FontStartupTest {
                 return null;
             }
         };
-        SdfGlyphAtlas fallback = SdfGlyphAtlas.getOrCreate(
+        SdfGlyphAtlas fallback = SdfGlyphAtlas.forFont(
             font, List.of(throwing, nullMetrics, AwtGlyphSourceFactory.INSTANCE)
         ).get(30, TimeUnit.SECONDS);
         assertTrue(fallback.textAdvance("A") > 0);
         assertTrue(hasInk(fallback, awaitGlyph(fallback, 'A')));
 
-        SdfGlyphAtlas emptyFallback = SdfGlyphAtlas.getOrCreate(font, List.of(throwing)).get(30, TimeUnit.SECONDS);
-        assertEquals(font.getSize(), emptyFallback.metrics().height());
+        SdfGlyphAtlas emptyFallback = SdfGlyphAtlas.forFont(font, List.of(throwing)).get(30, TimeUnit.SECONDS);
+        assertEquals(Math.round(font.size()), emptyFallback.metrics().height());
 
         AtomicInteger attempts = new AtomicInteger();
         IGlyphSourceFactory flaky = target -> {
@@ -355,8 +356,8 @@ class FontStartupTest {
             return AwtGlyphSourceFactory.INSTANCE.create(target);
         };
         var factories = List.of(flaky);
-        assertThrows(Exception.class, () -> SdfGlyphAtlas.getOrCreate(font, factories).get(30, TimeUnit.SECONDS));
-        SdfGlyphAtlas recovered = SdfGlyphAtlas.getOrCreate(font, factories).get(30, TimeUnit.SECONDS);
+        assertThrows(Exception.class, () -> SdfGlyphAtlas.forFont(font, factories).get(30, TimeUnit.SECONDS));
+        SdfGlyphAtlas recovered = SdfGlyphAtlas.forFont(font, factories).get(30, TimeUnit.SECONDS);
         assertTrue(recovered.textAdvance("A") > 0);
         assertEquals(2, attempts.get());
     }

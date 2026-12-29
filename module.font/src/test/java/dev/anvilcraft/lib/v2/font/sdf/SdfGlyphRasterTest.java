@@ -1,13 +1,13 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
 import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.LogicalFont;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
 import org.junit.jupiter.api.Test;
 
-import java.awt.Font;
 import java.util.List;
 
 import static dev.anvilcraft.lib.v2.font.sdf.FontStartupTest.awaitGlyph;
@@ -42,9 +42,9 @@ class SdfGlyphRasterTest {
         var storage = new SharedGlyphStorage();
         var factory = AwtGlyphSourceFactory.INSTANCE;
         SdfGlyphPage first = null;
-        for (var font : List.of(new Font(Font.SERIF, Font.ITALIC, 48), new Font(Font.DIALOG, Font.BOLD, 64))) {
+        for (var font : List.of(LogicalFont.SERIF.at(FontSpec.ITALIC, 48), LogicalFont.DIALOG.at(FontSpec.BOLD, 64))) {
             var atlas = new SdfGlyphAtlas(font, List.of(factory), storage);
-            var source = factory.create(FontSpec.fromAwt(font));
+            var source = factory.create(font);
             int size = atlas.cellSize();
             var cell = new GlyphCell(size, Math.max(4, size / 6), 2, atlas.metrics().ascent() + 2);
             for (int cp : "AVi.Égj正".codePoints().toArray()) {
@@ -69,7 +69,7 @@ class SdfGlyphRasterTest {
 
     @Test
     void signedOffsetsAndEarlierPageReuseKeepLayoutAndUvsStable() throws Exception {
-        var atlas = new SdfGlyphAtlas(new Font(Font.DIALOG, Font.PLAIN, 64), List.of(_ -> new IGlyphSource() {
+        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(_ -> new IGlyphSource() {
             @Override
             public SdfFontMetrics metrics() { return new SdfFontMetrics(500, 100, 0, 32); }
 

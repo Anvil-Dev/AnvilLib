@@ -1,8 +1,11 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.awt;
 
+import com.google.common.base.Suppliers;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
+import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
+import dev.anvilcraft.lib.v2.font.shaping.awt.AwtTextShaper;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.awt.AWTError;
@@ -16,14 +19,22 @@ import java.awt.font.FontRenderContext;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 @ApiStatus.Internal
 public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
     private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
     private final FontMetrics awtMetrics;
+    private final Supplier<ITextShaper> shaper;
 
     public AwtGlyphSource(FontMetrics awtMetrics) {
         this.awtMetrics = awtMetrics;
+        this.shaper = Suppliers.memoize(() -> new AwtTextShaper(awtMetrics.getFont()));
+    }
+
+    @Override
+    public ITextShaper shaper() {
+        return this.shaper.get();
     }
 
     public FontMetrics awtMetrics() {
@@ -64,6 +75,8 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
         }
     }
 
+    /** @deprecated Use {@link #renderMissingGlyph(GlyphCell, int)} on the selected source. */
+    @Deprecated(forRemoval = true)
     public static byte[] renderMissingGlyph(Font font, GlyphCell cell, int advance) {
         int size = cell.paddedSize();
         byte[] coverage = new byte[size * size];

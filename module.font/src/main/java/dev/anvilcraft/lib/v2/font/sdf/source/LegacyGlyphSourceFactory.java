@@ -13,7 +13,7 @@ public interface LegacyGlyphSourceFactory {
     @Nullable IGlyphSource create(FontSpec font);
 
     /** @deprecated Use {@link #create(FontSpec)}. */
-    @Deprecated
+    @Deprecated(forRemoval = true)
     default @Nullable IGlyphSource create(Font font) {
         return create(FontSpec.fromAwt(font));
     }

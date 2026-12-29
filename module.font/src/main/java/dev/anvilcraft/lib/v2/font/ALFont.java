@@ -22,6 +22,8 @@ public class ALFont {
     private final FontSpec font;
     private final SdfTextMetrics metrics;
 
+    /** @deprecated Use {@link #ALFont(FontSpec)}. */
+    @Deprecated(forRemoval = true)
     public ALFont(Font font) {
         this(FontSpec.fromAwt(font));
     }
@@ -31,6 +33,8 @@ public class ALFont {
         this.metrics = SdfTextMetrics.forFont(font, this.lineHeight);
     }
 
+    /** @deprecated Use {@link #fontSpec()}. */
+    @Deprecated(forRemoval = true)
     public Font awtFont() { return FontSpec.toAwt(this.font); }
 
     public FontSpec fontSpec() { return this.font; }

@@ -43,6 +43,7 @@ class FontSpecTest {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void logicalFaceAliasesAreDecodedOnlyOnImport() {
         String[] suffixes = {"plain", "bold", "italic", "bolditalic"};
         for (LogicalFont family : LogicalFont.values()) {
@@ -95,6 +96,7 @@ class FontSpecTest {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void fontSpecLambdaAndLegacyAtlasEntryShareTheCache() {
         FontSpec spec = LogicalFont.SERIF.at(FontSpec.ITALIC, 1);
         AtomicReference<FontSpec> request = new AtomicReference<>();

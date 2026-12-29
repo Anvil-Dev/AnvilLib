@@ -41,6 +41,8 @@ public final class SdfTextRenderer {
         return SdfGlyphAtlas.forFont(font).join();
     }
 
+    /** @deprecated Use {@link #drawString(FontSpec, GuiGraphicsExtractor, String, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     public void drawString(
         GuiGraphicsExtractor graphics,
         @Nullable Font font,
@@ -79,6 +81,8 @@ public final class SdfTextRenderer {
         return 32 + r;
     }
 
+    /** @deprecated Use {@link #drawComponent(FontSpec, GuiGraphicsExtractor, Component, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     public void drawComponent(
         GuiGraphicsExtractor graphics,
         @Nullable Font font,
@@ -103,6 +107,8 @@ public final class SdfTextRenderer {
         this.drawFormatted(font, graphics, text.getVisualOrderText(), x, y, color, dropShadow);
     }
 
+    /** @deprecated Use {@link #drawFormatted(FontSpec, GuiGraphicsExtractor, FormattedCharSequence, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     public void drawFormatted(
         GuiGraphicsExtractor graphics,
         @Nullable Font font,
@@ -227,6 +233,8 @@ public final class SdfTextRenderer {
         pose.popMatrix();
     }
 
+    /** @deprecated Use {@link #drawWrapped(FontSpec, GuiGraphicsExtractor, FormattedText, int, int, int, int, boolean)}. */
+    @Deprecated(forRemoval = true)
     public void drawWrapped(
         GuiGraphicsExtractor graphics,
         @Nullable Font font,
@@ -258,6 +266,8 @@ public final class SdfTextRenderer {
         }
     }
 
+    /** @deprecated Use {@link #drawCentered(FontSpec, GuiGraphicsExtractor, Component, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     public void drawCentered(GuiGraphicsExtractor graphics, @Nullable Font font, Component text, int x, int y, int color) {
         this.drawCentered(FontSpec.fromNullableAwt(font), graphics, text, x, y, color);
     }
@@ -266,6 +276,8 @@ public final class SdfTextRenderer {
         drawCentered(font, graphics, text.getVisualOrderText(), x, y, color);
     }
 
+    /** @deprecated Use {@link #drawCentered(FontSpec, GuiGraphicsExtractor, FormattedCharSequence, int, int, int)}. */
+    @Deprecated(forRemoval = true)
     public void drawCentered(GuiGraphicsExtractor graphics, @Nullable Font font, FormattedCharSequence text, int x, int y, int color) {
         this.drawCentered(FontSpec.fromNullableAwt(font), graphics, text, x, y, color);
     }

@@ -18,8 +18,10 @@ public enum AwtGlyphSourceFactory implements IGlyphSourceFactory {
         return open(FontSpec.toAwt(font));
     }
 
+    /** @deprecated Use {@link #create(FontSpec)}. */
     @Override
-    @Deprecated
+    @SuppressWarnings("removal")
+    @Deprecated(forRemoval = true)
     public IGlyphSource create(Font font) {
         return open(font);
     }

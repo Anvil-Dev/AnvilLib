@@ -1,35 +1,50 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.freetype;
 
 import com.google.common.annotations.Beta;
+import com.google.common.base.Supplier;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
 import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import dev.anvilcraft.lib.v2.font.sdf.source.FontFile;
+import dev.anvilcraft.lib.v2.font.sdf.source.FontFileCache;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
+import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
+import dev.anvilcraft.lib.v2.font.shaping.freetype.FreeTypeTextShaper;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.freetype.FT_Face;
 
+import java.io.IOException;
 import java.lang.ref.Cleaner;
+import java.lang.ref.Reference;
+import java.nio.ByteBuffer;
 import java.util.List;
 
-import static org.lwjgl.util.freetype.FreeType.FT_Done_Face;
 import static org.lwjgl.util.freetype.FreeType.FT_Done_FreeType;
 import static org.lwjgl.util.freetype.FreeType.FT_ENCODING_UNICODE;
+import static org.lwjgl.util.freetype.FreeType.FT_HAS_KERNING;
+import static org.lwjgl.util.freetype.FreeType.FT_HAS_MULTIPLE_MASTERS;
 import static org.lwjgl.util.freetype.FreeType.FT_IS_SCALABLE;
+import static org.lwjgl.util.freetype.FreeType.FT_IS_SFNT;
 import static org.lwjgl.util.freetype.FreeType.FT_Init_FreeType;
-import static org.lwjgl.util.freetype.FreeType.FT_New_Face;
+import static org.lwjgl.util.freetype.FreeType.FT_Load_Sfnt_Table;
+import static org.lwjgl.util.freetype.FreeType.FT_MAKE_TAG;
+import static org.lwjgl.util.freetype.FreeType.FT_New_Memory_Face;
 import static org.lwjgl.util.freetype.FreeType.FT_Select_Charmap;
 import static org.lwjgl.util.freetype.FreeType.FT_Set_Char_Size;
+import static org.lwjgl.util.freetype.FreeType.nFT_Done_Face;
 
 @Beta
 @Slf4j
 public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
-    INSTANCE;
+    INSTANCE,
+    /** Use only FreeType's own pair positioning, even for GPOS-only fonts. */
+    WITHOUT_STB;
 
     private static final Cleaner CLEANER = Cleaner.create();
 
@@ -40,24 +55,30 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
 
     @Override
     public @Nullable IGlyphSource create(FontSpec font, List<IFontDiscovery> discoveries) {
-        return FontFile.open(font, discoveries, FreeTypeGlyphSourceFactory::open);
+        return create(font, discoveries, new FontFileCache());
     }
 
-    private static @Nullable IGlyphSource open(FontSpec font, FontFile file) {
+    @Override
+    public @Nullable IGlyphSource create(FontSpec font, List<IFontDiscovery> discoveries, FontFileCache files) {
+        return FontFile.open(font, discoveries, (face, file) -> open(face, file, files));
+    }
+
+    private @Nullable IGlyphSource open(FontSpec font, FontFile file, FontFileCache files) {
         try {
-            FreeTypeGlyphSource source = open(file, font.size());
+            FreeTypeGlyphSource source = openFace(font.size(), file, files);
             if (source != null) {
                 log.debug("Using FreeType for {} ({}#{})", font.name(), file.path(), file.index());
             }
             return source;
-        } catch (RuntimeException | LinkageError e) {
+        } catch (IOException | RuntimeException | LinkageError e) {
             log.warn("Cannot open {} with FreeType", font.name(), e);
             return null;
         }
     }
 
-    private static @Nullable FreeTypeGlyphSource open(FontFile file, float size) {
+    private @Nullable FreeTypeGlyphSource openFace(float size, FontFile file, FontFileCache files) throws IOException {
         if (file.index() < 0 || !Float.isFinite(size) || size <= 0) return null;
+        ByteBuffer data = files.map(file.path());
         try (MemoryStack stack = MemoryStack.stackPush()) {
             PointerBuffer out = stack.mallocPointer(1);
             if (FT_Init_FreeType(out) != 0) return null;
@@ -65,17 +86,19 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
             FT_Face face = null;
             FreeTypeGlyphSource source = null;
             try {
-                if (FT_New_Face(library, file.path().toString(), file.index(), out) != 0) return null;
+                if (FT_New_Memory_Face(library, data, file.index(), out) != 0) return null;
                 face = FT_Face.create(out.get(0));
-                source = configure(library, face, size);
+                source = configure(library, face, size, file, files, data);
                 return source;
             } finally {
-                if (source == null) release(library, face);
+                if (source == null) release(library, face == null ? 0 : face.address(), data);
             }
         }
     }
 
-    private static @Nullable FreeTypeGlyphSource configure(long library, FT_Face face, float size) {
+    private @Nullable FreeTypeGlyphSource configure(
+        long library, FT_Face face, float size, FontFile file, FontFileCache files, ByteBuffer data
+    ) {
         if (!FT_IS_SCALABLE(face) || FT_Select_Charmap(face, FT_ENCODING_UNICODE) != 0) return null;
         if (FT_Set_Char_Size(face, 0, Math.round(size * 64f), 72, 72) != 0) return null;
         int unitsPerEm = Short.toUnsignedInt(face.units_per_EM());
@@ -88,17 +111,37 @@ public enum FreeTypeGlyphSourceFactory implements IGlyphSourceFactory {
         int descent = (int) Math.ceil(-face.descender() * scale);
         int lineGap = Math.round((face.height() - face.ascender() + face.descender()) * scale);
         SdfFontMetrics fontMetrics = new SdfFontMetrics(ascent, descent, lineGap, Math.round(missingAdvance));
-        FreeTypeGlyphSource source = new FreeTypeGlyphSource(face, fontMetrics);
-        // Each face owns a library, so cleanup never races another face using the same library.
-        CLEANER.register(source, () -> release(library, face));
+        FreeTypeGlyphSource source = new FreeTypeGlyphSource(face, fontMetrics, shaper(face, size, file, files, data));
+        // Either the source or a retained shaper can keep the face and its private library alive.
+        long address = face.address();
+        CLEANER.register(face, () -> release(library, address, data));
         return source;
     }
 
-    private static void release(long library, @Nullable FT_Face face) {
+    private Supplier<ITextShaper> shaper(FT_Face face, float size, FontFile file, FontFileCache files, ByteBuffer data) {
+        // Select once per face. A zero from the selected backend is a valid adjustment.
+        if (FT_HAS_KERNING(face)) return () -> new FreeTypeTextShaper(face);
+        if (this == INSTANCE && FT_IS_SFNT(face) && !FT_HAS_MULTIPLE_MASTERS(face)
+            && hasTable(face, FT_MAKE_TAG('g', 'l', 'y', 'f')) && hasTable(face, FT_MAKE_TAG('G', 'P', 'O', 'S'))) {
+            return StbGlyphSourceFactory.shaper(files, file, size, data);
+        }
+        return () -> ITextShaper.NONE;
+    }
+
+    private static boolean hasTable(FT_Face face, int tag) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var length = stack.callocCLong(1);
+            return FT_Load_Sfnt_Table(face, tag, 0, null, length) == 0 && length.get(0) > 0;
+        }
+    }
+
+    private static void release(long library, long face, ByteBuffer data) {
         try {
-            if (face != null) FT_Done_Face(face);
+            if (face != 0) nFT_Done_Face(face);
         } finally {
             FT_Done_FreeType(library);
+            // FT_New_Memory_Face borrows the mapping until the face is destroyed.
+            Reference.reachabilityFence(data);
         }
     }
 }

@@ -18,6 +18,8 @@ import java.util.function.BiFunction;
 @Beta
 @Slf4j
 public record FontFile(Path path, int index) {
+    /** @deprecated Use {@link #find(FontSpec)}. */
+    @Deprecated(forRemoval = true)
     public static @Nullable FontFile find(Font font) {
         return find(FontSpec.fromAwt(font));
     }

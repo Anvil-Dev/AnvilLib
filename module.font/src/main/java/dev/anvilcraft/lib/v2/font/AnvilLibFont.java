@@ -45,6 +45,8 @@ public class AnvilLibFont {
         });
     }
 
+    /** @deprecated Use {@link #getSelectedFontSpec()}. */
+    @Deprecated(forRemoval = true)
     public static Font getSelectFont() {
         return FontSpec.toAwt(getSelectedFontSpec());
     }

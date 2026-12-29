@@ -44,6 +44,7 @@ class FontManagerTest {
     }
 
     @Test
+    @SuppressWarnings("removal")
     void dedicatedServerSkipsFontScanningAndReturnsFallback() {
         FontManager manager = new FontManager(
             () -> true,
@@ -81,14 +82,14 @@ class FontManagerTest {
         ));
         assertSame(cnRegular.font(), chinese.getDefaultFontSpec());
 
-        Font emptyFallback = new FontManager(() -> false, List::of).getDefaultFont();
+        FontSpec emptyFallback = new FontManager(() -> false, List::of).getDefaultFontSpec();
         assertNotNull(emptyFallback);
-        assertEquals(Font.SANS_SERIF, emptyFallback.getFamily(Locale.ROOT));
+        assertSame(LogicalFont.SANS_SERIF, emptyFallback.logicalFamily());
     }
 
     @Test
     void headlessInstanceInitializesWithoutSwingDeadlock() {
-        assertNotNull(FontManager.INSTANCE.getDefaultFont());
+        assertNotNull(FontManager.INSTANCE.getDefaultFontSpec());
         assertNotNull(FontManager.INSTANCE.getDefaultFontFamily());
     }
 

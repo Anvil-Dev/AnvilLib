@@ -265,29 +265,40 @@ public class FontManager {
     }
 
     // Compatibility accessors for clients compiled against the AWT API.
+    /** @deprecated Use {@link #getFontSpecs()}. */
+    @Deprecated(forRemoval = true)
     public Map<String, Font> getFontByName() {
         return Maps.transformValues(this.getFontSpecs(), FontSpec::toAwt);
     }
 
-    /** A snapshot of the current family assignments. */
+    /** @deprecated Use {@link #getFamilyName(FontSpec)} for each spec in {@link #getFontSpecs()}. */
+    @Deprecated(forRemoval = true)
     public Map<Font, String> getFamilyByFont() {
         Map<Font, String> result = new HashMap<>();
         catalog().familyByFont.forEach((font, family) -> result.put(FontSpec.toAwt(font), family));
         return result;
     }
 
+    /** @deprecated Use {@link #getFamilyNames()} and {@link #getFamilyFontNames(String)}. */
+    @Deprecated(forRemoval = true)
     public Multimap<String, Font> getFontMultimap() {
         return Multimaps.transformValues(catalog().fontMultimap, FontSpec::toAwt);
     }
 
+    /** @deprecated Use {@link #getDefaultFontSpec()}. */
+    @Deprecated(forRemoval = true)
     public Font getDefaultFont() {
         return catalog().defaultAwtFont();
     }
 
+    /** @deprecated Use {@link #getFamilyName(FontSpec)}. */
+    @Deprecated(forRemoval = true)
     public String getFamilyName(Font font) {
         return catalog().familyByFont.getOrDefault(FontSpec.fromAwt(font), font.getFontName());
     }
 
+    /** @deprecated Use {@link #getFontSpec(String)}. */
+    @Deprecated(forRemoval = true)
     public Font getFont(@Nullable String name) {
         Catalog catalog = catalog();
         FontSpec spec = catalog.lookup(name);

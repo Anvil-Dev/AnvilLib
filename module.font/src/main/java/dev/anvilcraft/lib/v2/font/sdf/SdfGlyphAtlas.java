@@ -1,9 +1,9 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
-import com.google.common.base.Suppliers;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
 import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
+import dev.anvilcraft.lib.v2.font.sdf.source.FontFileCache;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
@@ -11,7 +11,7 @@ import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.LogicalGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.MissingGlyph;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
-import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtKerning;
+import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatMaps;
@@ -40,7 +40,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * Multi-page on-demand SDF glyph atlas.
@@ -73,7 +72,7 @@ public final class SdfGlyphAtlas {
 
     private final String key;
     private final FontSpec font;
-    private final Supplier<AwtKerning> kerning;
+    private final Map<Integer, ITextShaper> shapers = new ConcurrentHashMap<>();
     private final List<IGlyphSource> glyphSources;
     private final SdfFontMetrics metrics;
     private final GlyphCell cell;
@@ -85,6 +84,8 @@ public final class SdfGlyphAtlas {
     private final AtomicBoolean workerScheduled = new AtomicBoolean();
     private byte @Nullable [] missingGlyphPixels;
 
+    /** @deprecated Use the constructor that accepts {@link FontSpec}. */
+    @Deprecated(forRemoval = true)
     SdfGlyphAtlas(Font font, List<? extends IGlyphSourceFactory> factories, SharedGlyphStorage storage) {
         this(FontSpec.fromAwt(font), factories, storage);
     }
@@ -102,12 +103,12 @@ public final class SdfGlyphAtlas {
         // Layouts remain specific to the font and factory order even when pages are shared.
         this.key = font.name() + "." + font.style() + "." + Math.round(font.size())
             + "." + NEXT_ID.getAndIncrement();
+        FontFileCache files = new FontFileCache();
         List<IGlyphSource> sources = new ArrayList<>();
         SdfFontMetrics resolvedMetrics = null;
-        FontSpec kerningFont = font;
         for (IGlyphSourceFactory factory : factories) {
             try {
-                IGlyphSource source = factory.create(font, discoveries);
+                IGlyphSource source = factory.create(font, discoveries, files);
                 if (source == null) {
                     continue;
                 }
@@ -121,7 +122,6 @@ public final class SdfGlyphAtlas {
                 }
                 // Cache the actual face index so a fallback glyph only allocates one coverage mask.
                 if (source instanceof LogicalGlyphSource logical) {
-                    if (sources.isEmpty()) kerningFont = logical.primaryFont();
                     sources.add(logical.primary());
                     if (logical.fallback() != null) sources.add(logical.fallback());
                 } else {
@@ -132,8 +132,6 @@ public final class SdfGlyphAtlas {
             }
         }
         this.glyphSources = List.copyOf(sources);
-        FontSpec primary = kerningFont;
-        this.kerning = Suppliers.memoize(() -> new AwtKerning(primary));
         this.metrics = resolvedMetrics != null
             ? resolvedMetrics
             : new SdfFontMetrics(Math.round(font.size()), 0, 0, Math.round(font.size()));
@@ -149,11 +147,16 @@ public final class SdfGlyphAtlas {
     /**
      * Prepare font metrics on a background thread. Completion does not wait for
      * any glyph rasterization or GPU upload.
+     *
+     * @deprecated Use {@link #forFont(FontSpec)}.
      */
+    @Deprecated(forRemoval = true)
     public static CompletableFuture<SdfGlyphAtlas> getOrCreate(@Nullable Font font) {
         return getOrCreate(font, GlyphSourceRegistry.factories());
     }
 
+    /** @deprecated Use {@link #forFont(FontSpec, List)}. */
+    @Deprecated(forRemoval = true)
     public static CompletableFuture<SdfGlyphAtlas> getOrCreate(
         @Nullable Font font,
         List<? extends IGlyphSourceFactory> factories
@@ -201,11 +204,16 @@ public final class SdfGlyphAtlas {
      * If the previous build failed (future completed exceptionally), the
      * failed future is removed and a fresh build is started so that a
      * transient error does not permanently disable the atlas.
+     *
+     * @deprecated Use {@link #readyFor(FontSpec)}.
      */
+    @Deprecated(forRemoval = true)
     public static @Nullable SdfGlyphAtlas getIfReady(@Nullable Font font) {
         return getIfReady(font, GlyphSourceRegistry.factories());
     }
 
+    /** @deprecated Use {@link #readyFor(FontSpec, List)}. */
+    @Deprecated(forRemoval = true)
     public static @Nullable SdfGlyphAtlas getIfReady(
         @Nullable Font font,
         List<? extends IGlyphSourceFactory> factories
@@ -330,15 +338,33 @@ public final class SdfGlyphAtlas {
         return pen.x();
     }
 
-    // Share GPOS/kern positioning across rasterizers. Bound the pair cache to printable ASCII.
+    // Bound the pair cache to printable ASCII. Only the measured face can position a pair.
     float kerning(int left, int right) {
         if (left < FIRST_CHAR || left > LAST_CHAR || right < FIRST_CHAR || right > LAST_CHAR) return 0;
         int pairKey = (left << 8) | right;
         return this.stripe(pairKey).pairAdjustments.computeIfAbsent(pairKey, _ -> {
             int source = this.measurement(left).sourceIndex();
             if (source == this.glyphSources.size() || source != this.measurement(right).sourceIndex()) return 0f;
-            return this.kerning.get().adjustment(left, right);
+            ITextShaper shaper = this.shapers.computeIfAbsent(source, this::initializeShaper);
+            try {
+                float adjustment = shaper.pairAdjustment(left, right);
+                return Float.isFinite(adjustment) ? adjustment : 0f;
+            } catch (RuntimeException | LinkageError | AWTError e) {
+                // Keep successful pairs independent of the order in which text is measured.
+                log.debug("Failed to position pair ({}, {}) for {} source {}", left, right, this.key, source, e);
+                return 0f;
+            }
         });
+    }
+
+    // Cache initialization failures as well, even when different pairs race on the first lookup.
+    private ITextShaper initializeShaper(int index) {
+        try {
+            return this.glyphSources.get(index).shaper();
+        } catch (RuntimeException | LinkageError | AWTError e) {
+            log.warn("Failed to initialize text shaping for {} source {}", this.key, index, e);
+            return ITextShaper.NONE;
+        }
     }
 
     /** Unrounded advance in atlas pixels, excluding pair kerning. */
@@ -445,6 +471,8 @@ public final class SdfGlyphAtlas {
         return this.key;
     }
 
+    /** @deprecated Use {@link #fontSpec()}. */
+    @Deprecated(forRemoval = true)
     public Font font() {
         return FontSpec.toAwt(this.font);
     }
@@ -460,7 +488,7 @@ public final class SdfGlyphAtlas {
     /**
      * @deprecated Use {@code metrics().height()}.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
     public int awtHeight() {
         return this.metrics.height();
     }
@@ -468,7 +496,7 @@ public final class SdfGlyphAtlas {
     /**
      * @deprecated Use {@code metrics().ascent()}.
      */
-    @Deprecated
+    @Deprecated(forRemoval = true)
     public int awtAscent() {
         return this.metrics.ascent();
     }

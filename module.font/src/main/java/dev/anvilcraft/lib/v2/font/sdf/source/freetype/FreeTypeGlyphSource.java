@@ -1,8 +1,11 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.freetype;
 
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
+import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.CLongBuffer;
@@ -31,10 +34,17 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     // Loading another glyph invalidates the slot and its bitmap. EDTAA3 runs after we release this lock.
     private final FT_Face face;
     private final SdfFontMetrics metrics;
+    private final Supplier<ITextShaper> shaper;
 
-    FreeTypeGlyphSource(FT_Face face, SdfFontMetrics metrics) {
+    FreeTypeGlyphSource(FT_Face face, SdfFontMetrics metrics, Supplier<ITextShaper> shaper) {
         this.face = face;
         this.metrics = metrics;
+        this.shaper = Suppliers.memoize(shaper);
+    }
+
+    @Override
+    public ITextShaper shaper() {
+        return this.shaper.get();
     }
 
     @Override

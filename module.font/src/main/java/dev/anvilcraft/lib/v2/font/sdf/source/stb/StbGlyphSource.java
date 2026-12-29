@@ -3,6 +3,8 @@ package dev.anvilcraft.lib.v2.font.sdf.source.stb;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
+import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
+import dev.anvilcraft.lib.v2.font.shaping.stb.StbTextShaper;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.stb.STBTTFontinfo;
@@ -26,11 +28,18 @@ public final class StbGlyphSource implements IGlyphSource {
     private final ByteBuffer data;
     private final STBTTFontinfo info;
     private final float scale;
+    private final ITextShaper shaper;
 
     StbGlyphSource(ByteBuffer data, STBTTFontinfo info, float size) {
         this.data = data;
         this.info = info;
         this.scale = stbtt_ScaleForMappingEmToPixels(info, size);
+        this.shaper = new StbTextShaper(data, info, this.scale);
+    }
+
+    @Override
+    public ITextShaper shaper() {
+        return this.shaper;
     }
 
     @Override

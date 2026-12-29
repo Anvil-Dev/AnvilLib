@@ -1,11 +1,12 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.LogicalFont;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import org.junit.jupiter.api.Test;
 
-import java.awt.Font;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -23,9 +24,9 @@ class SharedGlyphStorageTest {
     @Test
     void onlyBaseAsciiIsPackedBeforeDrawingAndOtherRastersAreReused() throws Exception {
         var storage = new SharedGlyphStorage();
-        var base = atlas(storage, Font.SERIF, 69, 19, 40, 190);
+        var base = atlas(storage, LogicalFont.SERIF, 69, 19, 40, 190);
         var renders = new AtomicInteger();
-        var other = atlas(storage, Font.MONOSPACED, 69, 19, 50, 230, new CountDownLatch(0), renders);
+        var other = atlas(storage, LogicalFont.MONOSPACED, 69, 19, 50, 230, new CountDownLatch(0), renders);
         other.preWarmAscii();
         other.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
         base.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
@@ -55,8 +56,8 @@ class SharedGlyphStorageTest {
     @Test
     void fontsSharePixelsAndTextureIdWithoutSharingMetricsOrGlyphs() throws Exception {
         var storage = new SharedGlyphStorage();
-        var serif = atlas(storage, Font.SERIF, 69, 19, 40, 190);
-        var mono = atlas(storage, Font.MONOSPACED, 67, 21, 50, 230);
+        var serif = atlas(storage, LogicalFont.SERIF, 69, 19, 40, 190);
+        var mono = atlas(storage, LogicalFont.MONOSPACED, 67, 21, 50, 230);
         assertEquals(50f, mono.textAdvance("A"));
         assertEquals(0, mono.pageCount());
 
@@ -80,7 +81,7 @@ class SharedGlyphStorageTest {
         assertEquals(2, page.getVersion());
         assertSame(serifLayout, SdfTextLayout.fromAtlas(serif, "A", 0, 0, 1f));
 
-        var differentSize = atlas(storage, Font.SERIF, 70, 19, 40, 190);
+        var differentSize = atlas(storage, LogicalFont.SERIF, 70, 19, 40, 190);
         var third = awaitGlyph(differentSize, 'A');
         assertSame(page, differentSize.page(third.pageIndex()));
         assertNotEquals(first.width(), third.width());
@@ -93,8 +94,8 @@ class SharedGlyphStorageTest {
         // The glyph executor may have just one worker on small machines.
         var ready = new CountDownLatch(Runtime.getRuntime().availableProcessors() >= 4 ? 2 : 0);
         var renders = new AtomicInteger();
-        var first = atlas(storage, Font.SERIF, 69, 19, 40, 190, ready, renders);
-        var second = atlas(storage, Font.MONOSPACED, 69, 19, 50, 230, ready, renders);
+        var first = atlas(storage, LogicalFont.SERIF, 69, 19, 40, 190, ready, renders);
+        var second = atlas(storage, LogicalFont.MONOSPACED, 69, 19, 50, 230, ready, renders);
         for (int cp = 32; cp < 132; cp++) {
             first.glyph(cp, ignored -> {});
             second.glyph(cp, ignored -> {});
@@ -136,15 +137,15 @@ class SharedGlyphStorageTest {
         assertEquals(190, pixel(page, glyph));
     }
 
-    private static SdfGlyphAtlas atlas(SharedGlyphStorage storage, String family, int ascent, int descent, int advance, int value) {
+    private static SdfGlyphAtlas atlas(SharedGlyphStorage storage, LogicalFont family, int ascent, int descent, int advance, int value) {
         return atlas(storage, family, ascent, descent, advance, value, new CountDownLatch(0), new AtomicInteger());
     }
 
     private static SdfGlyphAtlas atlas(
-        SharedGlyphStorage storage, String family, int ascent, int descent, int advance, int value,
+        SharedGlyphStorage storage, LogicalFont family, int ascent, int descent, int advance, int value,
         CountDownLatch ready, AtomicInteger renders
     ) {
-        return new SdfGlyphAtlas(new Font(family, Font.PLAIN, 64), List.of(ignored -> new IGlyphSource() {
+        return new SdfGlyphAtlas(family.at(FontSpec.PLAIN, 64), List.of(ignored -> new IGlyphSource() {
             @Override
             public SdfFontMetrics metrics() {
                 return new SdfFontMetrics(ascent, descent, 0, advance);

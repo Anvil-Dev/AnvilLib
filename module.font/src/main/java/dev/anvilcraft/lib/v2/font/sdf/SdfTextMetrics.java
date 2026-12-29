@@ -19,6 +19,8 @@ public final class SdfTextMetrics {
     private final float lineHeight;
     private final SdfGlyphAtlas[] atlases = new SdfGlyphAtlas[4];
 
+    /** @deprecated Use {@link #forFont(FontSpec, int)}. */
+    @Deprecated(forRemoval = true)
     public SdfTextMetrics(@Nullable Font font, int lineHeight) {
         this(FontSpec.fromNullableAwt(font), lineHeight);
     }
@@ -38,6 +40,8 @@ public final class SdfTextMetrics {
         this.atlases[0] = atlas;
     }
 
+    /** @deprecated Use {@link #styledSpec(FontSpec, Style)}. */
+    @Deprecated(forRemoval = true)
     public static Font styledFont(@Nullable Font font, Style style) {
         Font base = font == null ? FontSpec.toAwt(FontSpec.DEFAULT) : font;
         int mask = base.getStyle() | styleMask(style);
