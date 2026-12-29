@@ -129,12 +129,17 @@ class FontSpecTest {
                 assertTrue(source.advance('A') > 0);
                 assertTrue(Float.isNaN(source.advance(0x10FFFF)));
                 GlyphCell cell = new GlyphCell(100, 16, 2, 75);
-                byte[] pixels = source.render('A', cell);
-                assertNotNull(pixels);
-                assertTrue(hasInk(pixels));
+                var raster = source.render('A', cell);
+                assertNotNull(raster);
+                assertTrue(hasInk(raster.pixels()));
+                assertSame(raster, raster.crop());
+                var space = source.render(' ', cell);
+                assertNotNull(space);
+                assertArrayEquals(new byte[]{0}, space.pixels());
+                assertTrue(source.advance(' ') > 0);
                 if (source.fallback() != null && !Float.isNaN(source.fallback().advance('中'))) {
                     assertEquals(source.fallback().advance('中'), source.advance('中'));
-                    assertTrue(hasInk(source.render('中', cell)));
+                    assertTrue(hasInk(source.render('中', cell).pixels()));
                 }
             }
         }

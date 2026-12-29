@@ -1,0 +1,59 @@
+package dev.anvilcraft.lib.v2.font.sdf.source;
+
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
+import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class AbstractEdtaa3GlyphSourceTest {
+    private static final GlyphCell CELL = new GlyphCell(48, 8, 2, 40);
+    private static final int SIZE = CELL.paddedSize();
+
+    @Test
+    void croppedTransformMatchesFullCellIncludingFaintEdges() {
+        byte[] coverage = new byte[SIZE * SIZE];
+        for (int y = 24; y < 38; y++) {
+            Arrays.fill(coverage, y * SIZE + 20, y * SIZE + 43, (byte) 255);
+            coverage[y * SIZE + 43] = (byte) (y * 5);
+        }
+        coverage[23 * SIZE + 19] = 1;
+        var compact = new SdfGlyphRasterizeResult(0, 0, SIZE, SIZE, coverage).crop();
+        int radius = (int) CELL.radius();
+        assertEquals(new SdfGlyphRasterizeResult.Bounds(11, 15, 41, 31), compact.bounds(radius, SIZE));
+
+        // Distant corner pixels force a full-cell sweep without affecting the central glyph.
+        byte[] full = coverage.clone();
+        full[0] = full[full.length - 1] = (byte) 255;
+        full = transform(new SdfGlyphRasterizeResult(0, 0, SIZE, SIZE, full));
+        Arrays.fill(full, 0, (radius + 1) * SIZE, (byte) 0);
+        Arrays.fill(full, full.length - (radius + 1) * SIZE, full.length, (byte) 0);
+        assertArrayEquals(full, transform(compact));
+    }
+
+    @Test
+    void clippedMarginsKeepTheLastDistanceSampleAndDoNotLeakAcrossGlyphs() {
+        for (int corner : new int[]{0, SIZE * SIZE - 1}) {
+            byte[] sdf = transform(new SdfGlyphRasterizeResult(corner % SIZE, corner / SIZE, 1, 1, new byte[]{(byte) 255}));
+            int step = corner == 0 ? 1 : -1;
+            assertEquals(8, sdf[corner + step * 8]);
+            assertEquals(8, sdf[corner + step * 8 * SIZE]);
+            assertEquals(0, sdf[corner + step * 9]);
+            assertEquals(0, sdf[corner + step * 9 * SIZE]);
+            assertEquals(0, sdf[sdf.length - 1 - corner]);
+        }
+        var blank = SdfGlyphRasterizeResult.blank();
+        assertNull(blank.bounds(8, SIZE));
+        assertArrayEquals(new byte[SIZE * SIZE], transform(blank));
+    }
+
+    private static byte[] transform(SdfGlyphRasterizeResult mask) {
+        var sdf = AbstractEdtaa3GlyphSource.toSdf(CELL, mask);
+        byte[] pixels = new byte[SIZE * SIZE];
+        for (int row = 0; row < sdf.height(); row++) {
+            System.arraycopy(sdf.pixels(), row * sdf.width(), pixels, (sdf.top() + row) * SIZE + sdf.left(), sdf.width());
+        }
+        return pixels;
+    }
+}

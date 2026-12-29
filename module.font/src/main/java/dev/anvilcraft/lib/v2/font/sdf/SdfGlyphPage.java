@@ -43,7 +43,7 @@ public final class SdfGlyphPage {
         return this.version.get();
     }
 
-    synchronized void writeGlyph(int x, int y, SdfGlyphRaster glyph) {
+    synchronized void writeGlyph(int x, int y, SdfGlyphRasterizeResult glyph) {
         for (int row = 0; row < glyph.height(); row++) {
             System.arraycopy(glyph.pixels(), row * glyph.width(), this.pixels, (y + row) * SIZE + x, glyph.width());
         }

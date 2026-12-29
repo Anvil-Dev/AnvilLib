@@ -1,12 +1,14 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.awt;
 
 import com.google.common.base.Suppliers;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import dev.anvilcraft.lib.v2.font.shaping.awt.AwtTextShaper;
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.AWTError;
 import java.awt.BasicStroke;
@@ -14,8 +16,11 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
+import java.awt.font.TextLayout;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.function.Consumer;
@@ -59,15 +64,15 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
     }
 
     @Override
-    protected boolean rasterize(int codepoint, GlyphCell cell, byte[] coverage) {
+    protected @Nullable SdfGlyphRasterizeResult rasterize(int codepoint, GlyphCell cell) {
         Font font = this.awtMetrics.getFont();
-        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return false;
-        paint(font, cell, coverage, g -> g.drawString(Character.toString(codepoint), 0, 0));
-        return true;
+        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return null;
+        var layout = new TextLayout(Character.toString(codepoint), font, FRACTIONAL);
+        return paint(font, cell, layout.getPixelBounds(FRACTIONAL, 0, 0), g -> layout.draw(g, 0, 0));
     }
 
     @Override
-    public byte[] renderMissingGlyph(GlyphCell cell, int advance) {
+    public SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
         try {
             return renderMissingGlyph(this.awtMetrics.getFont(), cell, advance);
         } catch (AWTError e) {
@@ -77,36 +82,43 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
 
     /** @deprecated Use {@link #renderMissingGlyph(GlyphCell, int)} on the selected source. */
     @Deprecated(forRemoval = true)
-    public static byte[] renderMissingGlyph(Font font, GlyphCell cell, int advance) {
-        int size = cell.paddedSize();
-        byte[] coverage = new byte[size * size];
-        paint(font, cell, coverage, g -> {
-            var missing = font.createGlyphVector(g.getFontRenderContext(), new int[]{font.getMissingGlyphCode()});
-            if (!missing.getVisualBounds().isEmpty()) {
-                g.drawGlyphVector(missing, 0, 0);
-                return;
-            }
-            Font fallback = new Font(Font.DIALOG, font.getStyle(), font.getSize());
-            var box = fallback.createGlyphVector(g.getFontRenderContext(), new int[]{fallback.getMissingGlyphCode()});
-            var bounds = box.getVisualBounds();
-            int slot = Math.clamp(advance, 4, cell.size() - cell.originX());
-            if (!bounds.isEmpty()) {
-                double scale = Math.min(1, slot / bounds.getWidth());
+    public static SdfGlyphRasterizeResult renderMissingGlyph(Font font, GlyphCell cell, int advance) {
+        var missing = font.createGlyphVector(FRACTIONAL, new int[]{font.getMissingGlyphCode()});
+        if (!missing.getVisualBounds().isEmpty()) {
+            Rectangle area = missing.getPixelBounds(FRACTIONAL, 0, 0);
+            return toSdf(cell, paint(font, cell, area, g -> g.drawGlyphVector(missing, 0, 0)));
+        }
+        Font fallback = new Font(Font.DIALOG, font.getStyle(), font.getSize());
+        var box = fallback.createGlyphVector(FRACTIONAL, new int[]{fallback.getMissingGlyphCode()});
+        var bounds = box.getVisualBounds();
+        int slot = Math.clamp(advance, 4, cell.size() - cell.originX());
+        if (!bounds.isEmpty()) {
+            double scale = Math.min(1, slot / bounds.getWidth());
+            float offset = (float) (slot / (2 * scale) - bounds.getCenterX());
+            var context = new FontRenderContext(AffineTransform.getScaleInstance(scale, scale), true, true);
+            Rectangle area = box.getPixelBounds(context, offset, 0);
+            return toSdf(cell, paint(font, cell, area, g -> {
                 g.scale(scale, scale);
-                g.drawGlyphVector(box, (float) (slot / (2 * scale) - bounds.getCenterX()), 0);
-                return;
-            }
-            int width = Math.clamp(font.getSize() / 2, 4, slot);
-            int height = Math.max(4, font.getSize() * 5 / 8);
-            g.setStroke(new BasicStroke(Math.max(1, font.getSize() / 64f)));
-            g.drawRect((slot - width) / 2, -height, width, height);
-        });
-        return toSdf(cell, coverage);
+                g.drawGlyphVector(box, offset, 0);
+            }));
+        }
+        int width = Math.clamp(font.getSize() / 2, 4, slot);
+        int height = Math.max(4, font.getSize() * 5 / 8);
+        var stroke = new BasicStroke(Math.max(1, font.getSize() / 64f));
+        var rect = new Rectangle((slot - width) / 2, -height, width, height);
+        return toSdf(cell, paint(font, cell, stroke.createStrokedShape(rect).getBounds(), g -> {
+            g.setStroke(stroke);
+            g.draw(rect);
+        }));
     }
 
-    private static void paint(Font font, GlyphCell cell, byte[] coverage, Consumer<Graphics2D> draw) {
-        int size = cell.paddedSize();
-        BufferedImage mask = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+    private static SdfGlyphRasterizeResult paint(Font font, GlyphCell cell, Rectangle bounds, Consumer<Graphics2D> draw) {
+        int x = cell.padding() + cell.originX();
+        int y = cell.padding() + cell.baseline();
+        bounds.translate(x, y);
+        Rectangle area = bounds.intersection(new Rectangle(cell.paddedSize(), cell.paddedSize()));
+        if (area.isEmpty()) return SdfGlyphRasterizeResult.blank();
+        BufferedImage mask = new BufferedImage(area.width, area.height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = mask.createGraphics();
         try {
             g.setFont(font);
@@ -114,12 +126,14 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
             g.setColor(Color.WHITE);
-            g.translate(cell.padding() + cell.originX(), cell.padding() + cell.baseline());
+            g.translate(x - area.x, y - area.y);
             draw.accept(g);
         } finally {
             g.dispose();
         }
         int[] pixels = ((DataBufferInt) mask.getRaster().getDataBuffer()).getData();
+        byte[] coverage = new byte[pixels.length];
         for (int i = 0; i < coverage.length; i++) coverage[i] = (byte) (pixels[i] >>> 24);
+        return new SdfGlyphRasterizeResult(area.x, area.y, area.width, area.height, coverage);
     }
 }

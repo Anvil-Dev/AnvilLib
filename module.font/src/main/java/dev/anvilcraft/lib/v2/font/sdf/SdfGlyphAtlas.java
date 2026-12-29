@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import com.google.common.base.Suppliers;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
 import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
@@ -33,13 +34,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Multi-page on-demand SDF glyph atlas.
@@ -66,7 +66,7 @@ public final class SdfGlyphAtlas {
     );
 
     private static final ExecutorService GLYPH_EXECUTOR = Executors.newFixedThreadPool(
-        Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8),
+        Math.max(1, Runtime.getRuntime().availableProcessors() / 2),
         Thread.ofPlatform().daemon().name("AnvilLib-SDF-Glyph-", 0).factory()
     );
 
@@ -80,9 +80,7 @@ public final class SdfGlyphAtlas {
 
     private final List<SdfGlyphPage> pages = new CopyOnWriteArrayList<>();
     private final CacheStripe[] stripes = new CacheStripe[1 << CacheStripe.BITS];
-    private final ConcurrentLinkedQueue<GlyphRequest> glyphQueue = new ConcurrentLinkedQueue<>();
-    private final AtomicBoolean workerScheduled = new AtomicBoolean();
-    private byte @Nullable [] missingGlyphPixels;
+    private final Supplier<SdfGlyphRasterizeResult> missingGlyph;
 
     /** @deprecated Use the constructor that accepts {@link FontSpec}. */
     @Deprecated(forRemoval = true)
@@ -139,6 +137,9 @@ public final class SdfGlyphAtlas {
         int size = Math.max(24, this.metrics.ascent() + this.metrics.descent() + 2 * INSET);
         int padding = Math.max(4, size / 6);
         this.cell = new GlyphCell(size, padding, INSET, this.metrics.ascent() + INSET);
+        this.missingGlyph = Suppliers.memoize(
+            () -> MissingGlyph.render(this.glyphSources, this.cell, this.metrics.missingAdvance())
+        );
         log.debug("SdfGlyphAtlas key={} cellSize={} metrics={}", this.key, size, this.metrics);
     }
 
@@ -248,7 +249,7 @@ public final class SdfGlyphAtlas {
             GlyphEntry entry = stripe.glyphMap.get(codepoint);
             if (entry != null) return entry;
 
-            SdfGlyphRaster raster = requestRaster(stripe, codepoint).getNow(null);
+            SdfGlyphRasterizeResult raster = requestRaster(stripe, codepoint).getNow(null);
             if (raster == null) return null;
             entry = placeGlyph(raster, Math.round(this.advance(codepoint)));
             stripe.glyphMap.put(codepoint, entry);
@@ -267,51 +268,37 @@ public final class SdfGlyphAtlas {
     }
 
     // Called with the stripe locked. Prewarming and drawing share the same in-flight raster.
-    private CompletableFuture<SdfGlyphRaster> requestRaster(CacheStripe stripe, int codepoint) {
-        CompletableFuture<SdfGlyphRaster> pending = stripe.rasters.get(codepoint);
+    private CompletableFuture<SdfGlyphRasterizeResult> requestRaster(CacheStripe stripe, int codepoint) {
+        CompletableFuture<SdfGlyphRasterizeResult> pending = stripe.rasters.get(codepoint);
         if (pending != null) return pending;
-        var raster = new CompletableFuture<SdfGlyphRaster>();
-        stripe.rasters.put(codepoint, raster);
-        this.glyphQueue.add(new GlyphRequest(codepoint, raster));
+        CompletableFuture<SdfGlyphRasterizeResult> ftr = CompletableFuture.supplyAsync(
+            () -> this.rasterize(codepoint),
+            GLYPH_EXECUTOR
+        );
+        stripe.rasters.put(codepoint, ftr);
         if (log.isDebugEnabled()) {
             log.debug(
                 "SDF glyph cache miss: timeMs={} atlas={} codepoint=U+{}",
                 System.currentTimeMillis(), this.key, "%04X".formatted(codepoint)
             );
         }
-        scheduleWorker();
-        return raster;
+        return ftr;
     }
 
-    private void scheduleWorker() {
-        if (this.workerScheduled.compareAndSet(false, true)) {
-            GLYPH_EXECUTOR.execute(this::drainGlyphs);
-        }
-    }
-
-    // One worker per atlas serializes access to the glyph sources. Rasterize outside cache locks.
-    private void drainGlyphs() {
+    private SdfGlyphRasterizeResult rasterize(int codepoint) {
         try {
-            GlyphRequest request;
-            while ((request = this.glyphQueue.poll()) != null) {
-                int codepoint = request.codepoint();
-                try {
-                    int size = this.cell.paddedSize();
-                    if (size <= 0 || size > PAGE_SIZE) throw new IllegalArgumentException("Invalid glyph slot size: " + size);
-                    byte[] pixels = this.renderGlyph(codepoint, this.measurement(codepoint).sourceIndex());
-                    request.raster().complete(SdfGlyphRaster.crop(pixels, size));
-                } catch (Exception e) {
-                    CacheStripe stripe = this.stripe(codepoint);
-                    synchronized (stripe) {
-                        stripe.rasters.remove(codepoint);
-                    }
-                    request.raster().completeExceptionally(e);
-                    log.error("Failed to create SDF glyph for codepoint {}", codepoint, e);
-                }
+            int size = this.cell.paddedSize();
+            if (size <= 0 || size > PAGE_SIZE) {
+                throw new IllegalArgumentException("Invalid glyph slot size: " + size);
             }
-        } finally {
-            this.workerScheduled.set(false);
-            if (!this.glyphQueue.isEmpty()) scheduleWorker();
+            return this.renderGlyph(codepoint, this.measurement(codepoint).sourceIndex());
+        } catch (Throwable e) {
+            CacheStripe stripe = this.stripe(codepoint);
+            synchronized (stripe) {
+                stripe.rasters.remove(codepoint);
+            }
+            log.error("Failed to create SDF glyph for codepoint {}", codepoint, e);
+            throw e;
         }
     }
 
@@ -393,21 +380,18 @@ public final class SdfGlyphAtlas {
 
     // ── Glyph creation ──────────────────────────────────────────
 
-    private byte[] renderGlyph(int codepoint, int firstSource) {
+    private SdfGlyphRasterizeResult renderGlyph(int codepoint, int firstSource) {
         for (int i = firstSource; i < this.glyphSources.size(); i++) {
             IGlyphSource source = this.glyphSources.get(i);
             if (i != firstSource && Float.isNaN(source.advance(codepoint))) continue;
-            byte[] pixels = source.render(codepoint, this.cell);
-            if (pixels != null) return pixels;
+            SdfGlyphRasterizeResult raster = source.render(codepoint, this.cell);
+            if (raster != null) return raster;
         }
-        if (this.missingGlyphPixels == null) {
-            this.missingGlyphPixels = MissingGlyph.render(this.glyphSources, this.cell, this.metrics.missingAdvance());
-        }
-        return this.missingGlyphPixels;
+        return this.missingGlyph.get();
     }
 
     // Different stripes may promote glyphs concurrently. Serialize reservation and local page indexing.
-    private synchronized GlyphEntry placeGlyph(SdfGlyphRaster raster, int advance) {
+    private synchronized GlyphEntry placeGlyph(SdfGlyphRasterizeResult raster, int advance) {
         SharedGlyphStorage.Slot slot = this.storage.reserve(raster.width(), raster.height());
         slot.page().writeGlyph(slot.x(), slot.y(), raster);
         // A small rectangle can fit on an earlier page after a larger one opened a new page.
@@ -447,7 +431,7 @@ public final class SdfGlyphAtlas {
     }
 
     CompletableFuture<Void> preWarmAsciiAsync() {
-        List<CompletableFuture<SdfGlyphRaster>> pending = new ArrayList<>(LAST_CHAR - FIRST_CHAR + 1);
+        List<CompletableFuture<SdfGlyphRasterizeResult>> pending = new ArrayList<>(LAST_CHAR - FIRST_CHAR + 1);
         for (int code = FIRST_CHAR; code <= LAST_CHAR; code++) {
             CacheStripe stripe = this.stripe(code);
             synchronized (stripe) {
@@ -521,7 +505,7 @@ public final class SdfGlyphAtlas {
         private final Int2FloatMap pairAdjustments = Int2FloatMaps.synchronize(new Int2FloatOpenHashMap(4));
         private final Int2ObjectMap<GlyphEntry> glyphMap = new Int2ObjectOpenHashMap<>(4);
         private final Int2ObjectMap<GlyphMeasure> measurements = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>(4));
-        private final Int2ObjectMap<CompletableFuture<SdfGlyphRaster>> rasters = new Int2ObjectOpenHashMap<>(4);
+        private final Int2ObjectMap<CompletableFuture<SdfGlyphRasterizeResult>> rasters = new Int2ObjectOpenHashMap<>(4);
     }
 
     final class Pen {
@@ -547,8 +531,6 @@ public final class SdfGlyphAtlas {
                 throw new IllegalArgumentException("At least one glyph source factory is required");
         }
     }
-
-    private record GlyphRequest(int codepoint, CompletableFuture<SdfGlyphRaster> raster) {}
 
     private record GlyphMeasure(int sourceIndex, float advance) {
     }

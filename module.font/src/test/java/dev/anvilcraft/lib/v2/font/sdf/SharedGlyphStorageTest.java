@@ -157,7 +157,7 @@ class SharedGlyphStorageTest {
             }
 
             @Override
-            public byte[] render(int codepoint, GlyphCell cell) {
+            public SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
                 renders.incrementAndGet();
                 if (codepoint == 32) {
                     ready.countDown();
@@ -168,13 +168,10 @@ class SharedGlyphStorageTest {
                         throw new IllegalStateException(exception);
                     }
                 }
-                int size = cell.paddedSize();
+                int size = cell.paddedSize() - 16;
                 byte[] pixels = new byte[size * size];
-                // The trimmed test rasters plus guards fit eight across.
-                for (int row = 8; row < size - 8; row++) {
-                    Arrays.fill(pixels, row * size + 8, row * size + size - 8, (byte) value);
-                }
-                return pixels;
+                Arrays.fill(pixels, (byte) value);
+                return new SdfGlyphRasterizeResult(8, 8, size, size, pixels);
             }
         }), storage);
     }

@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.font.sdf.source.freetype;
 
 import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
@@ -75,59 +76,48 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     }
 
     @Override
-    protected boolean rasterize(int codepoint, GlyphCell cell, byte[] coverage) {
-        return Character.isValidCodePoint(codepoint) && paint(codepoint, cell, coverage);
+    protected @Nullable SdfGlyphRasterizeResult rasterize(int codepoint, GlyphCell cell) {
+        return Character.isValidCodePoint(codepoint) ? paint(codepoint, cell) : null;
     }
 
     @Override
-    public byte @Nullable [] renderMissingGlyph(GlyphCell cell, int advance) {
-        byte[] coverage = new byte[cell.paddedSize() * cell.paddedSize()];
-        return paint(-1, cell, coverage) ? toSdf(cell, coverage) : null;
+    public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
+        SdfGlyphRasterizeResult coverage = paint(-1, cell);
+        return coverage == null ? null : toSdf(cell, coverage);
     }
 
     // A negative codepoint requests glyph index zero (.notdef) directly.
-    private boolean paint(int codepoint, GlyphCell cell, byte[] coverage) {
+    private @Nullable SdfGlyphRasterizeResult paint(int codepoint, GlyphCell cell) {
         try {
             synchronized (this.face) {
                 int glyph = codepoint < 0 ? 0 : FT_Get_Char_Index(this.face, codepoint);
-                if (glyph == 0 && codepoint >= 0) return false;
-                if (FT_Load_Glyph(this.face, glyph, LOAD_FLAGS) != 0) return false;
+                if (glyph == 0 && codepoint >= 0) return null;
+                if (FT_Load_Glyph(this.face, glyph, LOAD_FLAGS) != 0) return null;
                 FT_GlyphSlot slot = this.face.glyph();
-                if (slot == null || slot.format() != FT_GLYPH_FORMAT_OUTLINE) return false;
-                if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) != 0) return false;
-                return copyBitmap(slot, cell, coverage);
+                if (slot == null || slot.format() != FT_GLYPH_FORMAT_OUTLINE) return null;
+                if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL) != 0) return null;
+                return copyBitmap(slot, cell);
             }
         } finally {
             Reference.reachabilityFence(this);
         }
     }
 
-    private static boolean copyBitmap(FT_GlyphSlot slot, GlyphCell cell, byte[] coverage) {
+    private static @Nullable SdfGlyphRasterizeResult copyBitmap(FT_GlyphSlot slot, GlyphCell cell) {
         FT_Bitmap bitmap = slot.bitmap();
         int width = bitmap.width();
         int rows = bitmap.rows();
-        if (width == 0 || rows == 0) return true;
-        if (bitmap.pixel_mode() != FT_PIXEL_MODE_GRAY || bitmap.num_grays() != 256) return false;
+        if (width == 0 || rows == 0) return SdfGlyphRasterizeResult.blank();
+        if (bitmap.pixel_mode() != FT_PIXEL_MODE_GRAY || bitmap.num_grays() != 256) return null;
 
         int size = cell.paddedSize();
         int left = cell.padding() + cell.originX() + slot.bitmap_left();
         int top = cell.padding() + cell.baseline() - slot.bitmap_top();
-        int startX = Math.max(0, left);
-        int startY = Math.max(0, top);
-        int endX = Math.min(size, left + width);
-        int endY = Math.min(size, top + rows);
-        if (startX >= endX || startY >= endY) return true;
-
         int pitch = bitmap.pitch();
         int stride = Math.abs(pitch);
-        if (stride < width || stride > Integer.MAX_VALUE / rows) return false;
+        if (stride < width || stride > Integer.MAX_VALUE / rows) return null;
         ByteBuffer pixels = bitmap.buffer(stride * rows);
-        if (pixels == null) return false;
-        for (int y = startY; y < endY; y++) {
-            int row = y - top;
-            if (pitch < 0) row = rows - 1 - row;
-            pixels.get(row * stride + startX - left, coverage, y * size + startX, endX - startX);
-        }
-        return true;
+        if (pixels == null) return null;
+        return SdfGlyphRasterizeResult.copyBitmap(pixels, left, top, width, rows, pitch, size);
     }
 }

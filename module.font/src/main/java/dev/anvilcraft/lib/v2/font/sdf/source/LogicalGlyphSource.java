@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
 import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
@@ -39,13 +40,13 @@ public record LogicalGlyphSource(FontSpec primaryFont, IGlyphSource primary, @Nu
     }
 
     @Override
-    public byte @Nullable [] renderMissingGlyph(GlyphCell cell, int advance) {
+    public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
         return this.primary.renderMissingGlyph(cell, advance);
     }
 
     @Override
-    public byte @Nullable [] render(int codepoint, GlyphCell cell) {
-        byte[] pixels = this.primary.render(codepoint, cell);
-        return pixels == null && this.fallback != null ? this.fallback.render(codepoint, cell) : pixels;
+    public @Nullable SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
+        SdfGlyphRasterizeResult raster = this.primary.render(codepoint, cell);
+        return raster == null && this.fallback != null ? this.fallback.render(codepoint, cell) : raster;
     }
 }

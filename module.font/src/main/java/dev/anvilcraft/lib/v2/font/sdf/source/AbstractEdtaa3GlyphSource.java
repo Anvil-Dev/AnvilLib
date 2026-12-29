@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
 import com.google.common.annotations.Beta;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
@@ -14,45 +15,45 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
     private static final float[] DISTANCES = buildDistanceTable();
     private static final ThreadLocal<Transform> WORKSPACE = new ThreadLocal<>();
 
-    /**
-     * Paint unsigned coverage (0..255) into a fresh, zeroed, row-major padded square.
-     * The pen starts at (padding + originX, padding + baseline). Return false only for unsupported glyphs.
-     */
-    protected abstract boolean rasterize(int codepoint, GlyphCell cell, byte[] coverage);
+    /** Return the coverage bitmap positioned in the padded cell, or null for unsupported glyphs. */
+    protected abstract @Nullable SdfGlyphRasterizeResult rasterize(int codepoint, GlyphCell cell);
 
     @Override
-    public final byte @Nullable [] render(int codepoint, GlyphCell cell) {
-        int size = cell.paddedSize();
-        byte[] coverage = new byte[size * size];
-        if (!this.rasterize(codepoint, cell, coverage)) return null;
-        return toSdf(cell, coverage);
+    public final @Nullable SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
+        SdfGlyphRasterizeResult coverage = this.rasterize(codepoint, cell);
+        return coverage == null ? null : toSdf(cell, coverage);
     }
 
-    protected static byte[] toSdf(GlyphCell cell, byte[] coverage) {
-        int size = cell.paddedSize();
-        int first = 0;
-        while (first < coverage.length && coverage[first] == 0) first++;
-        if (first == coverage.length) return coverage;
+    protected static SdfGlyphRasterizeResult toSdf(GlyphCell cell, SdfGlyphRasterizeResult coverage) {
+        var bounds = coverage.bounds((int) Math.ceil(cell.radius()), cell.paddedSize());
+        if (bounds == null) return SdfGlyphRasterizeResult.blank();
 
+        int area = bounds.width() * bounds.height();
         Transform transform = WORKSPACE.get();
-        if (transform == null || transform.size != size) {
-            transform = new Transform(size);
+        if (transform == null || transform.outside.length < area) {
+            transform = new Transform(area);
             WORKSPACE.set(transform);
         }
-        transform.apply(coverage, cell.radius());
-        return coverage;
+        return transform.apply(coverage, bounds, cell).crop();
     }
 
-    private static float localDistance(byte[] coverage, int size, int i, int alpha) {
-        int x = i % size;
-        int left = x == 0 ? i : i - 1;
-        int right = x == size - 1 ? i : i + 1;
-        int up = i < size ? 0 : -size;
-        int down = i >= coverage.length - size ? 0 : size;
-        int diagonal = (coverage[right + down] & 255) - (coverage[left + up] & 255);
-        int cross = (coverage[right + up] & 255) - (coverage[left + down] & 255);
-        float gx = diagonal + cross + SQRT_TWO * ((coverage[right] & 255) - (coverage[left] & 255));
-        float gy = diagonal - cross + SQRT_TWO * ((coverage[i + down] & 255) - (coverage[i + up] & 255));
+    // Coverage is zero outside the bitmap. Only the actual cell boundary clamps the gradient.
+    private static int sample(SdfGlyphRasterizeResult mask, int x, int y) {
+        x -= mask.left();
+        y -= mask.top();
+        if (x < 0 || y < 0 || x >= mask.width() || y >= mask.height()) return 0;
+        return mask.pixels()[y * mask.width() + x] & 255;
+    }
+
+    private static float localDistance(SdfGlyphRasterizeResult mask, int size, int x, int y, int alpha) {
+        int left = Math.max(0, x - 1);
+        int right = Math.min(size - 1, x + 1);
+        int up = Math.max(0, y - 1);
+        int down = Math.min(size - 1, y + 1);
+        int diagonal = sample(mask, right, down) - sample(mask, left, up);
+        int cross = sample(mask, right, up) - sample(mask, left, down);
+        float gx = diagonal + cross + SQRT_TWO * (sample(mask, right, y) - sample(mask, left, y));
+        float gy = diagonal - cross + SQRT_TWO * (sample(mask, x, down) - sample(mask, x, up));
         if (gx == 0 || gy == 0) return 0.5f - alpha / 255f;
         float length = (float) Math.sqrt(gx * gx + gy * gy);
         return edgeDistance(Math.abs(gx) / length, Math.abs(gy) / length, alpha);
@@ -92,46 +93,57 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
     }
 
     private static final class Transform {
-        private final int size;
         private final float[] outside;
         private final float[] inside;
         private final int[] dx;
         private final int[] dy;
+        private int width;
+        private int height;
         private float radius;
 
-        private Transform(int size) {
-            this.size = size;
-            this.outside = new float[size * size];
-            this.inside = new float[size * size];
-            this.dx = new int[size * size];
-            this.dy = new int[size * size];
+        private Transform(int area) {
+            this.outside = new float[area];
+            this.inside = new float[area];
+            this.dx = new int[area];
+            this.dy = new int[area];
         }
 
-        private void apply(byte[] coverage, float radius) {
-            this.radius = radius;
-            for (int i = 0; i < coverage.length; i++) {
-                int alpha = coverage[i] & 255;
-                // Complementing coverage reverses the gradient and negates its edge distance.
-                float d = switch (alpha) {
-                    case 0 -> radius;
-                    case 255 -> -radius;
-                    default -> localDistance(coverage, this.size, i, alpha);
-                };
-                this.outside[i] = Math.max(0, d);
-                this.inside[i] = Math.max(0, -d);
+        private SdfGlyphRasterizeResult apply(SdfGlyphRasterizeResult mask, SdfGlyphRasterizeResult.Bounds bounds, GlyphCell cell) {
+            this.width = bounds.width();
+            this.height = bounds.height();
+            this.radius = cell.radius();
+            // Use the output itself for the seed values needed by both sweeps.
+            byte[] pixels = new byte[this.width * this.height];
+            for (int y = 0; y < this.height; y++) {
+                int cy = bounds.top() + y;
+                for (int x = 0; x < this.width; x++) {
+                    int cx = bounds.left() + x;
+                    int i = y * this.width + x;
+                    int alpha = sample(mask, cx, cy);
+                    pixels[i] = (byte) alpha;
+                    // Complementing coverage reverses the gradient and negates its edge distance.
+                    float d = switch (alpha) {
+                        case 0 -> this.radius;
+                        case 255 -> -this.radius;
+                        default -> localDistance(mask, cell.paddedSize(), cx, cy, alpha);
+                    };
+                    this.outside[i] = Math.max(0, d);
+                    this.inside[i] = Math.max(0, -d);
+                }
             }
-            this.propagate(coverage, this.outside, 0);
-            this.propagate(coverage, this.inside, 255);
-            float scale = 128f / radius;
-            for (int i = 0; i < coverage.length; i++) {
+            this.propagate(pixels, this.outside, 0);
+            this.propagate(pixels, this.inside, 255);
+            float scale = 128f / this.radius;
+            for (int i = 0; i < pixels.length; i++) {
                 float signed = this.inside[i] - this.outside[i];
-                coverage[i] = (byte) Math.clamp(Math.round(128f + signed * scale), 0, 255);
+                pixels[i] = (byte) Math.clamp(Math.round(128f + signed * scale), 0, 255);
             }
+            return new SdfGlyphRasterizeResult(bounds.left(), bounds.top(), this.width, this.height, pixels);
         }
 
         private void propagate(byte[] coverage, float[] distance, int invert) {
-            Arrays.fill(this.dx, 0);
-            Arrays.fill(this.dy, 0);
+            Arrays.fill(this.dx, 0, coverage.length, 0);
+            Arrays.fill(this.dy, 0, coverage.length, 0);
             boolean changed;
             do {
                 changed = this.sweep(coverage, distance, invert, 1);
@@ -142,16 +154,16 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
         private boolean sweep(byte[] coverage, float[] distance, int invert, int step) {
             boolean changed = false;
             int i = step > 0 ? 0 : coverage.length - 1;
-            int stride = step * this.size;
-            for (int y = 0; y < this.size; y++) {
-                for (int x = 0; x < this.size; x++, i += step) {
+            int stride = step * this.width;
+            for (int y = 0; y < this.height; y++) {
+                for (int x = 0; x < this.width; x++, i += step) {
                     if (distance[i] <= 0) continue;
                     if (x > 0) changed |= this.relax(coverage, distance, invert, i, i - step, step, 0);
                     if (y == 0) continue;
                     int previous = i - stride;
                     changed |= this.relax(coverage, distance, invert, i, previous, 0, step);
                     if (x > 0) changed |= this.relax(coverage, distance, invert, i, previous - step, step, step);
-                    if (x + 1 < this.size) changed |= this.relax(coverage, distance, invert, i, previous + step, -step, step);
+                    if (x + 1 < this.width) changed |= this.relax(coverage, distance, invert, i, previous + step, -step, step);
                 }
             }
             return changed;
@@ -163,7 +175,7 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
             int y = this.dy[neighbor] + sy;
             if ((x == 0 && y == 0) || (x == this.dx[i] && y == this.dy[i])) return false;
             // The vector points from the original edge pixel to i, not just from the neighbor.
-            int seed = i - x - y * this.size;
+            int seed = i - x - y * this.width;
             int alpha = (coverage[seed] & 255) ^ invert;
             float candidate = vectorDistance(Math.abs(x), Math.abs(y), alpha);
             if (candidate >= distance[i]) return false;

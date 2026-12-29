@@ -56,7 +56,9 @@ public class AnvilLibTestClient {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void on(RenderLevelStageEvent.AfterLevel level) {
-        ComputeSupport.INSTANCE.computeBlur();
+        if (ComputeSupport.INSTANCE != null) {
+            ComputeSupport.INSTANCE.computeBlur();
+        }
     }
 
     @SubscribeEvent

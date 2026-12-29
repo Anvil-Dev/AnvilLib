@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -82,20 +83,19 @@ class FontStartupTest {
             }
 
             @Override
-            public byte[] render(int codepoint, GlyphCell cell) {
+            public SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
                 return fail("No codepoint is supported");
             }
 
             @Override
-            public byte[] renderMissingGlyph(GlyphCell cell, int advance) {
+            public SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
                 assertEquals(28, advance);
                 renders.incrementAndGet();
-                byte[] pixels = new byte[cell.paddedSize() * cell.paddedSize()];
-                pixels[0] = (byte) 211;
-                return pixels;
+                return new SdfGlyphRasterizeResult(0, 0, 1, 1, new byte[]{(byte) 211});
             }
         };
         var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(custom), new SharedGlyphStorage());
+        atlas.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
         for (int cp : new int[]{0x10FFFE, 0x10FFFF}) {
             var glyph = awaitGlyph(atlas, cp);
             assertEquals(28, glyph.advance());
@@ -154,6 +154,7 @@ class FontStartupTest {
             .get(30, TimeUnit.SECONDS).metrics().height();
         for (var factory : factories) {
             SdfGlyphAtlas atlas = new SdfGlyphAtlas(spec, List.of(factory), new SharedGlyphStorage());
+            atlas.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
             String source = factory.getClass().getSimpleName();
             var face = factory.create(spec);
             assertNotNull(face, source);
@@ -298,6 +299,51 @@ class FontStartupTest {
     }
 
     @Test
+    void oneAtlasCanUseTheFullGlyphThreadPool() throws Exception {
+        int expected = Math.min(95, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
+        var ready = new CountDownLatch(expected);
+        var release = new CompletableFuture<Void>();
+        var active = new AtomicInteger();
+        var peak = new AtomicInteger();
+        var renders = new AtomicInteger();
+        IGlyphSourceFactory factory = font -> new IGlyphSource() {
+            @Override
+            public SdfFontMetrics metrics() {
+                return new SdfFontMetrics(48, 16, 0, 28);
+            }
+
+            @Override
+            public float advance(int codepoint) {
+                return 28;
+            }
+
+            @Override
+            public SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
+                renders.incrementAndGet();
+                peak.accumulateAndGet(active.incrementAndGet(), Math::max);
+                ready.countDown();
+                try {
+                    release.join();
+                    return SdfGlyphRasterizeResult.blank();
+                } finally {
+                    active.decrementAndGet();
+                }
+            }
+        };
+        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(factory), new SharedGlyphStorage());
+        var warmup = atlas.preWarmAsciiAsync();
+        try {
+            assertTrue(ready.await(5, TimeUnit.SECONDS), () -> "Concurrent glyphs: " + peak.get() + " of " + expected);
+            assertNull(atlas.glyph('A', ignored -> {}));
+        } finally {
+            release.complete(null);
+        }
+        warmup.get(30, TimeUnit.SECONDS);
+        assertEquals(expected, peak.get());
+        assertEquals(95, renders.get());
+    }
+
+    @Test
     void concurrentRequestsPublishEachCellOnceAcrossPages() throws Exception {
         SdfGlyphAtlas atlas = atlas(60);
         int[] codepoints = IntStream.range(32, 512).toArray();
@@ -335,7 +381,7 @@ class FontStartupTest {
             }
 
             @Override
-            public byte[] render(int codepoint, GlyphCell cell) {
+            public SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
                 return null;
             }
         };

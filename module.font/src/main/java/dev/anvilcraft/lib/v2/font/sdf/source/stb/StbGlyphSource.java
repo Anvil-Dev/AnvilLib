@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.stb;
 
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
@@ -78,23 +79,23 @@ public final class StbGlyphSource implements IGlyphSource {
     }
 
     @Override
-    public byte @Nullable [] render(int codepoint, GlyphCell cell) {
+    public @Nullable SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
         return Character.isValidCodePoint(codepoint) ? renderFace(codepoint, cell) : null;
     }
 
     @Override
-    public byte @Nullable [] renderMissingGlyph(GlyphCell cell, int advance) {
+    public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
         return renderFace(-1, cell);
     }
 
     // A negative codepoint requests glyph index zero (.notdef) directly.
-    private byte @Nullable [] renderFace(int codepoint, GlyphCell cell) {
+    private @Nullable SdfGlyphRasterizeResult renderFace(int codepoint, GlyphCell cell) {
         int size = cell.paddedSize();
         float radius = cell.radius();
         try (MemoryStack stack = MemoryStack.stackPush()) {
             int glyph = codepoint < 0 ? 0 : stbtt_FindGlyphIndex(this.info, codepoint);
             if (glyph == 0 && codepoint >= 0) return null;
-            if (stbtt_IsGlyphEmpty(this.info, glyph)) return new byte[size * size];
+            if (stbtt_IsGlyphEmpty(this.info, glyph)) return SdfGlyphRasterizeResult.blank();
             IntBuffer width = stack.mallocInt(1);
             IntBuffer height = stack.mallocInt(1);
             IntBuffer x = stack.mallocInt(1);
@@ -108,15 +109,7 @@ public final class StbGlyphSource implements IGlyphSource {
                 int left = cell.padding() + cell.originX() + x.get(0);
                 int top = cell.padding() + cell.baseline() + y.get(0);
                 int stride = width.get(0);
-                int startX = Math.max(0, left);
-                int endX = Math.min(size, left + stride);
-                int endY = Math.min(size, top + height.get(0));
-                if (startX >= endX || Math.max(0, top) >= endY) return null;
-                byte[] pixels = new byte[size * size];
-                for (int row = Math.max(0, top); row < endY; row++) {
-                    sdf.get((row - top) * stride + startX - left, pixels, row * size + startX, endX - startX);
-                }
-                return pixels;
+                return SdfGlyphRasterizeResult.copyBitmap(sdf, left, top, stride, height.get(0), stride, size).crop();
             } finally {
                 stbtt_FreeSDF(sdf);
             }

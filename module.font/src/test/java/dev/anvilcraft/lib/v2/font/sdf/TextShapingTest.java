@@ -31,7 +31,7 @@ class TextShapingTest {
         }
 
         @Override
-        public byte[] render(int cp, GlyphCell cell) {
+        public SdfGlyphRasterizeResult render(int cp, GlyphCell cell) {
             return fail("Measurement must not rasterize glyphs");
         }
     }
@@ -174,14 +174,14 @@ class TextShapingTest {
             public ITextShaper shaper() { return shaper; }
 
             @Override
-            public byte[] render(int cp, GlyphCell cell) { return null; }
+            public SdfGlyphRasterizeResult render(int cp, GlyphCell cell) { return null; }
         };
         var fallback = new Face() {
             @Override
             public float advance(int cp) { return 25; }
 
             @Override
-            public byte[] render(int cp, GlyphCell cell) { return new byte[cell.paddedSize() * cell.paddedSize()]; }
+            public SdfGlyphRasterizeResult render(int cp, GlyphCell cell) { return SdfGlyphRasterizeResult.blank(); }
         };
         var atlas = atlas(new LogicalGlyphSource(FontSpec.DEFAULT, primary, fallback));
         assertEquals(17.75f, atlas.textAdvance("AV"));
