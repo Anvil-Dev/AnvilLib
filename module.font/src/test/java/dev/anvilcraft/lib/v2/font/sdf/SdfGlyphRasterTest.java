@@ -11,6 +11,7 @@ import java.awt.Font;
 import java.util.List;
 
 import static dev.anvilcraft.lib.v2.font.sdf.FontStartupTest.awaitGlyph;
+import static dev.anvilcraft.lib.v2.font.sdf.FontStartupTest.fullSnapshot;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SdfGlyphRasterTest {
@@ -54,14 +55,12 @@ class SdfGlyphRasterTest {
                 if (first == null) first = page;
                 assertSame(first, page);
                 byte[] restored = new byte[expected.length];
-                var raster = page.getImage().getRaster();
+                var snapshot = fullSnapshot(page);
                 int left = glyph.offsetX() + cell.padding();
                 int top = glyph.offsetY() + cell.padding();
                 for (int y = 0; y < glyph.height(); y++) {
-                    for (int x = 0; x < glyph.width(); x++) {
-                        restored[(top + y) * cell.paddedSize() + left + x] =
-                            (byte) raster.getSample(glyph.atlasX() + x, glyph.atlasY() + y, 0);
-                    }
+                    System.arraycopy(snapshot.pixels(), (glyph.atlasY() + y) * snapshot.width() + glyph.atlasX(),
+                        restored, (top + y) * cell.paddedSize() + left, glyph.width());
                 }
                 assertArrayEquals(expected, restored);
             }

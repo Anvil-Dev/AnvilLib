@@ -121,13 +121,10 @@ public final class SdfTextLayout {
                 continue;
             }
 
-            SdfGlyphPage page = atlas.page(glyph.pageIndex());
-            float pageWidth = page.getImage().getWidth();
-            float pageHeight = page.getImage().getHeight();
-            float u0 = glyph.atlasX() / pageWidth;
-            float v0 = glyph.atlasY() / pageHeight;
-            float u1 = glyph.endX() / pageWidth;
-            float v1 = glyph.endY() / pageHeight;
+            float u0 = glyph.atlasX() / (float) SdfGlyphAtlas.PAGE_SIZE;
+            float v0 = glyph.atlasY() / (float) SdfGlyphAtlas.PAGE_SIZE;
+            float u1 = glyph.endX() / (float) SdfGlyphAtlas.PAGE_SIZE;
+            float v1 = glyph.endY() / (float) SdfGlyphAtlas.PAGE_SIZE;
 
             float w = glyph.width() * scale;
             float h = glyph.height() * scale;
@@ -149,7 +146,7 @@ public final class SdfTextLayout {
             Identifier tex = page.getTextureId();
             // The first draw resolves the texture after layout. Avoid caching a pending handle.
             if (tex == null) allAvailable = false;
-            pages.add(new PageQuads(pi, tex, page.getImage().getWidth(), page.getImage().getHeight(), entry.getValue()));
+            pages.add(new PageQuads(pi, tex, SdfGlyphAtlas.PAGE_SIZE, SdfGlyphAtlas.PAGE_SIZE, entry.getValue()));
         }
 
         // Cropping changes the quad, but the original cell still sets the layout height.

@@ -6,6 +6,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,21 +23,6 @@ public final class SdfAtlasTexture {
     private SdfAtlasTexture() {
     }
 
-    /** Rasterize and pack the base ASCII set off-thread, then upload its pages on the client thread. */
-    public static CompletableFuture<Void> preWarmAscii(SdfGlyphAtlas atlas) {
-        return atlas.preWarmAsciiAsync()
-            .handle((_, error) -> {
-                // A failed codepoint should not prevent the other ASCII glyphs from uploading.
-                if (error != null) log.warn("Incomplete ASCII rasterization for {}", atlas.key(), error);
-                return atlas.placeAscii();
-            })
-            .thenAcceptAsync(pages -> {
-                for (int i = pages.nextSetBit(0); i >= 0; i = pages.nextSetBit(i + 1)) {
-                    uploadPage(atlas, i);
-                }
-            }, Minecraft.getInstance());
-    }
-
     /**
      * Upload a single atlas page to the GPU, returning its texture location.
      */
@@ -47,19 +34,22 @@ public final class SdfAtlasTexture {
         if (!create && entry.version == page.getVersion() && !page.isDirty()) return id;
         SdfGlyphPage.Upload upload = page.snapshot(create);
         if (upload == null) return id;
-        try (NativeImage image = toNativeImage(upload)) {
-            if (create) {
-                SdfTexture texture = new SdfTexture(image);
-                var textureManager = Minecraft.getInstance().getTextureManager();
-                textureManager.registerProvider(id, texture.provider());
-                // The GPU texture already exists. Resolve its handle so releasing even an
-                // undrawn page invokes the provider's releaseTexture callback.
-                textureManager.getTexture(id);
-                CACHE.put(id, new PageEntry(texture, upload.version()));
-            } else {
-                entry.texture.upload(image, upload.x(), upload.y());
-                entry.version = upload.version();
-            }
+        if (create) {
+            SdfTexture texture = new SdfTexture(upload.width(), upload.height(), upload.pixels());
+            var textureManager = Minecraft.getInstance().getTextureManager();
+            textureManager.registerProvider(
+                id,
+                texture.provider(
+                    (name, dir) -> dumpPage(page, name, dir)
+                )
+            );
+            // The GPU texture already exists. Resolve its handle so releasing even an
+            // undrawn page invokes the provider's releaseTexture callback.
+            textureManager.getTexture(id);
+            CACHE.put(id, new PageEntry(texture, upload.version()));
+        } else {
+            entry.texture.upload(upload);
+            entry.version = upload.version();
         }
         page.uploaded(upload);
         if (log.isDebugEnabled()) {
@@ -82,10 +72,16 @@ public final class SdfAtlasTexture {
         }
     }
 
-    static NativeImage toNativeImage(SdfGlyphPage.Upload upload) {
-        NativeImage image = new NativeImage(NativeImage.Format.LUMINANCE, upload.width(), upload.height(), false);
-        image.getPixelBytes().put(upload.pixels());
-        return image;
+    // Minecraft's GPU texture dumper only supports RGBA8. Export the current R8 page as grayscale.
+    private static void dumpPage(SdfGlyphPage page, Identifier id, Path directory) {
+        var snapshot = page.snapshot(true);
+        if (snapshot == null) return;
+        try (var image = new NativeImage(NativeImage.Format.LUMINANCE, snapshot.width(), snapshot.height(), false)) {
+            image.getPixelBytes().put(snapshot.pixels());
+            image.writeToFile(directory.resolve(id.toDebugFileName() + "_0.png"));
+        } catch (IOException e) {
+            log.warn("Failed to dump SDF atlas {}", id, e);
+        }
     }
 
     private static final class PageEntry {

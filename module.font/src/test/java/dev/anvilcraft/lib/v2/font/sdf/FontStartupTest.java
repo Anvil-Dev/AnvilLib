@@ -114,10 +114,10 @@ class FontStartupTest {
     }
 
     private static boolean hasInk(SdfGlyphAtlas atlas, SdfGlyphAtlas.GlyphEntry glyph) {
-        var raster = atlas.page(glyph.pageIndex()).getImage().getRaster();
+        var page = fullSnapshot(atlas.page(glyph.pageIndex()));
         for (int y = glyph.atlasY(); y < glyph.endY(); y++) {
             for (int x = glyph.atlasX(); x < glyph.endX(); x++) {
-                if (raster.getSample(x, y, 0) >= 128) return true;
+                if ((page.pixels()[y * page.width() + x] & 255) >= 128) return true;
             }
         }
         return false;
@@ -276,10 +276,11 @@ class FontStartupTest {
         assertEquals(glyph.height(), patch.height());
         assertEquals(glyph.width() * glyph.height(), patch.pixels().length);
         assertTrue(patch.pixels().length < first.pixels().length / 16);
+        var full = fullSnapshot(page);
         for (int y = 0; y < patch.height(); y++) {
             for (int x = 0; x < patch.width(); x++) {
-                assertEquals(page.getImage().getRGB(x + patch.x(), y + patch.y()) & 255,
-                    patch.pixels()[y * patch.width() + x] & 255);
+                assertEquals(full.pixels()[(y + patch.y()) * full.width() + x + patch.x()],
+                    patch.pixels()[y * patch.width() + x]);
             }
         }
         byte[] saved = patch.pixels().clone();

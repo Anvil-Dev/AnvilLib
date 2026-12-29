@@ -83,7 +83,7 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
                 g.drawGlyphVector(box, (float) (slot / (2 * scale) - bounds.getCenterX()), 0);
                 return;
             }
-            int width = Math.min(slot, Math.max(4, font.getSize() / 2));
+            int width = Math.clamp(font.getSize() / 2, 4, slot);
             int height = Math.max(4, font.getSize() * 5 / 8);
             g.setStroke(new BasicStroke(Math.max(1, font.getSize() / 64f)));
             g.drawRect((slot - width) / 2, -height, width, height);

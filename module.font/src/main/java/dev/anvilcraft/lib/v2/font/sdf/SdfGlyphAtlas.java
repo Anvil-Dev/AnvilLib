@@ -20,6 +20,7 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import lombok.extern.slf4j.Slf4j;
+import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
@@ -397,6 +398,21 @@ public final class SdfGlyphAtlas {
 
     int cellSize() {
         return this.cell.size();
+    }
+
+    /** Rasterize and pack the base ASCII set off-thread, then upload its pages on the client thread. */
+    public static CompletableFuture<Void> preWarmAsciiForAtlas(SdfGlyphAtlas atlas) {
+        return atlas.preWarmAsciiAsync()
+            .handle((_, error) -> {
+                // A failed codepoint should not prevent the other ASCII glyphs from uploading.
+                if (error != null) log.warn("Incomplete ASCII rasterization for {}", atlas.key(), error);
+                return atlas.placeAscii();
+            })
+            .thenAcceptAsync(pages -> {
+                for (int i = pages.nextSetBit(0); i >= 0; i = pages.nextSetBit(i + 1)) {
+                    SdfAtlasTexture.uploadPage(atlas, i);
+                }
+            }, Minecraft.getInstance());
     }
 
     /** Prepare printable ASCII in CPU memory without occupying slots in the shared atlas. */

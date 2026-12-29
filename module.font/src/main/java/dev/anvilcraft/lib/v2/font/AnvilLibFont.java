@@ -33,7 +33,7 @@ public class AnvilLibFont {
             AnvilLibFontConfig.AnvilLibFontConfigManager.readConfig(AnvilLibFont.CONFIG);
             // All styles rasterize on the CPU. Only the base ASCII set is uploaded eagerly.
             FontSpec base = getSelectedFontSpec();
-            SdfGlyphAtlas.forFont(base).thenCompose(SdfAtlasTexture::preWarmAscii)
+            SdfGlyphAtlas.forFont(base).thenCompose(SdfGlyphAtlas::preWarmAsciiForAtlas)
                 .exceptionally(error -> {
                     log.error("Failed to pre-upload ASCII for {}", base.name(), error);
                     return null;

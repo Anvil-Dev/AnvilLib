@@ -7,9 +7,9 @@ import org.junit.jupiter.api.Test;
 
 import java.awt.Font;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -106,20 +106,23 @@ class SharedGlyphStorageTest {
             var atlas = (i & 1) == 0 ? first : second;
             assertNotNull(atlas.glyph(32 + (i / 2) % 95, ignored -> {}));
         });
-        Set<SdfGlyphPage> pages = new HashSet<>();
-        Set<Cell> cells = new HashSet<>();
+        Map<Cell, Integer> cells = new HashMap<>();
         for (var atlas : List.of(first, second)) {
             for (int cp = 32; cp < 132; cp++) {
                 var glyph = awaitGlyph(atlas, cp);
                 var page = atlas.page(glyph.pageIndex());
-                pages.add(page);
-                assertTrue(cells.add(new Cell(page, glyph.atlasX(), glyph.atlasY())));
-                assertEquals(atlas == first ? 190 : 230, pixel(page, glyph));
+                var cell = new Cell(page, glyph.atlasX(), glyph.atlasY());
+                assertNull(cells.put(cell, atlas == first ? 190 : 230));
             }
         }
+        Map<SdfGlyphPage, SdfGlyphPage.Upload> pages = new HashMap<>();
+        cells.forEach((cell, expected) -> {
+            var snapshot = pages.computeIfAbsent(cell.page(), FontStartupTest::fullSnapshot);
+            assertEquals(expected, snapshot.pixels()[cell.y() * snapshot.width() + cell.x()] & 255);
+        });
         assertEquals(4, pages.size(), "200 cells at 64 cells per page");
         assertEquals(200, renders.get());
-        assertEquals(200, pages.stream().mapToInt(SdfGlyphPage::getVersion).sum());
+        assertEquals(200, pages.keySet().stream().mapToInt(SdfGlyphPage::getVersion).sum());
 
         var glyph = awaitGlyph(first, 'A');
         var page = first.page(glyph.pageIndex());
@@ -176,7 +179,8 @@ class SharedGlyphStorageTest {
     }
 
     private static int pixel(SdfGlyphPage page, SdfGlyphAtlas.GlyphEntry glyph) {
-        return page.getImage().getRaster().getSample(glyph.atlasX(), glyph.atlasY(), 0);
+        var snapshot = FontStartupTest.fullSnapshot(page);
+        return snapshot.pixels()[glyph.atlasY() * snapshot.width() + glyph.atlasX()] & 255;
     }
 
     private record Cell(SdfGlyphPage page, int x, int y) {}

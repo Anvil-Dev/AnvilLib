@@ -11,7 +11,11 @@ public final class SimpleExternalTextureProvider extends ExternalTextureProvider
     private final Runnable release;
 
     public SimpleExternalTextureProvider(TextureResources resources, Runnable release) {
-        super(resources);
+        this(resources, resources::dumpContents, release);
+    }
+
+    SimpleExternalTextureProvider(TextureResources resources, Dumper dumper, Runnable release) {
+        super(resources, dumper);
         this.release = release;
     }
 
