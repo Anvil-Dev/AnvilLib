@@ -57,6 +57,7 @@ public final class SdfGlyphAtlas {
     private static final Map<TextAttribute, Integer> KERNING_ATTRIBUTES = Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON);
 
     private static final Map<AtlasKey, CompletableFuture<SdfGlyphAtlas>> CACHE = new ConcurrentHashMap<>();
+    private static final SharedGlyphStorage STORAGE = new SharedGlyphStorage();
     private static final AtomicLong NEXT_ID = new AtomicLong();
 
     // Metrics must never queue behind CPU-heavy glyph jobs: callers may join their future.
@@ -75,6 +76,7 @@ public final class SdfGlyphAtlas {
     private final List<IGlyphSource> glyphSources;
     private final SdfFontMetrics metrics;
     private final GlyphCell cell;
+    private final SharedGlyphStorage storage;
 
     private final List<SdfGlyphPage> pages = new CopyOnWriteArrayList<>();
     private final CacheStripe[] stripes = new CacheStripe[1 << CacheStripe.BITS];
@@ -82,16 +84,17 @@ public final class SdfGlyphAtlas {
     private final AtomicBoolean workerScheduled = new AtomicBoolean();
     private byte @Nullable [] missingGlyphPixels;
 
-    private SdfGlyphAtlas(AtlasKey request) {
+    SdfGlyphAtlas(Font font, List<? extends IGlyphSourceFactory> factories, SharedGlyphStorage storage) {
         Arrays.setAll(this.stripes, _ -> new CacheStripe());
-        this.font = request.font();
+        this.storage = storage;
+        this.font = font;
         this.kernedFont = this.font.deriveFont(KERNING_ATTRIBUTES);
-        // Layouts and GPU pages must not alias another factory order for the same font.
+        // Layouts remain specific to the font and factory order even when pages are shared.
         this.key = this.font.getFontName(Locale.ENGLISH) + "." + this.font.getStyle() + "." + this.font.getSize()
             + "." + NEXT_ID.getAndIncrement();
         List<IGlyphSource> sources = new ArrayList<>();
         SdfFontMetrics resolvedMetrics = null;
-        for (IGlyphSourceFactory factory : request.factories()) {
+        for (IGlyphSourceFactory factory : factories) {
             try {
                 IGlyphSource source = factory.create(this.font);
                 if (source == null) {
@@ -154,7 +157,7 @@ public final class SdfGlyphAtlas {
             }
             METRICS_EXECUTOR.execute(() -> {
                 try {
-                    created.complete(new SdfGlyphAtlas(key));
+                    created.complete(new SdfGlyphAtlas(key.font(), key.factories(), STORAGE));
                 } catch (Throwable error) {
                     CACHE.remove(key, created);
                     created.completeExceptionally(error);
@@ -337,8 +340,17 @@ public final class SdfGlyphAtlas {
     private GlyphEntry createGlyph(int codepoint) {
         GlyphMeasure measure = this.measurement(codepoint);
         byte[] pixels = this.renderGlyph(codepoint, measure.sourceIndex());
-        int pageIdx = findOrCreatePageIndex();
-        return this.pages.get(pageIdx).placeGlyph(pageIdx, pixels, Math.round(measure.advance()));
+        int size = this.cell.paddedSize();
+        if (pixels.length != size * size) throw new IllegalArgumentException("Incorrect glyph cell size");
+        SharedGlyphStorage.Slot slot = this.storage.reserve(size);
+        slot.page().writeGlyph(slot.x(), slot.y(), pixels);
+
+        // A single worker drains this atlas. Each grid fills monotonically and never reopens a full page.
+        if (this.pages.isEmpty() || this.pages.getLast() != slot.page()) this.pages.add(slot.page());
+        return new GlyphEntry(
+            this.pages.size() - 1, slot.x() + this.cell.padding(), slot.y() + this.cell.padding(),
+            this.cell.size(), this.cell.size(), Math.round(measure.advance())
+        );
     }
 
     /**
@@ -352,14 +364,6 @@ public final class SdfGlyphAtlas {
                 }
             );
         }
-    }
-
-    private int findOrCreatePageIndex() {
-        for (int i = 0; i < this.pages.size(); i++) {
-            if (this.pages.get(i).hasSpace()) return i;
-        }
-        this.pages.add(new SdfGlyphPage(this.cell));
-        return this.pages.size() - 1;
     }
 
     public String key() {

@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 
@@ -65,5 +66,9 @@ public class ALFont {
 
     public static List<String> wrapLines(SdfGlyphAtlas atlas, String text, int maxWidth, float scale) {
         return SdfTextMetrics.wrapLines(atlas, text, maxWidth, scale);
+    }
+
+    public static Identifier of(String path) {
+        return AnvilLibFont.of(path);
     }
 }

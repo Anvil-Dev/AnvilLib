@@ -1,9 +1,8 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
-import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
+import dev.anvilcraft.lib.v2.font.ALFont;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
@@ -12,16 +11,19 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import java.awt.image.IndexColorModel;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** A page of immutable glyph cells, with short synchronized publication/snapshot operations. */
 @ApiStatus.Internal
 public final class SdfGlyphPage {
+    private static final AtomicLong NEXT_ID = new AtomicLong();
     private static final int SIZE = SdfGlyphAtlas.PAGE_SIZE;
     private static final IndexColorModel DISTANCE_COLORS = distanceColors();
 
     @Getter(AccessLevel.PACKAGE)
-    private final GlyphCell cell;
-    private final int cellsPerSide;
+    private final Identifier pageId = ALFont.of("dynamic/sdf_atlas/" + NEXT_ID.getAndIncrement());
+    @Getter(AccessLevel.PACKAGE)
+    private final int slotSize;
 
     @Getter(AccessLevel.PACKAGE)
     private final BufferedImage image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_BYTE_INDEXED, DISTANCE_COLORS);
@@ -30,21 +32,18 @@ public final class SdfGlyphPage {
     private final AtomicInteger version = new AtomicInteger();
 
     @Getter(AccessLevel.PACKAGE)
-    @Setter(AccessLevel.PACKAGE)
     private volatile @Nullable Identifier textureId;
 
     @Getter(AccessLevel.PACKAGE)
     private volatile boolean dirty = true;
 
-    private int nextSlot;
     private int minX = SIZE;
     private int minY = SIZE;
     private int maxX;
     private int maxY;
 
-    SdfGlyphPage(GlyphCell cell) {
-        this.cell = cell;
-        this.cellsPerSide = SIZE / cell.paddedSize();
+    SdfGlyphPage(int slotSize) {
+        this.slotSize = slotSize;
     }
 
     // RED8 stores distances, not luminance. Keep getRGB() and upload bytes identical.
@@ -58,24 +57,12 @@ public final class SdfGlyphPage {
         return this.version.get();
     }
 
-    boolean hasSpace() {
-        return this.nextSlot < this.cellsPerSide * this.cellsPerSide;
-    }
-
-    synchronized SdfGlyphAtlas.GlyphEntry placeGlyph(int pageIndex, byte[] glyph, int advance) {
-        int size = this.cell.paddedSize();
-        if (!this.hasSpace()) throw new IllegalStateException("Glyph page is full");
-        if (glyph.length != size * size) throw new IllegalArgumentException("Incorrect glyph cell size");
-        int x = this.nextSlot % this.cellsPerSide * size;
-        int y = this.nextSlot / this.cellsPerSide * size;
+    synchronized void writeGlyph(int x, int y, byte[] glyph) {
+        int size = this.slotSize;
         for (int row = 0; row < size; row++) {
             System.arraycopy(glyph, row * size, this.pixels, (y + row) * SIZE + x, size);
         }
-        this.nextSlot++;
         this.markDirty(x, y, size);
-        return new SdfGlyphAtlas.GlyphEntry(
-            pageIndex, x + this.cell.padding(), y + this.cell.padding(), this.cell.size(), this.cell.size(), advance
-        );
     }
 
     private void markDirty(int x, int y, int size) {
@@ -107,6 +94,7 @@ public final class SdfGlyphPage {
     }
 
     synchronized void uploaded(Upload upload) {
+        this.textureId = this.pageId;
         // A worker may have published another cell during the GPU upload. Keep it dirty.
         if (this.getVersion() != upload.version()) return;
         this.minX = SIZE;

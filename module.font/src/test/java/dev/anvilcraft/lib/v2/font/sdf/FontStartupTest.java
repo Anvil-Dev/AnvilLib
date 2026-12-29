@@ -8,7 +8,6 @@ import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
-import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Font;
@@ -30,11 +29,11 @@ import java.util.stream.IntStream;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FontStartupTest {
-    private static SdfGlyphAtlas atlas(int size) throws Exception {
-        return SdfGlyphAtlas.getOrCreate(new Font("Dialog", Font.PLAIN, size)).get(30, TimeUnit.SECONDS);
+    private static SdfGlyphAtlas atlas(int size) {
+        return new SdfGlyphAtlas(new Font("Dialog", Font.PLAIN, size), GlyphSourceRegistry.factories(), new SharedGlyphStorage());
     }
 
-    private static SdfGlyphAtlas.GlyphEntry awaitGlyph(SdfGlyphAtlas atlas, int cp) throws Exception {
+    static SdfGlyphAtlas.GlyphEntry awaitGlyph(SdfGlyphAtlas atlas, int cp) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         SdfGlyphAtlas.GlyphEntry glyph;
         while ((glyph = atlas.glyph(cp, ignored -> {})) == null) {
@@ -42,6 +41,12 @@ class FontStartupTest {
             Thread.sleep(1);
         }
         return glyph;
+    }
+
+    static void markPageUploaded(SdfGlyphPage page) {
+        var snapshot = page.snapshot(true);
+        assertNotNull(snapshot);
+        page.uploaded(snapshot);
     }
 
     @Test
@@ -96,7 +101,7 @@ class FontStartupTest {
         int expectedHeight = SdfGlyphAtlas.getOrCreate(font, List.of(AwtGlyphSourceFactory.INSTANCE))
             .get(30, TimeUnit.SECONDS).metrics().height();
         for (var factory : factories) {
-            SdfGlyphAtlas atlas = SdfGlyphAtlas.getOrCreate(font, List.of(factory)).get(30, TimeUnit.SECONDS);
+            SdfGlyphAtlas atlas = new SdfGlyphAtlas(font, List.of(factory), new SharedGlyphStorage());
             String source = factory.getClass().getSimpleName();
             var face = factory.create(font);
             assertNotNull(face, source);
@@ -116,8 +121,8 @@ class FontStartupTest {
             if (font.canDisplay('正') && font.canDisplay('消') && font.canDisplay('均') && font.canDisplay('义')) {
                 assertPositions(atlas, "消均义", source);
                 assertPositions(atlas, "正在准备Windows", source);
-                awaitGlyph(atlas, '正');
-                atlas.page(0).setTextureId(Identifier.fromNamespaceAndPath("test", "font"));
+                var glyph = awaitGlyph(atlas, '正');
+                markPageUploaded(atlas.page(glyph.pageIndex()));
                 var layout = SdfTextLayout.fromAtlas(atlas, "正", 0, 0, 9f / atlas.metrics().height());
                 var quad = layout.pages().getFirst().quads().getFirst();
                 float expectedGlyphWidth = atlas.advance('正') * 9f / atlas.metrics().height();
@@ -186,7 +191,7 @@ class FontStartupTest {
         for (int cp : text.codePoints().toArray()) awaitGlyph(atlas, cp);
         var notUploaded = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale);
         assertEquals(pending.width(), notUploaded.width());
-        atlas.page(0).setTextureId(Identifier.fromNamespaceAndPath("test", "font"));
+        markPageUploaded(atlas.page(0));
         var uploaded = SdfTextLayout.fromAtlas(atlas, text, 0, 0, scale);
         assertNotSame(notUploaded, uploaded);
         assertNotNull(uploaded.pages().getFirst().atlasTexture());
@@ -210,7 +215,7 @@ class FontStartupTest {
         awaitGlyph(atlas, '中');
         var patch = page.snapshot(false);
         assertNotNull(patch);
-        int size = page.getCell().paddedSize();
+        int size = page.getSlotSize();
         assertEquals(size * size, patch.pixels().length);
         assertTrue(patch.pixels().length < first.pixels().length / 16);
         for (int y = 0; y < patch.height(); y++) {
