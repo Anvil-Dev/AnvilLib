@@ -104,7 +104,6 @@ public final class SdfTextLayout {
 
     private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, @Nullable Formatter debug) {
         SdfGlyphAtlas.Pen pen = atlas.new Pen();
-        float maxHeight = 0;
         Map<Integer, List<GlyphQuad>> buckets = new LinkedHashMap<>();
         boolean allAvailable = true;
 
@@ -132,15 +131,15 @@ public final class SdfTextLayout {
 
             float w = glyph.width() * scale;
             float h = glyph.height() * scale;
-            // Positions relative to layout origin (0, 0)
-            GlyphQuad quad = new GlyphQuad(penX, 0, penX + w, h, u0, v0, u1, v1, (char) cp);
+            float x = penX + glyph.offsetX() * scale;
+            float y = glyph.offsetY() * scale;
+            GlyphQuad quad = new GlyphQuad(x, y, x + w, y + h, u0, v0, u1, v1, (char) cp);
             if (debug != null) {
                 debug.format(" page=%d quad=(%.4f,%.4f)-(%.4f,%.4f) uv=(%.6f,%.6f)-(%.6f,%.6f)",
                     glyph.pageIndex(), quad.x0(), quad.y0(), quad.x1(), quad.y1(), u0, v0, u1, v1);
             }
 
             buckets.computeIfAbsent(glyph.pageIndex(), _ -> new ArrayList<>()).add(quad);
-            maxHeight = Math.max(maxHeight, h);
         }
 
         List<PageQuads> pages = new ArrayList<>();
@@ -153,7 +152,9 @@ public final class SdfTextLayout {
             pages.add(new PageQuads(pi, tex, page.getImage().getWidth(), page.getImage().getHeight(), entry.getValue()));
         }
 
-        return new SdfTextLayout(pages, pen.x() * scale, maxHeight, allAvailable);
+        // Cropping changes the quad, but the original cell still sets the layout height.
+        float height = pages.isEmpty() ? 0 : atlas.cellSize() * scale;
+        return new SdfTextLayout(pages, pen.x() * scale, height, allAvailable);
     }
 
     public List<PageQuads> pages() { return Collections.unmodifiableList(this.pages); }

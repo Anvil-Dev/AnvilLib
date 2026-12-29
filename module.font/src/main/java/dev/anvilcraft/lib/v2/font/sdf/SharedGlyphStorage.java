@@ -2,34 +2,37 @@ package dev.anvilcraft.lib.v2.font.sdf;
 
 import org.jetbrains.annotations.ApiStatus;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Fixed grids shared by fonts with the same padded cell size. Full pages stay owned by their referencing atlases. */
+/** Shared pages for variable-size glyphs from all fonts and styles. */
 @ApiStatus.Internal
 public final class SharedGlyphStorage {
-    private final Map<Integer, Grid> openGrids = new HashMap<>();
+    // Two adjacent glyphs have a 10 px gap for the four minification taps and linear filtering.
+    static final int GUARD = 5;
+    private static final int SIZE = SdfGlyphAtlas.PAGE_SIZE;
+    private final List<SdfGlyphPage> pages = new ArrayList<>();
 
-    // Only reservation needs the pool lock. Workers copy pixels under the individual page lock.
-    public synchronized Slot reserve(int size) {
-        if (size <= 0 || size > SdfGlyphAtlas.PAGE_SIZE) {
-            throw new IllegalArgumentException("Invalid glyph slot size: " + size);
+    /** Reserve under the pool lock. The caller copies pixels under the page lock afterwards. */
+    public synchronized Slot reserve(int width, int height) {
+        if (width <= 0 || height <= 0 || width > SIZE || height > SIZE) {
+            throw new IllegalArgumentException("Invalid glyph size: " + width + "x" + height);
         }
-        Grid grid = this.openGrids.computeIfAbsent(size, Grid::new);
-        int index = grid.nextSlot++;
-        int side = SdfGlyphAtlas.PAGE_SIZE / size;
-        if (grid.nextSlot == side * side) this.openGrids.remove(size);
-        return new Slot(grid.page, index % side * size, index / side * size);
+        // A glyph spanning the entire page has no neighbours on that axis.
+        int w = Math.min(width + 2 * GUARD, SIZE);
+        int h = Math.min(height + 2 * GUARD, SIZE);
+        int dx = (w - width) / 2;
+        int dy = (h - height) / 2;
+        for (SdfGlyphPage page : this.pages) {
+            var pos = page.tryPlace(w, h);
+            if (pos != null) return new Slot(page, pos.x() + dx, pos.y() + dy);
+        }
+        var page = new SdfGlyphPage();
+        var pos = page.tryPlace(w, h);
+        if (pos == null) throw new IllegalStateException("Glyph did not fit on an empty page");
+        this.pages.add(page);
+        return new Slot(page, pos.x() + dx, pos.y() + dy);
     }
 
     public record Slot(SdfGlyphPage page, int x, int y) {}
-
-    private static final class Grid {
-        private final SdfGlyphPage page;
-        private int nextSlot;
-
-        private Grid(int size) {
-            this.page = new SdfGlyphPage(size);
-        }
-    }
 }

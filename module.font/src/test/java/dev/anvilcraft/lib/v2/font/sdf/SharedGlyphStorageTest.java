@@ -82,7 +82,9 @@ class SharedGlyphStorageTest {
 
         var differentSize = atlas(storage, Font.SERIF, 70, 19, 40, 190);
         var third = awaitGlyph(differentSize, 'A');
-        assertNotSame(page, differentSize.page(third.pageIndex()));
+        assertSame(page, differentSize.page(third.pageIndex()));
+        assertNotEquals(first.width(), third.width());
+        assertEquals(190, pixel(page, third));
     }
 
     @Test
@@ -164,7 +166,10 @@ class SharedGlyphStorageTest {
                 }
                 int size = cell.paddedSize();
                 byte[] pixels = new byte[size * size];
-                Arrays.fill(pixels, (byte) value);
+                // The trimmed test rasters plus guards fit eight across.
+                for (int row = 8; row < size - 8; row++) {
+                    Arrays.fill(pixels, row * size + 8, row * size + size - 8, (byte) value);
+                }
                 return pixels;
             }
         }), storage);

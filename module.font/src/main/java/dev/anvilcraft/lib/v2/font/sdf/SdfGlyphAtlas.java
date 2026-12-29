@@ -204,9 +204,9 @@ public final class SdfGlyphAtlas {
             GlyphEntry entry = stripe.glyphMap.get(codepoint);
             if (entry != null) return entry;
 
-            byte[] pixels = requestRaster(stripe, codepoint).getNow(null);
-            if (pixels == null) return null;
-            entry = placeGlyph(pixels, Math.round(this.advance(codepoint)));
+            SdfGlyphRaster raster = requestRaster(stripe, codepoint).getNow(null);
+            if (raster == null) return null;
+            entry = placeGlyph(raster, Math.round(this.advance(codepoint)));
             stripe.glyphMap.put(codepoint, entry);
             // The page now owns a copy. Drop the individual CPU raster.
             stripe.rasters.remove(codepoint);
@@ -223,12 +223,12 @@ public final class SdfGlyphAtlas {
     }
 
     // Called with the stripe locked. Prewarming and drawing share the same in-flight raster.
-    private CompletableFuture<byte[]> requestRaster(CacheStripe stripe, int codepoint) {
-        CompletableFuture<byte[]> pending = stripe.rasters.get(codepoint);
+    private CompletableFuture<SdfGlyphRaster> requestRaster(CacheStripe stripe, int codepoint) {
+        CompletableFuture<SdfGlyphRaster> pending = stripe.rasters.get(codepoint);
         if (pending != null) return pending;
-        var pixels = new CompletableFuture<byte[]>();
-        stripe.rasters.put(codepoint, pixels);
-        this.glyphQueue.add(new GlyphRequest(codepoint, pixels));
+        var raster = new CompletableFuture<SdfGlyphRaster>();
+        stripe.rasters.put(codepoint, raster);
+        this.glyphQueue.add(new GlyphRequest(codepoint, raster));
         if (log.isDebugEnabled()) {
             log.debug(
                 "SDF glyph cache miss: timeMs={} atlas={} codepoint=U+{}",
@@ -236,7 +236,7 @@ public final class SdfGlyphAtlas {
             );
         }
         scheduleWorker();
-        return pixels;
+        return raster;
     }
 
     private void scheduleWorker() {
@@ -255,14 +255,13 @@ public final class SdfGlyphAtlas {
                     int size = this.cell.paddedSize();
                     if (size <= 0 || size > PAGE_SIZE) throw new IllegalArgumentException("Invalid glyph slot size: " + size);
                     byte[] pixels = this.renderGlyph(codepoint, this.measurement(codepoint).sourceIndex());
-                    if (pixels.length != size * size) throw new IllegalArgumentException("Incorrect glyph cell size");
-                    request.pixels().complete(pixels);
+                    request.raster().complete(SdfGlyphRaster.crop(pixels, size));
                 } catch (Exception e) {
                     CacheStripe stripe = this.stripe(codepoint);
                     synchronized (stripe) {
                         stripe.rasters.remove(codepoint);
                     }
-                    request.pixels().completeExceptionally(e);
+                    request.raster().completeExceptionally(e);
                     log.error("Failed to create SDF glyph for codepoint {}", codepoint, e);
                 }
             }
@@ -357,14 +356,23 @@ public final class SdfGlyphAtlas {
     }
 
     // Different stripes may promote glyphs concurrently. Serialize reservation and local page indexing.
-    private synchronized GlyphEntry placeGlyph(byte[] pixels, int advance) {
-        SharedGlyphStorage.Slot slot = this.storage.reserve(this.cell.paddedSize());
-        slot.page().writeGlyph(slot.x(), slot.y(), pixels);
-        if (this.pages.isEmpty() || this.pages.getLast() != slot.page()) this.pages.add(slot.page());
+    private synchronized GlyphEntry placeGlyph(SdfGlyphRaster raster, int advance) {
+        SharedGlyphStorage.Slot slot = this.storage.reserve(raster.width(), raster.height());
+        slot.page().writeGlyph(slot.x(), slot.y(), raster);
+        // A small rectangle can fit on an earlier page after a larger one opened a new page.
+        int index = this.pages.indexOf(slot.page());
+        if (index < 0) {
+            index = this.pages.size();
+            this.pages.add(slot.page());
+        }
         return new GlyphEntry(
-            this.pages.size() - 1, slot.x() + this.cell.padding(), slot.y() + this.cell.padding(),
-            this.cell.size(), this.cell.size(), advance
+            index, slot.x(), slot.y(), raster.width(), raster.height(), advance,
+            raster.left() - this.cell.padding(), raster.top() - this.cell.padding()
         );
+    }
+
+    int cellSize() {
+        return this.cell.size();
     }
 
     /** Prepare printable ASCII in CPU memory without occupying slots in the shared atlas. */
@@ -373,7 +381,7 @@ public final class SdfGlyphAtlas {
     }
 
     CompletableFuture<Void> preWarmAsciiAsync() {
-        List<CompletableFuture<byte[]>> pending = new ArrayList<>(LAST_CHAR - FIRST_CHAR + 1);
+        List<CompletableFuture<SdfGlyphRaster>> pending = new ArrayList<>(LAST_CHAR - FIRST_CHAR + 1);
         for (int code = FIRST_CHAR; code <= LAST_CHAR; code++) {
             CacheStripe stripe = this.stripe(code);
             synchronized (stripe) {
@@ -441,7 +449,7 @@ public final class SdfGlyphAtlas {
         private final Int2FloatMap pairAdjustments = Int2FloatMaps.synchronize(new Int2FloatOpenHashMap(4));
         private final Int2ObjectMap<GlyphEntry> glyphMap = new Int2ObjectOpenHashMap<>(4);
         private final Int2ObjectMap<GlyphMeasure> measurements = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>(4));
-        private final Int2ObjectMap<CompletableFuture<byte[]>> rasters = new Int2ObjectOpenHashMap<>(4);
+        private final Int2ObjectMap<CompletableFuture<SdfGlyphRaster>> rasters = new Int2ObjectOpenHashMap<>(4);
     }
 
     final class Pen {
@@ -468,12 +476,14 @@ public final class SdfGlyphAtlas {
         }
     }
 
-    private record GlyphRequest(int codepoint, CompletableFuture<byte[]> pixels) {}
+    private record GlyphRequest(int codepoint, CompletableFuture<SdfGlyphRaster> raster) {}
 
     private record GlyphMeasure(int sourceIndex, float advance) {
     }
 
-    public record GlyphEntry(int pageIndex, int atlasX, int atlasY, int width, int height, int advance) {
+    public record GlyphEntry(
+        int pageIndex, int atlasX, int atlasY, int width, int height, int advance, int offsetX, int offsetY
+    ) {
         public int endX() {
             return this.atlasX + this.width;
         }

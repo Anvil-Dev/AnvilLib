@@ -112,6 +112,7 @@ class FontStartupTest {
             assertTrue(Math.abs(atlas.metrics().height() - expectedHeight) <= 2,
                 source + " height=" + atlas.metrics().height() + " expected=" + expectedHeight);
             assertPositions(atlas, "Windows", source);
+            assertPositions(atlas, "AV i.", source);
             assertPositions(atlas, "Windows AV To", source);
             assertPositions(atlas, "I AM THE STORM THAT IS APPROACHING", source);
             assertPositions(atlas, "Provoking black clouds in isolation", source);
@@ -145,7 +146,10 @@ class FontStartupTest {
         var quads = layout.pages().getFirst().quads();
         assertEquals(text.length(), quads.size(), source);
         for (int i = 0; i < text.length(); i++) {
-            assertEquals(expected.getGlyphPosition(i).getX() * scale, quads.get(i).x0(), 0.03,
+            var glyph = atlas.placedGlyph(text.codePointAt(i));
+            assertEquals(glyph.offsetY() * scale, quads.get(i).y0(), 0.001f);
+            float penX = quads.get(i).x0() - glyph.offsetX() * scale;
+            assertEquals(expected.getGlyphPosition(i).getX() * scale, penX, 0.03,
                 source + " " + text + "[" + i + "]");
         }
     }
@@ -212,11 +216,14 @@ class FontStartupTest {
         page.uploaded(first);
         assertNull(page.snapshot(false));
 
-        awaitGlyph(atlas, '中');
+        var glyph = awaitGlyph(atlas, '中');
         var patch = page.snapshot(false);
         assertNotNull(patch);
-        int size = page.getSlotSize();
-        assertEquals(size * size, patch.pixels().length);
+        assertEquals(glyph.atlasX(), patch.x());
+        assertEquals(glyph.atlasY(), patch.y());
+        assertEquals(glyph.width(), patch.width());
+        assertEquals(glyph.height(), patch.height());
+        assertEquals(glyph.width() * glyph.height(), patch.pixels().length);
         assertTrue(patch.pixels().length < first.pixels().length / 16);
         for (int y = 0; y < patch.height(); y++) {
             for (int x = 0; x < patch.width(); x++) {
@@ -240,7 +247,7 @@ class FontStartupTest {
     @Test
     void concurrentRequestsPublishEachCellOnceAcrossPages() throws Exception {
         SdfGlyphAtlas atlas = atlas(60);
-        int[] codepoints = IntStream.range(32, 260).toArray();
+        int[] codepoints = IntStream.range(32, 512).toArray();
         CompletableFuture<?>[] requests = IntStream.range(0, 8).mapToObj(ignored ->
             CompletableFuture.runAsync(() -> {
                 for (int cp : codepoints) atlas.glyph(cp, page -> fail("render caller must not mutate pages"));

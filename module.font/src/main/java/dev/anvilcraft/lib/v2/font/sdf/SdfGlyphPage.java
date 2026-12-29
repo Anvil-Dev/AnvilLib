@@ -22,8 +22,7 @@ public final class SdfGlyphPage {
 
     @Getter(AccessLevel.PACKAGE)
     private final Identifier pageId = ALFont.of("dynamic/sdf_atlas/" + NEXT_ID.getAndIncrement());
-    @Getter(AccessLevel.PACKAGE)
-    private final int slotSize;
+    private final SkylinePacker packer = new SkylinePacker(SIZE, SIZE);
 
     @Getter(AccessLevel.PACKAGE)
     private final BufferedImage image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_BYTE_INDEXED, DISTANCE_COLORS);
@@ -42,8 +41,9 @@ public final class SdfGlyphPage {
     private int maxX;
     private int maxY;
 
-    SdfGlyphPage(int slotSize) {
-        this.slotSize = slotSize;
+    // SharedGlyphStorage serializes all reservation calls.
+    SkylinePacker.@Nullable Position tryPlace(int width, int height) {
+        return this.packer.tryPlace(width, height);
     }
 
     // RED8 stores distances, not luminance. Keep getRGB() and upload bytes identical.
@@ -57,26 +57,26 @@ public final class SdfGlyphPage {
         return this.version.get();
     }
 
-    synchronized void writeGlyph(int x, int y, byte[] glyph) {
-        int size = this.slotSize;
-        for (int row = 0; row < size; row++) {
-            System.arraycopy(glyph, row * size, this.pixels, (y + row) * SIZE + x, size);
+    synchronized void writeGlyph(int x, int y, SdfGlyphRaster glyph) {
+        for (int row = 0; row < glyph.height(); row++) {
+            System.arraycopy(glyph.pixels(), row * glyph.width(), this.pixels, (y + row) * SIZE + x, glyph.width());
         }
-        this.markDirty(x, y, size);
+        // Newly reserved guard pixels remain zero for the lifetime of the page.
+        this.markDirty(x, y, glyph.width(), glyph.height());
     }
 
-    private void markDirty(int x, int y, int size) {
+    private void markDirty(int x, int y, int width, int height) {
         this.minX = Math.min(this.minX, x);
         this.minY = Math.min(this.minY, y);
-        this.maxX = Math.max(this.maxX, x + size);
-        this.maxY = Math.max(this.maxY, y + size);
+        this.maxX = Math.max(this.maxX, x + width);
+        this.maxY = Math.max(this.maxY, y + height);
         this.version.incrementAndGet();
         this.dirty = true;
     }
 
     /** Compatibility hook for callers that explicitly invalidate a page. */
     public synchronized void updateHash() {
-        this.markDirty(0, 0, SIZE);
+        this.markDirty(0, 0, SIZE, SIZE);
     }
 
     /** Copy only changed pixels; neither SDF computation nor native allocation holds this lock. */
