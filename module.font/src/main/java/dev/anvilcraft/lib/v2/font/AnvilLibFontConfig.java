@@ -4,17 +4,15 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.annotations.SerializedName;
 import lombok.extern.slf4j.Slf4j;
-import net.neoforged.fml.loading.FMLPaths;
 import org.jetbrains.annotations.ApiStatus;
-import javax.annotation.Nullable;
 
-import java.awt.Font;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import javax.annotation.Nullable;
 
 public class AnvilLibFontConfig {
     @SerializedName("_font_family_comment")
@@ -29,7 +27,7 @@ public class AnvilLibFontConfig {
     public String getFontFamily() {
         if (this.fontFamily == null) {
             if (FontManager.isDedicatedServer()) {
-                return Font.SANS_SERIF;
+                return LogicalFont.SANS_SERIF.family();
             }
             this.fontFamily = FontManager.INSTANCE.getDefaultFontFamily();
         }
@@ -39,9 +37,9 @@ public class AnvilLibFontConfig {
     public String getFont() {
         if (this.font == null) {
             if (FontManager.isDedicatedServer()) {
-                return Font.SANS_SERIF;
+                return LogicalFont.SANS_SERIF.family();
             }
-            this.font = FontManager.INSTANCE.getDefaultFont().getFontName();
+            this.font = FontManager.INSTANCE.getDefaultFontName();
         }
         return this.font;
     }
@@ -129,7 +127,7 @@ public class AnvilLibFontConfig {
         public static Path getConfigPath() {
             return Objects.requireNonNullElseGet(
                 AnvilLibFontConfigManager.configPath,
-                () -> AnvilLibFontConfigManager.configPath = FMLPaths.GAMEDIR.get()
+                () -> AnvilLibFontConfigManager.configPath = net.neoforged.fml.loading.FMLPaths.GAMEDIR.get()
                     .resolve("config")
                     .resolve(AnvilLibFont.MAIN_ID)
                     .resolve("%s-client.json".formatted(AnvilLibFont.MOD_ID))
