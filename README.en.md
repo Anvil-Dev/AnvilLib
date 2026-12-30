@@ -356,6 +356,18 @@ public boolean mouseReleased(double mouseX, double mouseY, int button) {
 
 `anvillib-test-neoforge-26.4` is a development/testing module and is not part of the aggregate runtime artifact.
 
+### Capturing frames with RenderDoc
+
+```sh
+./gradlew :anvillib-test-neoforge-26.4:runClientRenderDoc
+```
+
+Use `runClientRenderDocIrisWorkaround` for the Iris variant. Windows uses the bundled `libs/renderdoc.dll` by default. On Linux, install RenderDoc so the dynamic linker can find `librenderdoc.so`. For Vulkan capture, also register the RenderDoc Vulkan capture layer (available in the RenderDoc UI).
+
+To select a custom library, pass `-Prenderdoc.library.path=/absolute/path/to/library`. On Linux, the path cannot contain whitespace or colons, and the registered Vulkan capture layer should point to the same library.
+
+In a Linux Wayland session, use `runClientRenderDocXWayland` (`ClientRenderDocXWayland` in the IDE) if your RenderDoc build cannot capture native Wayland. This run requires XWayland with `DISPLAY` set and only changes the game's SDL window backend. Window scaling is handled by the compositor and XWayland; the game UI still uses Minecraft's GUI Scale setting.
+
 ## Dependency Integration
 
 ### Gradle (Groovy DSL)

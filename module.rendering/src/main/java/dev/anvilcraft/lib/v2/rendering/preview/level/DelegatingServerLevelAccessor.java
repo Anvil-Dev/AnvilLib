@@ -157,7 +157,7 @@ public class DelegatingServerLevelAccessor implements ServerLevelAccessor {
 
     @Override
     public void playSound(
-        @org.jspecify.annotations.Nullable Entity entity,
+        @Nullable Entity entity,
         BlockPos blockPos,
         SoundEvent soundEvent,
         SoundSource soundSource,
@@ -173,7 +173,7 @@ public class DelegatingServerLevelAccessor implements ServerLevelAccessor {
     }
 
     @Override
-    public void levelEvent(@org.jspecify.annotations.Nullable Entity entity, int i, BlockPos blockPos, int i1) {
+    public void levelEvent(@Nullable Entity entity, int i, BlockPos blockPos, int i1) {
 
     }
 

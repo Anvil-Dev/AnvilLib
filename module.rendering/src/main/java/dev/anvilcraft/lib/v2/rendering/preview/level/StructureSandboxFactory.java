@@ -8,6 +8,7 @@ import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntitySpawnRequest;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.Level;
@@ -56,7 +57,11 @@ public final class StructureSandboxFactory {
                 relativePos.getDoubleOr(2, 0) + placementPos.getZ() - originalPos.getDoubleOr(2, 0)
             );
             relocateEntityData(entityData, offset);
-            Entity entity = EntityType.loadEntityRecursive(entityData, level, new net.minecraft.world.entity.EntitySpawnRequest(EntitySpawnReason.STRUCTURE, true), loaded -> {
+            Entity entity = EntityType.loadEntityRecursive(
+                entityData,
+                level,
+                new EntitySpawnRequest(EntitySpawnReason.STRUCTURE, true),
+                loaded -> {
                 if (loaded instanceof FallingBlockEntity falling) {
                     falling.setStartPos(falling.blockPosition());
                 }

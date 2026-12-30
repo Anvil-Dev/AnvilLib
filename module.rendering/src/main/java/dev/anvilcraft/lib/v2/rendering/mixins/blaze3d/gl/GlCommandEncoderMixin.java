@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.rendering.mixins.blaze3d.gl;
 
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.backend.opengl.GlBuffer;
+import com.mojang.renderpearl.backend.opengl.GlCommandEncoder;
 import com.mojang.renderpearl.backend.opengl.GlDevice;
 import com.mojang.renderpearl.backend.opengl.GlRenderPipeline;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +19,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
-@Mixin(targets = "com.mojang.renderpearl.backend.opengl.GlCommandEncoder")
+@Mixin(GlCommandEncoder.class)
 public class GlCommandEncoderMixin implements ALRCommandEncoderBackendExtension {
     @Shadow
     @Final

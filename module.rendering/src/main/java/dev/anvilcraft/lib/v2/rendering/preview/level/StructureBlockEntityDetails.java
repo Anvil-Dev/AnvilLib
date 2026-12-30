@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntFunction;
 
 /** 从结构快照读取方块实体配置，不依赖模组的客户端同步数据或预览加载回调。 */
 public final class StructureBlockEntityDetails {
@@ -99,7 +100,7 @@ public final class StructureBlockEntityDetails {
     }
 
     private static void appendArray(List<Component> lines, String blockKey, String path, int size,
-                                    java.util.function.IntFunction<String> value) {
+                                    IntFunction<String> value) {
         if (size == 0) {
             lines.add(field(blockKey, path, "[]"));
         }

@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.rendering.mixins.preview;
 
 import dev.anvilcraft.lib.v2.rendering.preview.gui.StructureGuiSession;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -20,7 +21,7 @@ public abstract class StructureGuiGraphicsMixin {
         at = @At("HEAD"), argsOnly = true, ordinal = 2)
     private int anvillib$textOpacity(int color) { return StructureGuiSession.tint(color); }
     @ModifyVariable(method = "innerFill", at = @At("HEAD"), argsOnly = true)
-    private @org.jspecify.annotations.Nullable Integer anvillib$gradientOpacity(@org.jspecify.annotations.Nullable Integer color) {
+    private @Nullable Integer anvillib$gradientOpacity(@Nullable Integer color) {
         return color == null ? null : StructureGuiSession.tint(color);
     }
 

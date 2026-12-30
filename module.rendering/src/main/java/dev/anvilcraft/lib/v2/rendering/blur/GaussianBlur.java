@@ -1,38 +1,42 @@
 package dev.anvilcraft.lib.v2.rendering.blur;
 
-import java.util.Optional;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.rendering.ALRPipelines;
 import dev.anvilcraft.lib.v2.rendering.bloom.TransformsUbo;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.BufferLayout;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
 public class GaussianBlur implements AutoCloseable {
     private final RenderTarget inputTarget = new MainTarget(854, 480);
-    private final RenderTarget tempTarget = new TextureTarget("BloomTemp", 854, 480, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null);
+    private final RenderTarget tempTarget = new TextureTarget("BloomTemp", 854, 480, GpuFormat.RGBA8_UNORM, null);
 
     private final GpuDevice device = RenderSystem.getDevice();
 
@@ -95,15 +99,15 @@ public class GaussianBlur implements AutoCloseable {
         CommandEncoder commandEncoder = device.createCommandEncoder();
         transformsUbo.upload(commandEncoder, transformUBO.slice());
 
-        commandEncoder.clearColorTexture(tempTarget.getColorTexture(), new org.joml.Vector4f());
-        blurOnce(commandEncoder, input, tempTarget, true);
-        commandEncoder.clearColorTexture(inputTarget.getColorTexture(), new org.joml.Vector4f());
-        blurOnce(commandEncoder, tempTarget.getColorTexture(), inputTarget, true);
+        commandEncoder.clearColorTexture(this.tempTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, input, this.tempTarget, true);
+        commandEncoder.clearColorTexture(this.inputTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, this.tempTarget.getColorTexture(), this.inputTarget, true);
 
-        commandEncoder.clearColorTexture(tempTarget.getColorTexture(), new org.joml.Vector4f());
-        blurOnce(commandEncoder, inputTarget.getColorTexture(), tempTarget, false);
-        commandEncoder.clearColorTexture(inputTarget.getColorTexture(), new org.joml.Vector4f());
-        blurOnce(commandEncoder, tempTarget.getColorTexture(), inputTarget, false);
+        commandEncoder.clearColorTexture(this.tempTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, this.inputTarget.getColorTexture(), this.tempTarget, false);
+        commandEncoder.clearColorTexture(this.inputTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, this.tempTarget.getColorTexture(), this.inputTarget, false);
 
         return inputTarget.getColorTexture();
     }
@@ -119,14 +123,14 @@ public class GaussianBlur implements AutoCloseable {
         blurParameters.setDirection(direction);
         blurParameters.upload(commandEncoder, blurUBO.slice());
 
-        RenderSystem.AutoStorageIndexBuffer sequentialBuffer = RenderSystem.getSequentialBuffer(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS);
+        RenderSystem.AutoStorageIndexBuffer sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         GpuBuffer indexBuffer = sequentialBuffer.getBuffer(indexCount);
         try (var inputView = device.createTextureView(inputTarget);
              RenderPass blurPass = commandEncoder.createRenderPass(
             () -> "BloomPostEffect Blur " + (horizontal ? "H" : "V"),
-            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
+            RenderPassLayouts.COLOR_ONLY,
             outputTarget.getColorTextureView(),
-            java.util.Optional.of(new org.joml.Vector4f())
+            Optional.of(new Vector4f())
         )) {
             blurPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.BLUR, blurPass.activeSubpass()));
             blurPass.setUniform("Transforms", transformUBO);
@@ -148,7 +152,7 @@ public class GaussianBlur implements AutoCloseable {
         );
 
         ByteBufferBuilder meshBuffer = new ByteBufferBuilder(1024);
-        BufferBuilder builder = new BufferBuilder(meshBuffer, com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX);
+        BufferBuilder builder = new BufferBuilder(meshBuffer, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX);
 
         builder.addVertex(0, 0, 100).setUv(0, 0);
         builder.addVertex(0, height, 100).setUv(0, 1);

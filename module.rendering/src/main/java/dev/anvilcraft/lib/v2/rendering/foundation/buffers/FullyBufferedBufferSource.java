@@ -3,9 +3,11 @@ package dev.anvilcraft.lib.v2.rendering.foundation.buffers;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.CompactVectorArray;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
 import lombok.Getter;
@@ -15,6 +17,7 @@ import org.jspecify.annotations.NullMarked;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -90,7 +93,7 @@ public class FullyBufferedBufferSource implements AutoCloseable {
     ///
     /// @param host 目标缓冲宿主
     public void upload(VertexBufferHost host) {
-        for (RenderType renderType : java.util.List.copyOf(this.bufferBuilders.keySet())) {
+        for (RenderType renderType : List.copyOf(this.bufferBuilders.keySet())) {
             BufferBuilder builder = this.bufferBuilders.get(renderType);
             if (builder == null || builder.vertices <= 0) {
                 this.close(renderType);
@@ -117,8 +120,8 @@ public class FullyBufferedBufferSource implements AutoCloseable {
                     this.indexCountMap.put(renderType, bufferBuilder.primitiveTopology.indexCount(bufferBuilder.vertices));
                     if (mesh != null) {
                         if (renderType.sortOnUpload()
-                            && mesh.drawState().primitiveTopology() == com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS) {
-                            var centroids = new com.mojang.blaze3d.vertex.CompactVectorArray(mesh.drawState().vertexCount() / 4);
+                            && mesh.drawState().primitiveTopology() == PrimitiveTopology.QUADS) {
+                            var centroids = new CompactVectorArray(mesh.drawState().vertexCount() / 4);
                             MeshData.decodeQuadCentroids(
                                 mesh.vertexBuffer(),
                                 mesh.drawState().vertexCount(),

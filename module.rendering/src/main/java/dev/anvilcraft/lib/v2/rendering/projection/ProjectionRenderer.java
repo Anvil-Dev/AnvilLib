@@ -8,14 +8,18 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.ARGB;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -95,19 +99,19 @@ public final class ProjectionRenderer implements AutoCloseable {
                         view.shifted(pos),
                         BlockPos.ZERO,
                         (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> {
-                            int vertexColor = net.minecraft.util.ARGB.scaleRGB(tintColor, brightness);
-                            org.joml.Vector3fc normal = quad.direction().getUnitVec3f();
+                            int vertexColor = ARGB.scaleRGB(tintColor, brightness);
+                            Vector3fc normal = quad.direction().getUnitVec3f();
                             for (int v = 0; v < 4; v++) {
-                                org.joml.Vector3fc p = quad.position(v);
+                                Vector3fc p = quad.position(v);
                                 long uv = quad.packedUV(v);
                                 fluidVertices.addVertex(
                                     x + p.x(),
                                     y + p.y(),
                                     z + p.z(),
                                     vertexColor,
-                                    net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
-                                    net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
-                                    net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                                    UVPair.unpackU(uv),
+                                    UVPair.unpackV(uv),
+                                    OverlayTexture.NO_OVERLAY,
                                     lightCoords,
                                     normal.x(),
                                     normal.y(),

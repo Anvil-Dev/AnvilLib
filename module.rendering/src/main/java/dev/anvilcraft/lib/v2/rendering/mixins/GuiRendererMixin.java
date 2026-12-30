@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import dev.anvilcraft.lib.v2.rendering.internal.ItemStackRenderStateInternals;
 import dev.anvilcraft.lib.v2.rendering.sdf.SdfGraphics;
 import dev.anvilcraft.lib.v2.rendering.state.LibGuiElementRenderState;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
@@ -77,13 +78,13 @@ public abstract class GuiRendererMixin {
         ),
         index = 0
     )
-    public net.minecraft.client.gui.GuiPipeline modifyPipeline(
-        net.minecraft.client.gui.GuiPipeline pipeline,
+    public GuiPipeline modifyPipeline(
+        GuiPipeline pipeline,
         @Local(argsOnly = true, index = 1) GuiItemRenderState itemState
     ) {
         boolean transparencyEnforced = ItemStackRenderStateInternals.isTransparencyEnforced(itemState.itemStackRenderState());
         if (transparencyEnforced) {
-            return net.minecraft.client.gui.GuiPipeline.TEXTURED;
+            return GuiPipeline.TEXTURED;
         }
         return pipeline;
     }

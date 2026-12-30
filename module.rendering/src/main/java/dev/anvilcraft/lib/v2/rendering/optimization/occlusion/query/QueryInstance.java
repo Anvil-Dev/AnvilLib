@@ -8,6 +8,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.query.GpuQueryObject;
 import dev.anvilcraft.lib.v2.rendering.foundation.GpuReusableResource;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.ubo.FullTransformsUbo;
@@ -192,7 +193,7 @@ public final class QueryInstance implements GpuReusableResource {
 
             try (ByteBufferBuilder meshBuffer = new ByteBufferBuilder(1024)) {
                 BufferBuilder bufferBuilder = new BufferBuilder(meshBuffer,
-                        com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS,
+                        PrimitiveTopology.QUADS,
                         DefaultVertexFormat.POSITION
                     );
 
