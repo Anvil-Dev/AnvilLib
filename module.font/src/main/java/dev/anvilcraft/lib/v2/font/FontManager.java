@@ -18,9 +18,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -145,11 +147,78 @@ public class FontManager {
         }
 
         FontSpec lookup(@Nullable String name) {
-            if (name == null) return this.defaultFont;
-            FontSpec exact = this.fontByName.get(name);
-            if (exact != null) return exact;
-            FontSpec logical = FontSpec.fromLogicalName(name, FontSpec.PLAIN, 1);
-            return logical != null ? logical : this.defaultFont;
+            FontSpec matched = this.find(name);
+            return matched != null ? matched : this.defaultFont;
+        }
+
+        @Nullable
+        FontSpec find(@Nullable String name) {
+            if (name == null) {
+                return null;
+            }
+            String query = name.trim();
+            if (query.isEmpty()) {
+                return null;
+            }
+            FontSpec exact = this.fontByName.get(query);
+            if (exact != null) {
+                return exact;
+            }
+            if (this.fontMultimap.containsKey(query)) {
+                FontSpec familyMatch = FontManager.pickPreferredVariant(this.fontMultimap.get(query));
+                if (familyMatch != null) {
+                    return familyMatch;
+                }
+            }
+            for (String family : this.fontMultimap.keySet()) {
+                if (family.equalsIgnoreCase(query)) {
+                    FontSpec familyMatch = FontManager.pickPreferredVariant(this.fontMultimap.get(family));
+                    if (familyMatch != null) {
+                        return familyMatch;
+                    }
+                }
+            }
+            List<FontSpec> ciMatches = new ArrayList<>();
+            for (Map.Entry<String, FontSpec> entry : this.fontByName.entrySet()) {
+                FontSpec spec = entry.getValue();
+                if (query.equalsIgnoreCase(entry.getKey()) || query.equalsIgnoreCase(spec.name())) {
+                    ciMatches.add(spec);
+                }
+            }
+            if (!ciMatches.isEmpty()) {
+                return FontManager.pickPreferredVariant(ciMatches);
+            }
+            List<FontSpec> prefixMatches = new ArrayList<>();
+            for (Map.Entry<String, FontSpec> entry : this.fontByName.entrySet()) {
+                FontSpec spec = entry.getValue();
+                if (FontManager.matchesPreferredFont(entry.getKey(), query)
+                    || FontManager.matchesPreferredFont(spec.name(), query)
+                    || FontManager.matchesPreferredFont(this.familyByFont.get(spec), query)) {
+                    prefixMatches.add(spec);
+                }
+            }
+            if (!prefixMatches.isEmpty()) {
+                return FontManager.pickPreferredVariant(prefixMatches);
+            }
+            FontSpec logical = FontSpec.fromLogicalName(query, FontSpec.PLAIN, 1);
+            if (logical != null) {
+                return logical;
+            }
+            List<FontSpec> englishMatches = new ArrayList<>();
+            for (FontSpec spec : this.fontByName.values()) {
+                try {
+                    Font awt = FontSpec.toAwt(spec);
+                    if (query.equalsIgnoreCase(awt.getFamily(Locale.ENGLISH))
+                        || query.equalsIgnoreCase(awt.getFontName(Locale.ENGLISH))
+                        || FontManager.matchesPreferredFont(awt.getFamily(Locale.ENGLISH), query)
+                        || FontManager.matchesPreferredFont(awt.getFontName(Locale.ENGLISH), query)) {
+                        englishMatches.add(spec);
+                    }
+                } catch (RuntimeException | LinkageError | AWTError ignored) {
+                    // Ignore headless/AWT errors during fallback lookup.
+                }
+            }
+            return englishMatches.isEmpty() ? null : FontManager.pickPreferredVariant(englishMatches);
         }
     }
 
@@ -252,6 +321,57 @@ public class FontManager {
     /// 按配置键或名称查找字体规格；未找到时回退为默认字体规格。
     public FontSpec getFontSpec(@Nullable String name) {
         return this.catalog().lookup(name);
+    }
+
+    /// 按字体面名称、字体族名称或前缀匹配查找字体规格；未找到时返回 `null`。
+    public @Nullable FontSpec findFontSpec(@Nullable String query) {
+        return this.catalog().find(query);
+    }
+
+    /// 检查给定字体族或字体面名称在当前系统中是否可解析。
+    public boolean isFontInstalled(@Nullable String query) {
+        return this.findFontSpec(query) != null;
+    }
+
+    /// 将配置的字体名称列表解析为去重后的有序 [FontSpec] 回退链，末尾始终附加系统默认字体。
+    public List<FontSpec> resolveFontChain(List<String> requestedNames) {
+        Catalog catalog = this.catalog();
+        List<FontSpec> chain = new ArrayList<>(requestedNames.size() + 1);
+        Set<String> seenNames = new LinkedHashSet<>();
+        for (String name : requestedNames) {
+            FontSpec resolved = catalog.find(name);
+            if (resolved != null && seenNames.add(resolved.name())) {
+                chain.add(resolved);
+            }
+        }
+        if (seenNames.add(catalog.defaultFont.name())) {
+            chain.add(catalog.defaultFont);
+        }
+        return List.copyOf(chain);
+    }
+
+    /// 按大小写不敏感子串过滤字体族列表，并将前缀匹配排在普通包含匹配之前。
+    public static List<String> filterFontFamilies(List<String> allFamilies, String query) {
+        String trimmed = query.trim();
+        if (trimmed.isEmpty()) {
+            return allFamilies;
+        }
+        String needle = trimmed.toLowerCase(Locale.ROOT);
+        List<String> prefixMatches = new ArrayList<>();
+        List<String> containsMatches = new ArrayList<>();
+        for (String family : allFamilies) {
+            String lower = family.toLowerCase(Locale.ROOT);
+            if (lower.startsWith(needle)) {
+                prefixMatches.add(family);
+            } else if (lower.contains(needle)) {
+                containsMatches.add(family);
+            }
+        }
+        if (containsMatches.isEmpty()) {
+            return prefixMatches;
+        }
+        prefixMatches.addAll(containsMatches);
+        return prefixMatches;
     }
 
     public Collection<String> getFamilyNames() {

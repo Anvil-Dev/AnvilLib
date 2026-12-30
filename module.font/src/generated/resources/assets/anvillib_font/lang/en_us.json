@@ -2,7 +2,19 @@
   "narration.anvillib_font.dropdown.collapsed": "Collapsed",
   "narration.anvillib_font.dropdown.expanded": "Expanded",
   "screen.anvillib_font.config": "Font Config Screen",
+  "screen.anvillib_font.config.active_chain": "Active: %s",
+  "screen.anvillib_font.config.active_default": "Active: Default (%s)",
+  "screen.anvillib_font.config.add_custom": "+ Add \"%s\"",
+  "screen.anvillib_font.config.empty_hint": "Using system default font",
   "screen.anvillib_font.config.family": "Font Family",
   "screen.anvillib_font.config.font": "Font",
-  "screen.anvillib_font.config.test": "Font Test"
+  "screen.anvillib_font.config.no_matches": "No matching fonts",
+  "screen.anvillib_font.config.preview_sample": "AaBbCc 0123456789\nAnvilLib SDF Font Preview · 12.5M / ∞\nThe quick brown fox jumps over the lazy dog.",
+  "screen.anvillib_font.config.reset": "Reset",
+  "screen.anvillib_font.config.search_placeholder": "Search system fonts...",
+  "screen.anvillib_font.config.selected_header": "Font Priority List (%s)",
+  "screen.anvillib_font.config.system_header": "Installed System Fonts (%s / %s)",
+  "screen.anvillib_font.config.test": "Font Render Test",
+  "screen.anvillib_font.config.test_header": "Custom Text Preview",
+  "screen.anvillib_font.config.test_placeholder": "Type text to preview the active font..."
 }
