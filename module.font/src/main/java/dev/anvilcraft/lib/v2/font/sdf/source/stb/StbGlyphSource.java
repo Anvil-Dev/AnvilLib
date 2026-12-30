@@ -1,16 +1,19 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.stb;
 
+import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
+import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
+import dev.anvilcraft.lib.v2.font.shaping.stb.StbTextShaper;
 import org.jetbrains.annotations.ApiStatus;
 import org.lwjgl.stb.STBTTFontinfo;
 import org.lwjgl.system.MemoryStack;
 
-import javax.annotation.Nullable;
 import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
+import javax.annotation.Nullable;
 
 import static org.lwjgl.stb.STBTruetype.stbtt_FindGlyphIndex;
 import static org.lwjgl.stb.STBTruetype.stbtt_FreeSDF;
@@ -26,11 +29,18 @@ public final class StbGlyphSource implements IGlyphSource {
     private final ByteBuffer data;
     private final STBTTFontinfo info;
     private final float scale;
+    private final ITextShaper shaper;
 
     StbGlyphSource(ByteBuffer data, STBTTFontinfo info, float size) {
         this.data = data;
         this.info = info;
         this.scale = stbtt_ScaleForMappingEmToPixels(info, size);
+        this.shaper = new StbTextShaper(data, info, this.scale);
+    }
+
+    @Override
+    public ITextShaper shaper() {
+        return this.shaper;
     }
 
     @Override
@@ -69,14 +79,35 @@ public final class StbGlyphSource implements IGlyphSource {
     }
 
     @Override
+    public boolean supportsConcurrentRender() {
+        return true;
+    }
+
+    @Override
+    public @Nullable SdfGlyphRasterizeResult renderGlyph(int codepoint, GlyphCell cell) {
+        return Character.isValidCodePoint(codepoint) ? this.renderFace(codepoint, cell) : null;
+    }
+
+    @Override
+    @Deprecated(forRemoval = true)
     public @Nullable byte[] render(int codepoint, GlyphCell cell) {
-        if (!Character.isValidCodePoint(codepoint)) return null;
+        SdfGlyphRasterizeResult result = this.renderGlyph(codepoint, cell);
+        return result == null ? null : result.toPaddedBytes(cell);
+    }
+
+    @Override
+    public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
+        return this.renderFace(-1, cell);
+    }
+
+    // A negative codepoint requests glyph index zero (.notdef) directly.
+    private @Nullable SdfGlyphRasterizeResult renderFace(int codepoint, GlyphCell cell) {
         int size = cell.paddedSize();
         float radius = cell.radius();
         try (MemoryStack stack = MemoryStack.stackPush()) {
-            int glyph = stbtt_FindGlyphIndex(this.info, codepoint);
-            if (glyph == 0) return null;
-            if (stbtt_IsGlyphEmpty(this.info, glyph)) return new byte[size * size];
+            int glyph = codepoint < 0 ? 0 : stbtt_FindGlyphIndex(this.info, codepoint);
+            if (glyph == 0 && codepoint >= 0) return null;
+            if (stbtt_IsGlyphEmpty(this.info, glyph)) return SdfGlyphRasterizeResult.blank();
             IntBuffer width = stack.mallocInt(1);
             IntBuffer height = stack.mallocInt(1);
             IntBuffer x = stack.mallocInt(1);
@@ -90,15 +121,7 @@ public final class StbGlyphSource implements IGlyphSource {
                 int left = cell.padding() + cell.originX() + x.get(0);
                 int top = cell.padding() + cell.baseline() + y.get(0);
                 int stride = width.get(0);
-                int startX = Math.max(0, left);
-                int endX = Math.min(size, left + stride);
-                int endY = Math.min(size, top + height.get(0));
-                if (startX >= endX || Math.max(0, top) >= endY) return null;
-                byte[] pixels = new byte[size * size];
-                for (int row = Math.max(0, top); row < endY; row++) {
-                    sdf.get((row - top) * stride + startX - left, pixels, row * size + startX, endX - startX);
-                }
-                return pixels;
+                return SdfGlyphRasterizeResult.copyBitmap(sdf, left, top, stride, height.get(0), stride, size).crop();
             } finally {
                 stbtt_FreeSDF(sdf);
             }

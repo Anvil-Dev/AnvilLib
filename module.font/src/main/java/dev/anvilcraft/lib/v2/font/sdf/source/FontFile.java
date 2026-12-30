@@ -1,91 +1,100 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
+import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.LogicalFont;
+import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
+import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 
-import javax.annotation.Nullable;
+import java.awt.AWTError;
 import java.awt.Font;
-import java.awt.FontFormatException;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.function.BiFunction;
+import javax.annotation.Nullable;
 
+/**
+ * 物理字体文件及其在字体集合（TTC）中从零开始的字体面索引。
+ */
 @ApiStatus.Internal
 @Slf4j
 public record FontFile(Path path, int index) {
-    private static final Set<String> LOGICAL_FAMILIES = Set.of(
-        Font.DIALOG, Font.DIALOG_INPUT, Font.MONOSPACED, Font.SANS_SERIF, Font.SERIF
-    );
-
+    /**
+     * 查找 AWT 字体对应的物理字体文件。
+     *
+     * @deprecated 请改用 {@link FontFile#find(FontSpec)}。
+     */
+    @Deprecated(forRemoval = true)
     public static @Nullable FontFile find(Font font) {
-        if (font.isTransformed() || LOGICAL_FAMILIES.contains(font.getFamily(Locale.ENGLISH))) return null;
-        String name = font.getPSName();
-        if (font.isItalic() && name.equals(font.deriveFont(font.getStyle() & ~Font.ITALIC).getPSName())) return null;
-        if (font.isBold() && name.equals(font.deriveFont(font.getStyle() & ~Font.BOLD).getPSName())) return null;
-        return Index.find(name);
+        return find(FontSpec.fromAwt(font));
     }
 
-    private static final class Index {
-        private static final Map<String, FontFile> FACES = new HashMap<>();
-        private static final Iterator<Path> FILES = fontFiles().iterator();
+    /**
+     * 按当前注册的字体发现器顺序查找字体规格对应的物理字体文件。
+     */
+    public static @Nullable FontFile find(FontSpec font) {
+        var discoveries = FontDiscoveryRegistry.discoveries();
+        LogicalFont logical = font.logicalFamily();
+        return logical == null ? physical(font, discoveries, (ignored, file) -> file)
+            : firstMatch(font, logical.families(), discoveries, (ignored, file) -> file);
+    }
 
-        private static synchronized @Nullable FontFile find(String postScriptName) {
-            while (!FACES.containsKey(postScriptName) && FILES.hasNext()) {
-                Path file = FILES.next();
-                try {
-                    Font[] fonts = Font.createFonts(file.toFile());
-                    for (int i = 0; i < fonts.length; i++) {
-                        FACES.putIfAbsent(fonts[i].getPSName(), new FontFile(file, i));
-                    }
-                } catch (IOException | FontFormatException | SecurityException e) {
-                    log.debug("Cannot read font names from {}", file, e);
-                }
-            }
-            return FACES.get(postScriptName);
+    /**
+     * 按指定字体发现顺序查找并打开字体源，逻辑字体族会自动组合备用字体源。
+     */
+    @ApiStatus.Internal
+    public static @Nullable IGlyphSource open(
+        FontSpec font, List<IFontDiscovery> discoveries, BiFunction<FontSpec, FontFile, IGlyphSource> opener
+    ) {
+        LogicalFont logical = font.logicalFamily();
+        if (logical == null) {
+            return physical(font, discoveries, opener);
         }
-    }
-
-    private static List<Path> fontFiles() {
-        List<Path> files = new ArrayList<>();
-        for (Path dir : fontDirectories()) {
-            if (!Files.isDirectory(dir)) continue;
-            try (var paths = Files.walk(dir, 8)) {
-                paths.filter(FontFile::isFontFile).forEach(files::add);
-            } catch (IOException | UncheckedIOException | SecurityException e) {
-                log.debug("Cannot list font directory {}", dir, e);
+        return firstMatch(font, logical.families(), discoveries, (face, file) -> {
+            IGlyphSource primary = opener.apply(face, file);
+            if (primary == null) {
+                return null;
             }
-        }
-        return files;
-    }
-
-    private static boolean isFontFile(Path path) {
-        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
-        return (name.endsWith(".ttf") || name.endsWith(".ttc") || name.endsWith(".otf")) && Files.isRegularFile(path);
-    }
-
-    private static List<Path> fontDirectories() {
-        Path home = Path.of(System.getProperty("user.home"));
-        String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
-        if (os.startsWith("windows")) {
-            return List.of(
-                Path.of(System.getenv().getOrDefault("LOCALAPPDATA", home.resolve("AppData/Local").toString()), "Microsoft/Windows/Fonts"),
-                Path.of(System.getenv().getOrDefault("WINDIR", "C:/Windows"), "Fonts")
+            IGlyphSource fallback = firstMatch(font, logical.fallbackFamilies(), discoveries, (candidate, other) ->
+                other.equals(file) ? null : opener.apply(candidate, other)
             );
+            return new LogicalGlyphSource(face, primary, fallback);
+        });
+    }
+
+    private static <T> @Nullable T firstMatch(
+        FontSpec font, List<String> families, List<IFontDiscovery> discoveries, BiFunction<FontSpec, FontFile, T> open
+    ) {
+        for (String family : families) {
+            T result = physical(new FontSpec(family, font.style(), font.size()), discoveries, open);
+            if (result != null) {
+                return result;
+            }
         }
-        if (os.startsWith("mac")) {
-            return List.of(home.resolve("Library/Fonts"), Path.of("/Library/Fonts"), Path.of("/System/Library/Fonts"));
+        return null;
+    }
+
+    private static <T> @Nullable T physical(
+        FontSpec font, List<IFontDiscovery> discoveries, BiFunction<FontSpec, FontFile, T> open
+    ) {
+        for (IFontDiscovery discovery : discoveries) {
+            FontFile file;
+            try {
+                file = discovery.find(font);
+            } catch (RuntimeException | LinkageError | AWTError e) {
+                log.warn("Failed to locate {} with {}", font, discovery, e);
+                continue;
+            }
+            if (file == null) {
+                continue;
+            }
+            // A rasterizer can decline a file even if discovery succeeded (e.g. STB and CFF).
+            T result = open.apply(font, file);
+            if (result != null) {
+                return result;
+            }
         }
-        return List.of(
-            Path.of(System.getenv().getOrDefault("XDG_DATA_HOME", home.resolve(".local/share").toString()), "fonts"),
-            home.resolve(".fonts"), Path.of("/usr/local/share/fonts"), Path.of("/usr/share/fonts")
-        );
+        return null;
     }
 }

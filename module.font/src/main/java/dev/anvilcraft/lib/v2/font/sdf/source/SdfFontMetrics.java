@@ -1,9 +1,11 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
-import com.google.common.annotations.Beta;
+import org.jetbrains.annotations.ApiStatus;
 
-/** Atlas pixels. Ascent and descent are non-negative distances from the baseline. */
-@Beta
+/**
+ * 图集像素单位下的字体度量；{@code ascent} 与 {@code descent} 均为相对基线的非负距离。
+ */
+@ApiStatus.Internal
 public record SdfFontMetrics(int ascent, int descent, int lineGap, int missingAdvance) {
     public SdfFontMetrics {
         if (ascent < 0 || descent < 0 || missingAdvance < 0 || ascent + descent + lineGap <= 0) {
