@@ -59,8 +59,48 @@ public enum LogicalFont {
             default -> "Noto Sans CJK ";
         };
         return Stream.of(
-            noto + region, "Noto Sans CJK " + region, "Microsoft YaHei", "PingFang SC", "WenQuanYi Micro Hei"
+            noto + region,
+            "Noto Sans CJK " + region,
+            "Noto Sans CJK SC",
+            "Noto Sans CJK TC",
+            "Noto Sans CJK HK",
+            "Noto Sans CJK JP",
+            "Noto Sans CJK KR",
+            "HarmonyOS Sans SC",
+            "Microsoft YaHei",
+            "PingFang SC",
+            "WenQuanYi Micro Hei"
         ).distinct().toList();
+    }
+
+    /// 返回适合作为该字体规格缺字回退来源的逻辑字体族。
+    @ApiStatus.Internal
+    public static LogicalFont fallbackFor(FontSpec font) {
+        LogicalFont logical = font.logicalFamily();
+        if (logical != null) {
+            return logical;
+        }
+        String lowerName = font.name().toLowerCase(Locale.ROOT);
+        if (
+            lowerName.contains("mono")
+                || lowerName.contains("consolas")
+                || lowerName.contains("menlo")
+                || lowerName.contains("courier")
+                || lowerName.contains("等宽")
+        ) {
+            return MONOSPACED;
+        }
+        if (
+            (lowerName.contains("serif") && !lowerName.contains("sans"))
+                || lowerName.contains("times")
+                || lowerName.contains("song")
+                || lowerName.contains("ming")
+                || lowerName.contains("宋体")
+                || lowerName.contains("明体")
+        ) {
+            return SERIF;
+        }
+        return SANS_SERIF;
     }
 
     static @Nullable LogicalFont forName(String name) {
