@@ -49,12 +49,16 @@ public class AnvilLibTestClient {
 
     @SubscribeEvent
     public static void on(MainTargetResizeEvent event) {
-        ComputeSupport.INSTANCE.resize(event.getNewWidth(), event.getNewHeight());
+        if (ComputeSupport.INSTANCE != null) {
+            ComputeSupport.INSTANCE.resize(event.getNewWidth(), event.getNewHeight());
+        }
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void on(RenderLevelStageEvent.AfterLevel level) {
-        ComputeSupport.INSTANCE.computeBlur();
+        if (ComputeSupport.INSTANCE != null) {
+            ComputeSupport.INSTANCE.computeBlur();
+        }
     }
 
     @SubscribeEvent
