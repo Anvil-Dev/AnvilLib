@@ -19,6 +19,18 @@ abstract class CreativeModeTabMixin {
     @Shadow
     private Collection<ItemStack> displayItems;
 
+    @Inject(method = "buildContents", at = @At("HEAD"))
+    private void anvillib$resetSections(
+        CreativeModeTab.ItemDisplayParameters parameters,
+        CallbackInfo ci
+    ) {
+        CreativeModeTab tab = (CreativeModeTab) (Object) this;
+        Identifier tabId = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab);
+        if (tabId != null) {
+            CreativeTabSections.clear(tabId);
+        }
+    }
+
     @Inject(method = "buildContents", at = @At("TAIL"))
     private void anvillib$foldVariants(
         CreativeModeTab.ItemDisplayParameters parameters,
