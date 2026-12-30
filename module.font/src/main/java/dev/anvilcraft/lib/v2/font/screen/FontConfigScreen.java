@@ -112,7 +112,7 @@ public class FontConfigScreen extends Screen {
         guiGraphics.drawCenteredString(this.font, this.selectedFamilyText, this.width / 2, this.height / 2 - 56, 0xFFFFFFFF);
         if (fontDropdown != null) {
             guiGraphics.anvillib$centeredText(
-                AnvilLibFont.getSelectFont(),
+                AnvilLibFont.getSelectedFontSpec(),
                 this.selectedFontText,
                 this.width / 2,
                 this.height / 2 - 44,

@@ -7,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
-import java.awt.Font;
 import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
@@ -28,7 +27,7 @@ public class AnvilLibFontConfig {
     public String getFontFamily() {
         if (this.fontFamily == null) {
             if (FontManager.isDedicatedServer()) {
-                return Font.SANS_SERIF;
+                return LogicalFont.SANS_SERIF.family();
             }
             this.fontFamily = FontManager.INSTANCE.getDefaultFontFamily();
         }
@@ -38,9 +37,9 @@ public class AnvilLibFontConfig {
     public String getFont() {
         if (this.font == null) {
             if (FontManager.isDedicatedServer()) {
-                return Font.SANS_SERIF;
+                return LogicalFont.SANS_SERIF.family();
             }
-            this.font = FontManager.INSTANCE.getDefaultFont().getFontName();
+            this.font = FontManager.INSTANCE.getDefaultFontName();
         }
         return this.font;
     }
