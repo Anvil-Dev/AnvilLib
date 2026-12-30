@@ -9,11 +9,11 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModContainer;
 import org.jetbrains.annotations.ApiStatus;
-import javax.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import javax.annotation.Nullable;
 
 @ApiStatus.Internal
 public class FontConfigScreen extends Screen {
@@ -112,7 +112,7 @@ public class FontConfigScreen extends Screen {
         guiGraphics.drawCenteredString(this.font, this.selectedFamilyText, this.width / 2, this.height / 2 - 56, 0xFFFFFFFF);
         if (fontDropdown != null) {
             guiGraphics.anvillib$centeredText(
-                AnvilLibFont.getSelectFont(),
+                AnvilLibFont.getSelectedFontSpec(),
                 this.selectedFontText,
                 this.width / 2,
                 this.height / 2 - 44,
