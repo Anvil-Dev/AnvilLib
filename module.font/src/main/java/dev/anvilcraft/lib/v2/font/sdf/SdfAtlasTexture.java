@@ -11,54 +11,59 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Uploads SDF glyph atlas pages to GPU textures with LINEAR filtering.
+ * 将 SDF 字形图集页上传至具有线性过滤的 GPU 动态纹理。
  */
 @ApiStatus.Internal
 @Slf4j
 public final class SdfAtlasTexture {
-    private static final Map<String, PageEntry> CACHE = new ConcurrentHashMap<>();
+    private static final Map<ResourceLocation, PageEntry> CACHE = new ConcurrentHashMap<>();
 
     private SdfAtlasTexture() {
     }
 
     /**
-     * Upload a single atlas page to the GPU, returning its texture location.
+     * 将单个图集页上传至 GPU 并返回其纹理标识。
      */
     public static ResourceLocation uploadPage(SdfGlyphAtlas atlas, int pageIndex) {
         SdfGlyphPage page = atlas.page(pageIndex);
-        String key = atlas.key() + ".p" + pageIndex;
-        PageEntry entry = CACHE.get(key);
+        ResourceLocation id = page.getPageId();
+        PageEntry entry = CACHE.get(id);
         boolean create = entry == null || entry.texture.closed;
-        boolean full = create || page.getTextureId() == null;
-        if (!full && entry.version == page.getVersion() && !page.isDirty()) return entry.id;
-        SdfGlyphPage.Upload upload = page.snapshot(full);
-        if (upload == null) return entry.id;
+        if (!create && entry.version == page.getVersion() && !page.isDirty()) {
+            return id;
+        }
+        SdfGlyphPage.Upload upload = page.snapshot(create);
+        if (upload == null) {
+            return id;
+        }
         if (create) {
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("anvillib_font", "dynamic/sdf_atlas/" + sanitize(key));
             SdfTexture texture = new SdfTexture();
             texture.upload(upload);
-            Minecraft.getInstance().getTextureManager().register(id, texture);
-            entry = new PageEntry(id, texture, upload.version());
-            CACHE.put(key, entry);
+            try {
+                Minecraft.getInstance().getTextureManager().register(id, texture);
+                CACHE.put(id, new PageEntry(texture, upload.version()));
+            } catch (RuntimeException | Error e) {
+                texture.close();
+                throw e;
+            }
         } else {
             entry.texture.upload(upload);
             entry.version = upload.version();
         }
-        page.setTextureId(entry.id);
         page.uploaded(upload);
         if (log.isDebugEnabled()) {
             boolean wholePage = upload.width() == SdfGlyphAtlas.PAGE_SIZE && upload.height() == SdfGlyphAtlas.PAGE_SIZE;
             log.debug(
                 "SDF texture upload: timeMs={} atlas={} page={} version={} mode={} region=({},{}) {}x{} bytes={} texture={}",
                 System.currentTimeMillis(), atlas.key(), pageIndex, upload.version(), wholePage ? "full" : "partial",
-                upload.x(), upload.y(), upload.width(), upload.height(), upload.pixels().length * 4, entry.id
+                upload.x(), upload.y(), upload.width(), upload.height(), upload.pixels().length * 4, id
             );
         }
-        return entry.id;
+        return id;
     }
 
     /**
-     * Upload all dirty pages on the render thread before building the text layout.
+     * 显式上传全部图集页；常规文本绘制仅上传当前布局引用的页。
      */
     public static void ensureUploaded(SdfGlyphAtlas atlas) {
         for (int i = 0; i < atlas.pageCount(); i++) {
@@ -76,7 +81,9 @@ public final class SdfAtlasTexture {
 
         void upload(SdfGlyphPage.Upload upload) {
             NativeImage backing = this.getPixels();
-            if (backing == null) throw new IllegalStateException("SDF texture is closed");
+            if (backing == null) {
+                throw new IllegalStateException("SDF texture is closed");
+            }
             int x = upload.x();
             int y = upload.y();
             int width = upload.width();
@@ -98,31 +105,11 @@ public final class SdfAtlasTexture {
         }
     }
 
-    private static String sanitize(String key) {
-        StringBuilder sb = new StringBuilder(key.length());
-        for (int i = 0; i < key.length(); i++) {
-            char c = key.charAt(i);
-            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '/' || c == '_' || c == '-' || c == '.') {
-                sb.append(c);
-            } else if (c >= 'A' && c <= 'Z') {
-                sb.append((char) (c + ('a' - 'A')));
-            } else if (c == '#') {
-                sb.append('_');
-            } else {
-                sb.append('_');
-            }
-        }
-        return sb.toString();
-    }
-
     private static final class PageEntry {
-        private final ResourceLocation id;
         private final SdfTexture texture;
-
         private int version;
 
-        PageEntry(ResourceLocation id, SdfTexture texture, int version) {
-            this.id = id;
+        PageEntry(SdfTexture texture, int version) {
             this.texture = texture;
             this.version = version;
         }

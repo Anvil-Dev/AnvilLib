@@ -3,7 +3,6 @@ package dev.anvilcraft.lib.v2.font.sdf;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.ApiStatus;
 
-import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Formatter;
@@ -12,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.annotation.Nullable;
 
 /**
  * CPU-side glyph layout output for SDF text rendering, grouped by atlas page.
@@ -61,7 +61,9 @@ public final class SdfTextLayout {
         return layout;
     }
 
-    /** Bypasses the layout cache. Missing glyphs are queued, not awaited or uploaded. */
+    /**
+     * 仅检查当前字形排布结果，不发起光栅化请求或装箱分配。
+     */
     public static String debugLayout(SdfGlyphAtlas atlas, String text, float scale) {
         try (Formatter details = new Formatter(Locale.ROOT)) {
             SdfTextLayout layout = computeLayout(atlas, text, scale, details);
@@ -104,13 +106,12 @@ public final class SdfTextLayout {
 
     private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, @Nullable Formatter debug) {
         SdfGlyphAtlas.Pen pen = atlas.new Pen();
-        float maxHeight = 0;
         Map<Integer, List<GlyphQuad>> buckets = new LinkedHashMap<>();
         boolean allAvailable = true;
 
         for (int ci = 0; ci < text.length(); ) {
             int cp = text.codePointAt(ci);
-            SdfGlyphAtlas.GlyphEntry glyph = atlas.glyph(cp, ignored -> {});
+            SdfGlyphAtlas.GlyphEntry glyph = debug == null ? atlas.glyph(cp, ignored -> {}) : atlas.placedGlyph(cp);
             float penX = pen.place(cp) * scale;
             if (debug != null) {
                 debug.format("%n  [%d] U+%04X '%c' penX=%.4f advance=%.4f", ci, cp, cp, penX, pen.x() * scale - penX);
@@ -122,25 +123,22 @@ public final class SdfTextLayout {
                 continue;
             }
 
-            SdfGlyphPage page = atlas.page(glyph.pageIndex());
-            float pageWidth = page.getImage().getWidth();
-            float pageHeight = page.getImage().getHeight();
-            float u0 = glyph.atlasX() / pageWidth;
-            float v0 = glyph.atlasY() / pageHeight;
-            float u1 = glyph.endX() / pageWidth;
-            float v1 = glyph.endY() / pageHeight;
+            float u0 = glyph.atlasX() / (float) SdfGlyphAtlas.PAGE_SIZE;
+            float v0 = glyph.atlasY() / (float) SdfGlyphAtlas.PAGE_SIZE;
+            float u1 = glyph.endX() / (float) SdfGlyphAtlas.PAGE_SIZE;
+            float v1 = glyph.endY() / (float) SdfGlyphAtlas.PAGE_SIZE;
 
             float w = glyph.width() * scale;
             float h = glyph.height() * scale;
-            // Positions relative to layout origin (0, 0)
-            GlyphQuad quad = new GlyphQuad(penX, 0, penX + w, h, u0, v0, u1, v1, (char) cp);
+            float x = penX + glyph.offsetX() * scale;
+            float y = glyph.offsetY() * scale;
+            GlyphQuad quad = new GlyphQuad(x, y, x + w, y + h, u0, v0, u1, v1, (char) cp);
             if (debug != null) {
                 debug.format(" page=%d quad=(%.4f,%.4f)-(%.4f,%.4f) uv=(%.6f,%.6f)-(%.6f,%.6f)",
                     glyph.pageIndex(), quad.x0(), quad.y0(), quad.x1(), quad.y1(), u0, v0, u1, v1);
             }
 
             buckets.computeIfAbsent(glyph.pageIndex(), ignored -> new ArrayList<>()).add(quad);
-            maxHeight = Math.max(maxHeight, h);
         }
 
         List<PageQuads> pages = new ArrayList<>();
@@ -148,13 +146,14 @@ public final class SdfTextLayout {
             int pi = entry.getKey();
             SdfGlyphPage page = atlas.page(pi);
             ResourceLocation tex = page.getTextureId();
-            // A worker can publish a new page between ensureUploaded and layout.
-            // Do not permanently cache a page that has no texture yet.
+            // The first draw resolves the texture after layout. Avoid caching a pending handle.
             if (tex == null) allAvailable = false;
-            pages.add(new PageQuads(pi, tex, page.getImage().getWidth(), page.getImage().getHeight(), entry.getValue()));
+            pages.add(new PageQuads(pi, tex, SdfGlyphAtlas.PAGE_SIZE, SdfGlyphAtlas.PAGE_SIZE, entry.getValue()));
         }
 
-        return new SdfTextLayout(pages, pen.x() * scale, maxHeight, allAvailable);
+        // Cropping changes the quad, but the original cell still sets the layout height.
+        float height = pages.isEmpty() ? 0 : atlas.cellSize() * scale;
+        return new SdfTextLayout(pages, pen.x() * scale, height, allAvailable);
     }
 
     public List<PageQuads> pages() { return Collections.unmodifiableList(this.pages); }
