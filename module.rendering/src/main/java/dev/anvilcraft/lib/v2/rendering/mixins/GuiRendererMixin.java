@@ -16,7 +16,6 @@ import net.minecraft.client.gui.render.state.GuiElementRenderState;
 import net.minecraft.client.gui.render.state.GuiItemRenderState;
 import net.minecraft.client.gui.render.state.GuiRenderState;
 import net.minecraft.util.ARGB;
-import org.jetbrains.annotations.ApiStatus;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,8 +28,7 @@ import java.util.List;
 import java.util.Map;
 
 @Mixin(GuiRenderer.class)
-@ApiStatus.Internal
-public class GuiRendererMixin {
+class GuiRendererMixin {
     @Unique
     private GuiElementRenderState anvillib$renderState = null;
     @Unique
