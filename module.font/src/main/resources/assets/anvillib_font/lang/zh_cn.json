@@ -2,7 +2,19 @@
   "narration.anvillib_font.dropdown.collapsed": "折叠",
   "narration.anvillib_font.dropdown.expanded": "展开",
   "screen.anvillib_font.config": "铁砧库 文字渲染 配置",
+  "screen.anvillib_font.config.active_chain": "当前生效：%s",
+  "screen.anvillib_font.config.active_default": "当前生效：默认（%s）",
+  "screen.anvillib_font.config.add_custom": "+ 添加“%s”",
+  "screen.anvillib_font.config.empty_hint": "未配置自定义字体，将使用系统默认字体",
   "screen.anvillib_font.config.family": "字体系列",
   "screen.anvillib_font.config.font": "字体",
-  "screen.anvillib_font.config.test": "文字渲染测试"
+  "screen.anvillib_font.config.no_matches": "未找到匹配的字体",
+  "screen.anvillib_font.config.preview_sample": "AaBbCc 0123456789\n铁砧库文字渲染预览 · 12.5M / ∞\n支持多行输入与实时切换生效字体",
+  "screen.anvillib_font.config.reset": "重置",
+  "screen.anvillib_font.config.search_placeholder": "搜索系统字体...",
+  "screen.anvillib_font.config.selected_header": "字体优先级列表（%s）",
+  "screen.anvillib_font.config.system_header": "系统已安装字体（%s / %s）",
+  "screen.anvillib_font.config.test": "文字渲染测试界面",
+  "screen.anvillib_font.config.test_header": "自定义文本测试",
+  "screen.anvillib_font.config.test_placeholder": "输入任意多行文本测试当前生效字体..."
 }

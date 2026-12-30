@@ -1,139 +1,165 @@
 package dev.anvilcraft.lib.v2.font;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-import com.google.gson.annotations.SerializedName;
-import lombok.extern.slf4j.Slf4j;
-import net.neoforged.fml.loading.FMLLoader;
-import org.jetbrains.annotations.ApiStatus;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import org.jspecify.annotations.Nullable;
 
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.nio.file.Path;
-import java.util.Objects;
-import java.util.function.BooleanSupplier;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
+/**
+ * AnvilLib 字体模块客户端配置（基于 NeoForge {@link ModConfigSpec}）。
+ */
 public class AnvilLibFontConfig {
-    @SerializedName("_font_family_comment")
-    private final String fontFamilyComment = "Select a font family";
-    @SerializedName("font_family")
-    private @Nullable String fontFamily;
-    @SerializedName("_font_comment")
-    private final String fontComment = "Select a font";
-    @SerializedName("font")
-    private @Nullable String font;
+    /**
+     * NeoForge 客户端配置规范，由 {@link AnvilLibFont} 注册至 {@code config/anvillib/anvillib_font-client.toml}。
+     */
+    public static final ModConfigSpec SPEC;
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> FONTS_VALUE;
 
+    static {
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+        FONTS_VALUE = builder
+            .comment(
+                "Ordered priority list of font families or font faces for AnvilLib SDF rendering.",
+                "Earlier entries take precedence; missing glyphs fall back to later entries and finally the system default font.",
+                "Leave empty to automatically use the system default font."
+            )
+            .defineListAllowEmpty("fonts", List.of(), () -> "", entry -> entry instanceof String);
+        SPEC = builder.build();
+    }
+
+    private volatile List<String> fonts = List.of();
+
+    /**
+     * 返回当前配置的字体优先级列表（按优先级从高到低）；为空时表示自动使用系统默认字体。
+     *
+     * @return 规范化后的字体优先级列表
+     */
+    public List<String> getFonts() {
+        if (SPEC.isLoaded()) {
+            return sanitizeFontList(FONTS_VALUE.get());
+        }
+        return this.fonts;
+    }
+
+    /**
+     * 设置并保存字体优先级列表。
+     *
+     * <p>会自动去除空白项并按大小写不敏感去重；当 NeoForge 配置已加载时同步写入配置文件。</p>
+     *
+     * @param fonts 按优先级从高到低排列的字体名称列表
+     */
+    public void setFonts(List<String> fonts) {
+        List<String> sanitized = sanitizeFontList(fonts);
+        this.fonts = sanitized;
+        if (SPEC.isLoaded()) {
+            FONTS_VALUE.set(new ArrayList<>(sanitized));
+            SPEC.save();
+        }
+    }
+
+    /**
+     * 规范化字体列表：裁剪首尾空白、过滤空字符串并按大小写不敏感去重。
+     *
+     * @param raw 原始字体集合
+     * @return 去重且保留原顺序的不可变字体名称列表
+     */
+    public static List<String> sanitizeFontList(@Nullable Collection<?> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<String> result = new ArrayList<>(raw.size());
+        Set<String> seen = new LinkedHashSet<>();
+        for (Object item : raw) {
+            if (!(item instanceof String str)) {
+                continue;
+            }
+            String trimmed = str.trim();
+            if (!trimmed.isEmpty() && seen.add(trimmed.toLowerCase(Locale.ROOT))) {
+                result.add(trimmed);
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    void syncFromSpec() {
+        if (SPEC.isLoaded()) {
+            this.fonts = sanitizeFontList(FONTS_VALUE.get());
+        }
+    }
+
+    /**
+     * 返回当前主字体的分组/族名称；未配置时返回系统默认字体族。
+     *
+     * @return 当前主字体族名称
+     */
     public String getFontFamily() {
-        if (this.fontFamily == null) {
-            if (FontManager.isDedicatedServer()) {
-                return LogicalFont.SANS_SERIF.family();
-            }
-            this.fontFamily = FontManager.INSTANCE.getDefaultFontFamily();
+        if (FontManager.isDedicatedServer()) {
+            return LogicalFont.SANS_SERIF.family();
         }
-        return this.fontFamily;
+        List<String> configured = this.getFonts();
+        for (String entry : configured) {
+            FontSpec spec = FontManager.INSTANCE.findFontSpec(entry);
+            if (spec != null) {
+                return FontManager.INSTANCE.getFamilyName(spec);
+            }
+        }
+        return FontManager.INSTANCE.getDefaultFontFamily();
     }
 
+    /**
+     * 返回当前主字体名称；未配置时返回系统默认字体名称。
+     *
+     * @return 当前主字体名称
+     */
     public String getFont() {
-        if (this.font == null) {
-            if (FontManager.isDedicatedServer()) {
-                return LogicalFont.SANS_SERIF.family();
-            }
-            this.font = FontManager.INSTANCE.getDefaultFontName();
+        if (FontManager.isDedicatedServer()) {
+            return LogicalFont.SANS_SERIF.family();
         }
-        return this.font;
+        List<String> configured = this.getFonts();
+        for (String entry : configured) {
+            FontSpec spec = FontManager.INSTANCE.findFontSpec(entry);
+            if (spec != null) {
+                return spec.name();
+            }
+        }
+        return FontManager.INSTANCE.getDefaultFontName();
     }
 
-    void ensureDefaults() {
-        this.getFontFamily();
-        this.getFont();
+    /**
+     * 设置主字体族（更新优先级列表首位并保存）。
+     *
+     * @param fontFamily 目标主字体族名称
+     */
+    public void setFontFamily(String fontFamily) {
+        this.replacePrimary(fontFamily);
     }
 
-    void setValue(@Nullable AnvilLibFontConfig config) {
-        if (config == null) {
+    /**
+     * 设置主字体名称（更新优先级列表首位并保存）。
+     *
+     * @param font 目标主字体名称
+     */
+    public void setFont(String font) {
+        this.replacePrimary(font);
+    }
+
+    private void replacePrimary(@Nullable String primary) {
+        String trimmed = primary == null ? "" : primary.trim();
+        if (trimmed.isEmpty()) {
+            this.setFonts(List.of());
             return;
         }
-        if (config.fontFamily != null) {
-            this.fontFamily = config.fontFamily;
+        List<String> updated = new ArrayList<>();
+        updated.add(trimmed);
+        List<String> existing = this.getFonts();
+        if (existing.size() > 1) {
+            updated.addAll(existing.subList(1, existing.size()));
         }
-        if (config.font != null) {
-            this.font = config.font;
-        }
-    }
-
-    public void setFontFamily(String fontFamily) {
-        this.fontFamily = fontFamily;
-        AnvilLibFontConfigManager.saveConfig(this);
-    }
-
-    public void setFont(String font) {
-        this.font = font;
-        AnvilLibFontConfigManager.saveConfig(this);
-    }
-
-    @ApiStatus.Internal
-    @Slf4j
-    public static class AnvilLibFontConfigManager {
-        public static final Gson GSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
-        public static @Nullable Path configPath = null;
-
-        public static void readConfig(AnvilLibFontConfig config) {
-            AnvilLibFontConfigManager.readConfig(config, FontManager::isDedicatedServer);
-        }
-
-        static void readConfig(AnvilLibFontConfig config, BooleanSupplier dedicatedServerSupplier) {
-            if (dedicatedServerSupplier.getAsBoolean()) {
-                return;
-            }
-            Path path = AnvilLibFontConfigManager.getConfigPath();
-            File file = path.toFile();
-            if (!file.exists()) {
-                AnvilLibFontConfigManager.saveConfig(config, dedicatedServerSupplier);
-                return;
-            }
-            try (FileReader fileReader = new FileReader(file)) {
-                AnvilLibFontConfig fontConfig = GSON.fromJson(fileReader, AnvilLibFontConfig.class);
-                config.setValue(fontConfig);
-            } catch (Exception e) {
-                log.error(e.getLocalizedMessage(), e);
-            }
-        }
-
-        public static void saveConfig(AnvilLibFontConfig config) {
-            AnvilLibFontConfigManager.saveConfig(config, FontManager::isDedicatedServer);
-        }
-
-        static void saveConfig(AnvilLibFontConfig config, BooleanSupplier dedicatedServerSupplier) {
-            if (dedicatedServerSupplier.getAsBoolean()) {
-                return;
-            }
-            config.ensureDefaults();
-            Path path = AnvilLibFontConfigManager.getConfigPath();
-            File file = path.toFile();
-            if (!file.exists()) {
-                File parent = file.getParentFile();
-                if (parent != null) {
-                    //noinspection ResultOfMethodCallIgnored
-                    parent.mkdirs();
-                }
-            }
-            try (FileWriter fileWriter = new FileWriter(file)) {
-                GSON.toJson(config, fileWriter);
-            } catch (Exception e) {
-                log.error(e.getLocalizedMessage(), e);
-            }
-        }
-
-        public static Path getConfigPath() {
-            return Objects.requireNonNullElseGet(
-                AnvilLibFontConfigManager.configPath,
-                () -> AnvilLibFontConfigManager.configPath = FMLLoader.getCurrent()
-                    .getGameDir()
-                    .resolve("config")
-                    .resolve(AnvilLibFont.MAIN_ID)
-                    .resolve("%s-client.json".formatted(AnvilLibFont.MOD_ID))
-            );
-        }
+        this.setFonts(updated);
     }
 }
