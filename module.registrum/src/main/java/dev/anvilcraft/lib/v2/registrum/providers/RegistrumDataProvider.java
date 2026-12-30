@@ -37,7 +37,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
@@ -130,17 +129,10 @@ public class RegistrumDataProvider implements DataProvider {
         return Optional.ofNullable((P) subGenerators.get(type));
     }
 
-    static HolderLookup.Provider extractWorldLookup(HolderLookup.Provider reloadableRegistries) {
-        return extractWorldLookup(reloadableRegistries, DataPackRegistriesHooks::isReloadableRegistry);
-    }
-
-    static HolderLookup.Provider extractWorldLookup(
-        HolderLookup.Provider reloadableRegistries,
-        Predicate<ResourceKey<? extends Registry<?>>> isReloadableRegistry
-    ) {
+    private static HolderLookup.Provider extractWorldLookup(HolderLookup.Provider reloadableRegistries) {
         return HolderLookup.Provider.create(
             reloadableRegistries.listRegistries()
-                .filter(registry -> !isReloadableRegistry.test(registry.key()))
+                .filter(registry -> !DataPackRegistriesHooks.isReloadableRegistry(registry.key()))
         );
     }
 
