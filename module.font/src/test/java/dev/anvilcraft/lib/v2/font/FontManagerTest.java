@@ -117,4 +117,14 @@ class FontManagerTest {
             AnvilLibFontConfig.AnvilLibFontConfigManager.configPath = previousPath;
         }
     }
+
+    @Test
+    void prefersNotoSansCjkScWithoutOverridingConfiguredNotoSans() {
+        DiscoveredFont legacy = face("Noto Sans", "Noto Sans", FontSpec.PLAIN);
+        DiscoveredFont cjk = face("Noto Sans CJK SC", "Noto Sans CJK SC", FontSpec.PLAIN);
+        FontManager manager = new FontManager(() -> false, () -> List.of(legacy, cjk));
+
+        assertSame(cjk.font(), manager.getDefaultFontSpec());
+        assertSame(legacy.font(), manager.getFontSpec("Noto Sans"));
+    }
 }
