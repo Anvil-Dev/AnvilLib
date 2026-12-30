@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,6 +61,7 @@ public class FontManager {
     private final Map<String, Font> fontByName = new HashMap<>();
     private final Map<Font, String> familyByFont = new HashMap<>();
     private final Multimap<String, Font> fontMultimap = MultimapBuilder.hashKeys().hashSetValues().build();
+    private List<Font> fallbackFonts = List.of();
     private volatile @Nullable Font defaultFont;
     private volatile boolean initialized;
 
@@ -100,21 +102,29 @@ public class FontManager {
             this.fontMultimap.putAll(processed);
             log.info("fontMultimap: {}", this.fontMultimap);
             this.fontMultimap.forEach((k, v) -> this.familyByFont.put(v, k));
-            this.defaultFont = FontManager.selectDefaultFont(this.fontByName, this.fontMultimap);
+            this.fallbackFonts = selectFonts(this.fontByName, this.fontMultimap);
+            this.defaultFont = this.fallbackFonts.getFirst();
             this.initialized = true;
         }
     }
 
     static Font selectDefaultFont(Map<String, Font> fontByName, Multimap<String, Font> fontMultimap) {
+        return selectFonts(fontByName, fontMultimap).getFirst();
+    }
+
+    private static List<Font> selectFonts(Map<String, Font> fontByName, Multimap<String, Font> fontMultimap) {
+        Set<Font> candidates = new LinkedHashSet<>();
         for (String preferred : FontManager.DEFAULT_FONTS) {
             Font exact = fontByName.get(preferred);
             if (exact != null) {
-                return exact;
+                candidates.add(exact);
+                continue;
             }
             if (fontMultimap.containsKey(preferred)) {
                 Font familyMatch = FontManager.pickPreferredVariant(fontMultimap.get(preferred));
                 if (familyMatch != null) {
-                    return familyMatch;
+                    candidates.add(familyMatch);
+                    continue;
                 }
             }
             List<Font> prefixMatches = new ArrayList<>();
@@ -128,9 +138,19 @@ public class FontManager {
             }
             Font prefixMatch = FontManager.pickPreferredVariant(prefixMatches);
             if (prefixMatch != null) {
-                return prefixMatch;
+                candidates.add(prefixMatch);
             }
         }
+        if (candidates.isEmpty()) {
+            candidates.add(selectSystemDefault(fontByName));
+        }
+
+        candidates.add(new Font(Font.SANS_SERIF, Font.PLAIN, 1));
+        candidates.add(new Font(Font.DIALOG, Font.PLAIN, 1));
+        return List.copyOf(candidates);
+    }
+
+    private static Font selectSystemDefault(Map<String, Font> fontByName) {
         Font sansSerif = fontByName.get(Font.SANS_SERIF);
         if (sansSerif != null) {
             return sansSerif;
@@ -143,6 +163,15 @@ public class FontManager {
             .stream()
             .min(Comparator.comparing(Font::getFontName))
             .orElseGet(() -> new Font(Font.SANS_SERIF, Font.PLAIN, 1));
+    }
+
+    public List<Font> getFallbackFonts(Font primary) {
+        this.ensureInitialized();
+        return this.fallbackFonts.stream()
+            .map(font -> font.deriveFont(primary.getStyle(), primary.getSize2D()))
+            .filter(font -> !font.equals(primary))
+            .distinct()
+            .toList();
     }
 
     private static boolean matchesPreferredFont(@Nullable String candidate, String preferred) {

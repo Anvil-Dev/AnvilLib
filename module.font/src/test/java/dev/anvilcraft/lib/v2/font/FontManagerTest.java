@@ -156,4 +156,30 @@ class FontManagerTest {
             AnvilLibFontConfig.AnvilLibFontConfigManager.configPath = previousPath;
         }
     }
+
+    @Test
+    void prefersNotoSansCjkScWithoutOverridingConfiguredNotoSans() {
+        Font legacy = new NamedFont("Noto Sans", "Noto Sans", Font.PLAIN);
+        Font cjk = new NamedFont("Noto Sans CJK SC", "Noto Sans CJK SC", Font.PLAIN);
+        FontManager manager = new FontManager(() -> false, () -> new Font[] {legacy, cjk});
+
+        assertSame(cjk, manager.getDefaultFont());
+        assertSame(legacy, manager.getFont("Noto Sans"));
+    }
+
+    @Test
+    void usesAvailableFallbacksWithoutNotoFonts() {
+        Font yahei = new NamedFont("Microsoft YaHei", "Microsoft YaHei", Font.PLAIN);
+        FontManager manager = new FontManager(() -> false, () -> new Font[] {yahei});
+        Font primary = new Font("Custom Latin", Font.BOLD, 48);
+
+        assertSame(yahei, manager.getFont("Noto Sans"));
+        var fallbacks = manager.getFallbackFonts(primary);
+        assertEquals("Microsoft YaHei", fallbacks.getFirst().getName());
+        assertEquals(Font.BOLD, fallbacks.getFirst().getStyle());
+        assertEquals(48, fallbacks.getFirst().getSize());
+
+        FontManager empty = new FontManager(() -> false, () -> new Font[0]);
+        assertEquals(Font.SANS_SERIF, empty.getFallbackFonts(primary).getFirst().getName());
+    }
 }

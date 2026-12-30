@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.FontManager;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
@@ -9,6 +10,7 @@ import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
 import net.minecraft.resources.Identifier;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Font;
@@ -42,6 +44,27 @@ class FontStartupTest {
             Thread.sleep(1);
         }
         return glyph;
+    }
+
+    @Test
+    void awtFallsBackOnlyForMissingGlyphs() {
+        Font latin = findPhysicalTrueTypeFont();
+        Assumptions.assumeFalse(latin.canDisplay('中'));
+        var cjk = FontManager.INSTANCE.getFallbackFonts(latin).stream().filter(font -> font.canDisplay('中')).findFirst();
+        Assumptions.assumeTrue(cjk.isPresent(), "No CJK font available");
+
+        IGlyphSource source = AwtGlyphSourceFactory.INSTANCE.create(latin);
+        IGlyphSource expected = AwtGlyphSourceFactory.INSTANCE.create(cjk.orElseThrow());
+        GlyphCell cell = new GlyphCell(96, 16, 2, 74);
+        assertEquals(expected.advance('中'), source.advance('中'));
+        byte[] pixels = source.render('中', cell);
+        assertNotNull(pixels);
+        assertArrayEquals(expected.render('中', cell), pixels);
+
+        FontRenderContext context = new FontRenderContext(null, true, true);
+        assertEquals(latin.createGlyphVector(context, "W").getGlyphMetrics(0).getAdvanceX(), source.advance('W'));
+        assertTrue(Float.isNaN(source.advance(0x10FFFF)));
+        assertNull(source.render(0x10FFFF, cell));
     }
 
     @Test

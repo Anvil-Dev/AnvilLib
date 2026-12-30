@@ -1,9 +1,11 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.awt;
 
+import dev.anvilcraft.lib.v2.font.FontManager;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -14,15 +16,28 @@ import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
+import java.util.List;
 import java.util.function.Consumer;
 
 @ApiStatus.Internal
 public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
     private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
     private final FontMetrics awtMetrics;
+    private final List<Font> fallbacks;
 
     public AwtGlyphSource(FontMetrics awtMetrics) {
         this.awtMetrics = awtMetrics;
+        this.fallbacks = FontManager.INSTANCE.getFallbackFonts(awtMetrics.getFont());
+    }
+
+    private @Nullable Font fontFor(int codepoint) {
+        if (!Character.isValidCodePoint(codepoint)) return null;
+        Font primary = this.awtMetrics.getFont();
+        if (primary.canDisplay(codepoint)) return primary;
+        for (Font fallback : this.fallbacks) {
+            if (fallback.canDisplay(codepoint)) return fallback;
+        }
+        return null;
     }
 
     public FontMetrics awtMetrics() {
@@ -41,15 +56,15 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
 
     @Override
     public float advance(int codepoint) {
-        Font font = this.awtMetrics.getFont();
-        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return Float.NaN;
+        Font font = this.fontFor(codepoint);
+        if (font == null) return Float.NaN;
         return font.createGlyphVector(FRACTIONAL, Character.toChars(codepoint)).getGlyphMetrics(0).getAdvanceX();
     }
 
     @Override
     protected boolean rasterize(int codepoint, GlyphCell cell, byte[] coverage) {
-        Font font = this.awtMetrics.getFont();
-        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return false;
+        Font font = this.fontFor(codepoint);
+        if (font == null) return false;
         paint(font, cell, coverage, g -> g.drawString(Character.toString(codepoint), 0, 0));
         return true;
     }
