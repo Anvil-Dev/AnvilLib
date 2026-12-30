@@ -7,14 +7,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab.TabVisibility;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreativeTabOrderingTest {
     private static final class ListLane implements OrderedLane<String, String> {
@@ -118,8 +115,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertEquals(List.of("F1", "F2", "A", "B"), parent.entries());
-        assertEquals(List.of("F1", "F2", "A", "B"), search.entries());
+        Assertions.assertEquals(List.of("F1", "F2", "A", "B"), parent.entries());
+        Assertions.assertEquals(List.of("F1", "F2", "A", "B"), search.entries());
     }
 
     @Test
@@ -139,8 +136,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertEquals(List.of("A", "X1", "X2", "B", "Y1", "Y2", "C"), parent.entries());
-        assertEquals(List.of("A", "X1", "X2", "B", "Y1", "Y2", "C"), search.entries());
+        Assertions.assertEquals(List.of("A", "X1", "X2", "B", "Y1", "Y2", "C"), parent.entries());
+        Assertions.assertEquals(List.of("A", "X1", "X2", "B", "Y1", "Y2", "C"), search.entries());
     }
 
     @Test
@@ -163,8 +160,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertEquals(List.of("F1", "F1_NEXT", "X", "Y", "A", "B", "C", "D"), parent.entries());
-        assertEquals(List.of("F1", "F1_NEXT", "X", "Y", "A", "B", "C", "D"), search.entries());
+        Assertions.assertEquals(List.of("F1", "F1_NEXT", "X", "Y", "A", "B", "C", "D"), parent.entries());
+        Assertions.assertEquals(List.of("F1", "F1_NEXT", "X", "Y", "A", "B", "C", "D"), search.entries());
     }
 
     @Test
@@ -172,7 +169,7 @@ class CreativeTabOrderingTest {
         ListLane parent = new ListLane(List.of("A"));
         ListLane search = new ListLane(List.of("A"));
 
-        IllegalStateException ex = assertThrows(
+        IllegalStateException ex = Assertions.assertThrows(
             IllegalStateException.class,
             () -> CreativeTabOrdering.applyResolved(
                 "test:missing_tab",
@@ -182,8 +179,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertTrue(ex.getMessage().contains("test:missing_tab"));
-        assertTrue(ex.getMessage().contains("AFTER B relative to NO_SUCH_ITEM"));
+        Assertions.assertTrue(ex.getMessage().contains("test:missing_tab"));
+        Assertions.assertTrue(ex.getMessage().contains("AFTER B relative to NO_SUCH_ITEM"));
     }
 
     @Test
@@ -191,7 +188,7 @@ class CreativeTabOrderingTest {
         ListLane parent = new ListLane(List.of("A"));
         ListLane search = new ListLane(List.of("A"));
 
-        IllegalStateException ex = assertThrows(
+        IllegalStateException ex = Assertions.assertThrows(
             IllegalStateException.class,
             () -> CreativeTabOrdering.applyResolved(
                 "test:cycle_tab",
@@ -204,8 +201,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertTrue(ex.getMessage().contains("AFTER X relative to Y"));
-        assertTrue(ex.getMessage().contains("AFTER Y relative to X"));
+        Assertions.assertTrue(ex.getMessage().contains("AFTER X relative to Y"));
+        Assertions.assertTrue(ex.getMessage().contains("AFTER Y relative to X"));
     }
 
     @Test
@@ -225,8 +222,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertEquals(List.of("F_PARENT", "A", "P_ONLY"), parent.entries());
-        assertEquals(List.of("F_SEARCH", "S_ONLY", "A"), search.entries());
+        Assertions.assertEquals(List.of("F_PARENT", "A", "P_ONLY"), parent.entries());
+        Assertions.assertEquals(List.of("F_SEARCH", "S_ONLY", "A"), search.entries());
     }
 
     @Test
@@ -244,8 +241,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertEquals(List.of("A", "B", "C"), parent.entries());
-        assertEquals(List.of(), search.entries());
+        Assertions.assertEquals(List.of("A", "B", "C"), parent.entries());
+        Assertions.assertEquals(List.of(), search.entries());
     }
 
     @Test
@@ -260,8 +257,8 @@ class CreativeTabOrderingTest {
             List.of(after("A", "B", TabVisibility.PARENT_AND_SEARCH_TABS))
         );
 
-        assertEquals(List.of(), parent.entries());
-        assertEquals(List.of("A", "B"), search.entries());
+        Assertions.assertEquals(List.of(), parent.entries());
+        Assertions.assertEquals(List.of("A", "B"), search.entries());
     }
 
     @Test
@@ -269,7 +266,7 @@ class CreativeTabOrderingTest {
         ListLane parent = new ListLane(List.of("A"));
         ListLane search = new ListLane(List.of());
 
-        assertThrows(
+        Assertions.assertThrows(
             IllegalStateException.class,
             () -> CreativeTabOrdering.applyResolved(
                 "test:tab",
@@ -295,8 +292,8 @@ class CreativeTabOrderingTest {
             )
         );
 
-        assertEquals(List.of("F", "A", "B"), parent.entries());
-        assertEquals(List.of("A", "B", "F"), search.entries());
+        Assertions.assertEquals(List.of("F", "A", "B"), parent.entries());
+        Assertions.assertEquals(List.of("A", "B", "F"), search.entries());
     }
 
     @Test
@@ -304,7 +301,7 @@ class CreativeTabOrderingTest {
         ListLane parent = new ListLane(List.of("A"));
         ListLane search = new ListLane(List.of("A", "B"));
 
-        assertThrows(
+        Assertions.assertThrows(
             IllegalStateException.class,
             () -> CreativeTabOrdering.applyResolved(
                 "test:tab",
@@ -356,14 +353,14 @@ class CreativeTabOrderingTest {
             );
 
             List<String> expectedParent = List.of("F1", "A0", "A1", "A2", "A3", "B0", "B1", "B1_5", "B2", "B3", "C1", "C2");
-            assertEquals(expectedParent, parent.entries());
-            assertEquals(List.of(1, 5, 10), CreativeTabSections.sectionStartIndices(tabId));
+            Assertions.assertEquals(expectedParent, parent.entries());
+            Assertions.assertEquals(List.of(1, 5, 10), CreativeTabSections.sectionStartIndices(tabId));
 
             List<Integer> starts = CreativeTabSections.sectionStartIndices(tabId);
-            assertEquals(List.of("F1"), expectedParent.subList(0, starts.get(0)));
-            assertEquals(List.of("A0", "A1", "A2", "A3"), expectedParent.subList(starts.get(0), starts.get(1)));
-            assertEquals(List.of("B0", "B1", "B1_5", "B2", "B3"), expectedParent.subList(starts.get(1), starts.get(2)));
-            assertEquals(List.of("C1", "C2"), expectedParent.subList(starts.get(2), expectedParent.size()));
+            Assertions.assertEquals(List.of("F1"), expectedParent.subList(0, starts.get(0)));
+            Assertions.assertEquals(List.of("A0", "A1", "A2", "A3"), expectedParent.subList(starts.get(0), starts.get(1)));
+            Assertions.assertEquals(List.of("B0", "B1", "B1_5", "B2", "B3"), expectedParent.subList(starts.get(1), starts.get(2)));
+            Assertions.assertEquals(List.of("C1", "C2"), expectedParent.subList(starts.get(2), expectedParent.size()));
         } finally {
             CreativeTabSections.clearLayoutForTest(tabId);
         }

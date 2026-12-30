@@ -245,7 +245,8 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     private final Table<Pair<String, ResourceKey<? extends Registry<?>>>, GeneratorType<?>, Consumer<?>> datagensByEntry = HashBasedTable.create();
     private final ListMultimap<GeneratorType<?>, @NonnullType NonNullConsumer<?>> datagens = ArrayListMultimap.create();
     private final Multimap<ResourceKey<CreativeModeTab>, Consumer<CreativeModeTabModifier>> creativeModeTabModifiers = ArrayListMultimap.create();
-    private final ListMultimap<ResourceKey<CreativeModeTab>, CreativeTabOrdering.TabPlacement> creativeTabPlacements = ArrayListMultimap.create();
+    private final ListMultimap<ResourceKey<CreativeModeTab>, CreativeTabOrdering.TabPlacement> creativeTabPlacements =
+        ArrayListMultimap.create();
     @Nullable
     private ResourceKey<CreativeModeTab> defaultCreativeModeTab = CreativeModeTabs.SEARCH;
 
@@ -1540,33 +1541,6 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         );
     }
 
-    /**
-     * Release under the MIT License. The full license text is available at <a href="https://opensource.org/license/mit">this</a>
-     *
-     * @author Gugle
-     */
-    protected <P> CreativeTabBuilder<P> creativeTab(P parent, String name, Supplier<ItemLike> icon) {
-        return entry(name, callback -> CreativeTabBuilder.create(this, parent, name, callback, icon));
-    }
-
-    /**
-     * Release under the MIT License. The full license text is available at <a href="https://opensource.org/license/mit">this</a>
-     *
-     * @author Gugle
-     */
-    public CreativeTabBuilder<S> creativeTab(String name, ItemLike icon) {
-        return creativeTab(self(), name, () -> icon);
-    }
-
-    /**
-     * Release under the MIT License. The full license text is available at <a href="https://opensource.org/license/mit">this</a>
-     *
-     * @author Gugle
-     */
-    public CreativeTabBuilder<S> creativeTab(String name, Supplier<ItemLike> icon) {
-        return creativeTab(self(), name, icon);
-    }
-
     /// Creates a [CreativeTabBuilder] and immediately sets the created tab as the default
     /// [CreativeModeTab] for subsequent item registrations.
     ///
@@ -1601,6 +1575,33 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     /// @return A [CreativeTabBuilder] for configuring the tab
     public CreativeTabBuilder<S> defaultCreativeTab(String name, Supplier<ItemLike> icon) {
         return this.defaultCreativeTab(this.self(), name, icon);
+    }
+
+    /**
+     * Release under the MIT License. The full license text is available at <a href="https://opensource.org/license/mit">this</a>
+     *
+     * @author Gugle
+     */
+    protected <P> CreativeTabBuilder<P> creativeTab(P parent, String name, Supplier<ItemLike> icon) {
+        return entry(name, callback -> CreativeTabBuilder.create(this, parent, name, callback, icon));
+    }
+
+    /**
+     * Release under the MIT License. The full license text is available at <a href="https://opensource.org/license/mit">this</a>
+     *
+     * @author Gugle
+     */
+    public CreativeTabBuilder<S> creativeTab(String name, ItemLike icon) {
+        return creativeTab(self(), name, () -> icon);
+    }
+
+    /**
+     * Release under the MIT License. The full license text is available at <a href="https://opensource.org/license/mit">this</a>
+     *
+     * @author Gugle
+     */
+    public CreativeTabBuilder<S> creativeTab(String name, Supplier<ItemLike> icon) {
+        return creativeTab(self(), name, icon);
     }
 
     // Attachment Type
