@@ -37,6 +37,12 @@ public record SdfTextRenderState(
     @Nullable ScreenRectangle scissorArea
 ) implements LibGuiElementRenderState {
     @Override
+    public boolean canBatchWith(LibGuiElementRenderState other) {
+        // 顶点包含位置、UV 与颜色，TextureSetup 覆盖图集纹理与采样器。
+        return other instanceof SdfTextRenderState;
+    }
+
+    @Override
     public RenderPipeline pipeline() {
         return ALFPipelines.SDF_TEXT;
     }
@@ -103,8 +109,8 @@ public record SdfTextRenderState(
 
         float minX = Float.MAX_VALUE;
         float minY = Float.MAX_VALUE;
-        float maxX = Float.MIN_VALUE;
-        float maxY = Float.MIN_VALUE;
+        float maxX = -Float.MAX_VALUE;
+        float maxY = -Float.MAX_VALUE;
 
         for (SdfTextLayout.GlyphQuad quad : this.glyphs) {
             minX = Math.min(minX, quad.x0());

@@ -10,6 +10,12 @@ import java.util.Map;
 import javax.annotation.Nullable;
 
 public interface LibGuiElementRenderState extends GuiElementRenderState {
+    /// 判定两个渲染状态是否允许合并至同一次绘制调用。
+    /// 双方均须返回 `true`，且绑定资源可互换，因为合批后仅会执行最后一个状态的绘制钩子；GUI 渲染器仍会校验管线、纹理设置与裁剪区域。
+    default boolean canBatchWith(LibGuiElementRenderState other) {
+        return false;
+    }
+
     default Map<String, GpuBufferSlice> bufferSlices() {
         return Map.of();
     }
