@@ -34,7 +34,7 @@ class CreativeTabSectionsTest {
 
     private static List<String> placedOrder(ArrangedResult<String> result) {
         return result.placedSections().stream()
-            .map(placed -> placed.section().id().getPath())
+            .map(placed -> placed.section().bannerTexture().getPath())
             .toList();
     }
 
@@ -142,7 +142,7 @@ class CreativeTabSectionsTest {
             Assertions.assertEquals(List.of(secA, secB, secExtra), CreativeTabSections.sectionOrderForTest(tabId));
             Assertions.assertEquals(List.of(2, 4, 6), CreativeTabSections.sectionStartIndices(tabId));
 
-            ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(tabId, items, Function.identity(), EMPTY);
+            ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(tabId, items, list -> list, EMPTY);
             Assertions.assertEquals(List.of("a", "b", "extra"), placedOrder(arranged));
             Assertions.assertEquals(9, arranged.placedSections().get(0).itemIndex());
             Assertions.assertEquals(List.of("U1", "U2"), arranged.items().subList(0, 2));
@@ -207,7 +207,7 @@ class CreativeTabSectionsTest {
                 ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(
                     tabId,
                     parent.entries(),
-                    Function.identity(),
+                    list -> list,
                     EMPTY
                 );
                 Assertions.assertEquals(List.of("materials", "storage", "tools"), placedOrder(arranged), "run " + run);
@@ -269,7 +269,7 @@ class CreativeTabSectionsTest {
                 items::size
             );
 
-            ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(tabId, items, Function.identity(), EMPTY);
+            ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(tabId, items, list -> list, EMPTY);
             Assertions.assertEquals(List.of("a", "b", "c", "extra"), placedOrder(arranged));
             Assertions.assertEquals("U1", arranged.items().getFirst());
             Assertions.assertEquals(9, arranged.placedSections().getFirst().itemIndex());
@@ -333,7 +333,7 @@ class CreativeTabSectionsTest {
             ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(
                 tabId,
                 enabledDisplayItems,
-                Function.identity(),
+                list -> list,
                 EMPTY
             );
             Assertions.assertEquals(List.of("a", "b"), placedOrder(arranged));
@@ -403,7 +403,7 @@ class CreativeTabSectionsTest {
 
             Assertions.assertEquals(List.of("A1"), items);
             Assertions.assertFalse(CreativeTabSections.hasSections(tabId));
-            ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(tabId, items, Function.identity(), EMPTY);
+            ArrangedResult<String> arranged = CreativeTabSections.arrangeForTest(tabId, items, list -> list, EMPTY);
             Assertions.assertEquals(List.of("A1"), arranged.items());
             Assertions.assertTrue(arranged.placedSections().isEmpty());
         } finally {
