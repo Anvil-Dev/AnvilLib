@@ -175,21 +175,15 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         return tab(tab, ($, m) -> modifier.accept(m));
     }
 
-    /**
-     * Sets a tab modifier for the given tab which can be used to define custom logic for how the item stack is created and/or added to the tab.
-     *
-     * <p>
-     * CreativeModeTab registration is delegated off until the item has been finalized and registered to the {@link net.minecraft.core.registries.BuiltInRegistries#ITEM Item registry}.<br>
-     * This means you can call this method as many times as you like during the build process with no added side effects.
-     * <p>
-     * Calling this method with different {@link ResourceKey tab keys} will add the modifier to all the specified tabs.
-     * <p>
-     * Calling this method multiple times with the same {@link ResourceKey tab key} will replace any existing modifier for that tab.
-     *
-     * @param tab      A {@link ResourceKey} representing the {@link CreativeModeTab} to use the modifier for
-     * @param modifier A {@link NonNullBiConsumer consumer} accepting a context object and {@link CreativeModeTabModifier} used to update the tab
-     * @return This builder
-     */
+    /// Sets a tab modifier for the given tab to customize how item stacks are created and added to the tab.
+    ///
+    /// Registration is deferred until the item is finalized and registered in [net.minecraft.core.registries.BuiltInRegistries#ITEM].
+    /// Calling this method with different tab keys adds modifiers for all specified tabs; calling it multiple times
+    /// with the same key replaces the existing modifier while preserving any section configured for that tab.
+    ///
+    /// @param tab      The [CreativeModeTab] key to configure the modifier for
+    /// @param modifier The consumer receiving the context object and [CreativeModeTabModifier]
+    /// @return This builder
     public B tab(
         ResourceKey<CreativeModeTab> tab,
         NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
