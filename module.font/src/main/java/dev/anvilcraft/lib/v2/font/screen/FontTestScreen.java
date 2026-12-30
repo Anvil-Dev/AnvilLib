@@ -1,15 +1,16 @@
 package dev.anvilcraft.lib.v2.font.screen;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.anvilcraft.lib.v2.font.AnvilLibFont;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.LogicalFont;
-import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
+import dev.anvilcraft.lib.v2.font.sdf.SdfGuiFont;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.ApiStatus;
-import com.mojang.blaze3d.vertex.PoseStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -95,14 +96,34 @@ public class FontTestScreen extends Screen {
     private static final FontSpec TERMINAL_FONT = LogicalFont.MONOSPACED.at(FontSpec.PLAIN, 1);
 
     protected final Screen lastScreen;
-    private final FontSpec sampleFont = AnvilLibFont.getSelectedFontSpec();
+    private final List<FontSpec> sampleFontChain;
+    private final Font sampleGuiFont;
+    private final Font terminalGuiFont;
     private final List<TextBlock> blocks = new ArrayList<>();
     private int contentWidth;
     private int contentHeight;
 
+    /**
+     * 使用当前全局配置字体链创建文字渲染测试界面。
+     *
+     * @param parent 返回时的上一级界面
+     */
     public FontTestScreen(final Screen parent) {
+        this(parent, AnvilLibFont.getSelectedFontSpecs());
+    }
+
+    /**
+     * 使用指定字体回退链创建文字渲染测试界面。
+     *
+     * @param parent          返回时的上一级界面
+     * @param sampleFontChain 用于预览的字体回退链；为空时回退至当前全局配置
+     */
+    public FontTestScreen(final Screen parent, final List<FontSpec> sampleFontChain) {
         super(Component.literal("Font Test"));
         this.lastScreen = parent;
+        this.sampleFontChain = sampleFontChain.isEmpty() ? AnvilLibFont.getSelectedFontSpecs() : List.copyOf(sampleFontChain);
+        this.sampleGuiFont = SdfGuiFont.create(() -> this.sampleFontChain);
+        this.terminalGuiFont = SdfGuiFont.create(() -> List.of(TERMINAL_FONT));
     }
 
     private static Component starshipPrompt(String branch, String status) {
@@ -135,25 +156,25 @@ public class FontTestScreen extends Screen {
         for (int i = 0; i < HEADING_SCALES.length; i++) {
             float scale = HEADING_SCALES[i];
             int labelY = y + Math.round(this.font.lineHeight * (scale - 1) / 2);
-            this.addBlock(TERMINAL_FONT, List.of("H" + (i + 1)), 0, labelY, 1f, 0xFFB3BDCE);
-            y = this.addBlock(this.sampleFont, WINDOWS, 16, y, scale, 0xFFFFFFFF) + 7;
+            this.addBlock(this.terminalGuiFont, List.of("H" + (i + 1)), 0, labelY, 1f, 0xFFB3BDCE);
+            y = this.addBlock(this.sampleGuiFont, WINDOWS, 16, y, scale, 0xFFFFFFFF) + 7;
         }
-        y = this.addBlock(this.sampleFont, List.of("家是本"), 0, y + 18, HEADING_SCALES[0], 0xFFFFFFFF);
-        y = this.addBlock(this.sampleFont, ARTICLE, 0, y + 6, 1f, 0xFFFFFFFF);
-        this.addBlock(this.sampleFont, WINDOWS_INSIDER, 0, y + 12, 1.25f, 0xFFFFFFFF);
-        this.addStyledBlock(TERMINAL_FONT, POWERSHELL, this.contentWidth + COLUMN_GAP, 0, 1.25f, 0xFFFFFFFF);
-        this.addBlock(this.sampleFont, LYRICS, this.contentWidth + COLUMN_GAP, 0, 1f, 0xFFFFFFFF);
+        y = this.addBlock(this.sampleGuiFont, List.of("家是本"), 0, y + 18, HEADING_SCALES[0], 0xFFFFFFFF);
+        y = this.addBlock(this.sampleGuiFont, ARTICLE, 0, y + 6, 1f, 0xFFFFFFFF);
+        this.addBlock(this.sampleGuiFont, WINDOWS_INSIDER, 0, y + 12, 1.25f, 0xFFFFFFFF);
+        this.addStyledBlock(this.terminalGuiFont, POWERSHELL, this.contentWidth + COLUMN_GAP, 0, 1.25f, 0xFFFFFFFF);
+        this.addBlock(this.sampleGuiFont, LYRICS, this.contentWidth + COLUMN_GAP, 0, 1f, 0xFFFFFFFF);
     }
 
-    private int addBlock(FontSpec font, List<String> lines, int x, int y, float scale, int color) {
+    private int addBlock(Font font, List<String> lines, int x, int y, float scale, int color) {
         return this.addStyledBlock(font, lines.stream().<Component>map(Component::literal).toList(), x, y, scale, color);
     }
 
-    private int addStyledBlock(FontSpec font, List<Component> lines, int x, int y, float scale, int color) {
-        SdfGlyphAtlas atlas = SdfGlyphAtlas.forFont(font).join();
-        float glyphScale = this.font.lineHeight / (float) atlas.metrics().height();
+    private int addStyledBlock(Font font, List<Component> lines, int x, int y, float scale, int color) {
         float width = 0;
-        for (Component line : lines) width = Math.max(width, atlas.textAdvance(line.getString()) * glyphScale);
+        for (Component line : lines) {
+            width = Math.max(width, font.width(line));
+        }
         int step = this.font.lineHeight + 2;
         int bottom = y + Math.round(lines.size() * step * scale);
         this.contentWidth = Math.max(this.contentWidth, x + (int) Math.ceil(width * scale));
@@ -186,7 +207,7 @@ public class FontTestScreen extends Screen {
         }
     }
 
-    private record TextBlock(FontSpec font, List<Component> lines, int x, int y, float scale, int step, int color) {
+    private record TextBlock(Font font, List<Component> lines, int x, int y, float scale, int step, int color) {
         void draw(GuiGraphics graphics) {
             PoseStack pose = graphics.pose();
             pose.pushPose();
@@ -194,7 +215,7 @@ public class FontTestScreen extends Screen {
                 pose.translate(this.x, this.y, 0);
                 pose.scale(this.scale, this.scale, 1f);
                 for (int i = 0; i < this.lines.size(); i++) {
-                    graphics.anvillib$text(this.font, this.lines.get(i), 0, i * this.step, this.color);
+                    graphics.drawString(this.font, this.lines.get(i), 0, i * this.step, this.color, false);
                 }
             } finally {
                 pose.popPose();
