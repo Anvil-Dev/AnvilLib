@@ -12,36 +12,71 @@
 
 package dev.anvilcraft.lib.v2.registrum;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Map.Entry;
-import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Predicate;
-import java.util.function.Supplier;
-import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
-
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
-
+import com.google.common.base.Preconditions;
+import com.google.common.collect.ArrayListMultimap;
+import com.google.common.collect.HashBasedTable;
+import com.google.common.collect.HashMultimap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Multimap;
 import com.google.common.collect.Table;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
+import dev.anvilcraft.lib.v2.registrum.builders.BlockBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder.BlockEntityFactory;
+import dev.anvilcraft.lib.v2.registrum.builders.Builder;
+import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
+import dev.anvilcraft.lib.v2.registrum.builders.ConditionBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.CreativeTabBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.EntityBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.FluidBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.GameEventBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.ItemBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.ForgeMenuFactory;
+import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.MenuFactory;
+import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.ScreenFactory;
+import dev.anvilcraft.lib.v2.registrum.builders.MobEffectBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.NoConfigBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.SelfBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.data.AttachmentBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.data.DataComponentBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.modifier.BiomeModifierBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.modifier.GlobalLootModifierBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.modifier.StructureModifierBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.recipe.RecipeSerializerBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.recipe.RecipeTypeBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.self.PotionBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.self.SoundEventBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.villager.PoiTypeBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.villager.VillagerProfessionBuilder;
+import dev.anvilcraft.lib.v2.registrum.builders.villager.VillagerTypeBuilder;
 import dev.anvilcraft.lib.v2.registrum.providers.DataProviderInitializer;
 import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumDataProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumLangProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumProvider;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeModeTabModifier;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabOrdering;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSections;
+import dev.anvilcraft.lib.v2.registrum.util.DebugMarkers;
+import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
+import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.RecipeEntry;
+import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullBiFunction;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
+import dev.anvilcraft.lib.v2.util.nullness.NonNullUnaryOperator;
+import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
+import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.Setter;
+import lombok.Value;
+import lombok.extern.log4j.Log4j2;
 import net.minecraft.Util;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
@@ -95,59 +130,23 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.message.Message;
 
-import com.google.common.base.Preconditions;
-import com.google.common.collect.ArrayListMultimap;
-import com.google.common.collect.HashBasedTable;
-import com.google.common.collect.HashMultimap;
-import com.google.common.collect.ListMultimap;
-import dev.anvilcraft.lib.v2.registrum.builders.BlockBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder.BlockEntityFactory;
-import dev.anvilcraft.lib.v2.registrum.builders.Builder;
-import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
-import dev.anvilcraft.lib.v2.registrum.builders.ConditionBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.CreativeTabBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.EntityBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.FluidBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.GameEventBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.ItemBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.ForgeMenuFactory;
-import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.MenuFactory;
-import dev.anvilcraft.lib.v2.registrum.builders.MenuBuilder.ScreenFactory;
-import dev.anvilcraft.lib.v2.registrum.builders.MobEffectBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.NoConfigBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.SelfBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.data.AttachmentBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.data.DataComponentBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.modifier.BiomeModifierBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.modifier.GlobalLootModifierBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.modifier.StructureModifierBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.recipe.RecipeSerializerBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.recipe.RecipeTypeBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.self.PotionBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.self.SoundEventBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.villager.PoiTypeBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.villager.VillagerProfessionBuilder;
-import dev.anvilcraft.lib.v2.registrum.builders.villager.VillagerTypeBuilder;
-import dev.anvilcraft.lib.v2.registrum.util.CreativeModeTabModifier;
-import dev.anvilcraft.lib.v2.registrum.util.CreativeTabOrdering;
-import dev.anvilcraft.lib.v2.registrum.util.DebugMarkers;
-import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
-import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
-import dev.anvilcraft.lib.v2.registrum.util.entry.RecipeEntry;
-import dev.anvilcraft.lib.v2.registrum.util.entry.RegistryEntry;
-import dev.anvilcraft.lib.v2.util.nullness.NonNullBiFunction;
-import dev.anvilcraft.lib.v2.util.nullness.NonNullConsumer;
-import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
-import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
-import dev.anvilcraft.lib.v2.util.nullness.NonNullUnaryOperator;
-import dev.anvilcraft.lib.v2.util.nullness.NonnullType;
-
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.Value;
-import lombok.extern.log4j.Log4j2;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * Manages all registrations and data generators for a mod.
@@ -225,11 +224,14 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
 
     private final Table<Pair<String, ResourceKey<? extends Registry<?>>>, ProviderType<?>, Consumer<? extends RegistrumProvider>> datagensByEntry = HashBasedTable.create();
     private final ListMultimap<ProviderType<?>, @NonnullType NonNullConsumer<? extends RegistrumProvider>> datagens = ArrayListMultimap.create();
-    private final Multimap<ResourceKey<CreativeModeTab>, Consumer<CreativeModeTabModifier>> creativeModeTabModifiers = ArrayListMultimap.create();
+    private final ListMultimap<ResourceKey<CreativeModeTab>,
+        CreativeTabSections.SectionedModifier<CreativeModeTabModifier>> creativeModeTabModifiers = ArrayListMultimap.create();
     private final ListMultimap<ResourceKey<CreativeModeTab>, CreativeTabOrdering.TabPlacement> creativeTabPlacements =
         ArrayListMultimap.create();
     @Nullable
     private ResourceKey<CreativeModeTab> defaultCreativeModeTab = CreativeModeTabs.SEARCH;
+    @Nullable
+    private CreativeTabSection defaultCreativeTabSection;
 
     private final NonNullSupplier<Boolean> doDatagen = NonNullSupplier.lazy(DatagenModLoader::isRunningDataGen);
 
@@ -420,11 +422,31 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      *            The event
      */
     protected void onBuildCreativeModeTabContents(BuildCreativeModeTabContentsEvent event) {
+        ResourceKey<CreativeModeTab> tabKey = event.getTabKey();
+        List<CreativeTabSections.SectionedModifier<CreativeModeTabModifier>> modifiers = this.creativeModeTabModifiers.get(tabKey);
+        if (modifiers.isEmpty()) {
+            return;
+        }
         var modifier = new CreativeModeTabModifier(event::getFlags, event::hasPermissions, event::accept, event::getParameters);
+        CreativeTabSections.populate(
+            tabKey.location(),
+            event,
+            event.getTab().getType() == CreativeModeTab.Type.CATEGORY,
+            CreativeTabSections.declaredSections(tabKey.location()),
+            modifiers,
+            modifier,
+            () -> countEnabledParentEntries(event)
+        );
+    }
 
-        creativeModeTabModifiers.forEach((key, value) -> {
-            if(event.getTabKey().equals(key)) value.accept(modifier);
-        });
+    private static int countEnabledParentEntries(BuildCreativeModeTabContentsEvent event) {
+        int count = 0;
+        for (ItemStack stack : event.getParentEntries()) {
+            if (stack.isItemEnabled(event.getFlags())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
@@ -874,35 +896,129 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     }
 
     /**
-     * Set the default CreativeModeTab to be passed onto future builders.
+     * Get the current default {@link CreativeTabSection} automatically applied to future item builders
+     * targeting the default creative tab, or {@code null} if no default section is active.
      *
-     * <p>This special case method should be used if your creative tab instance was not created by Registrum,
-     * otherwise use {@link #defaultCreativeTab()}.
+     * @return The current default {@link CreativeTabSection}, or {@code null}
+     */
+    @Nullable
+    public CreativeTabSection getDefaultCreativeTabSection() {
+        return this.defaultCreativeTabSection;
+    }
+
+    private void setDefaultCreativeModeTab(@Nullable ResourceKey<CreativeModeTab> creativeModeTab) {
+        if (!Objects.equals(this.defaultCreativeModeTab, creativeModeTab)) {
+            this.defaultCreativeModeTab = creativeModeTab;
+            this.defaultCreativeTabSection = null;
+        }
+    }
+
+    /**
+     * Sets the default {@link CreativeModeTab} to be passed onto future builders.
      *
-     * @param creativeModeTab The new default CreativeModeTab type
+     * <p>
+     * Switching to a different tab clears any active {@link #defaultCreativeTabSection(CreativeTabSection)}.
+     *
+     * <p>
+     * Use this method if the tab instance was not created by Registrum; otherwise use {@link #defaultCreativeTab()}.
+     *
+     * @param creativeModeTab The new default {@link CreativeModeTab} key
      * @return This {@link AbstractRegistrum} instance
      */
     public S defaultCreativeTab(@Nullable ResourceKey<CreativeModeTab> creativeModeTab) {
-        this.defaultCreativeModeTab = creativeModeTab;
+        this.setDefaultCreativeModeTab(creativeModeTab);
         return this.self();
     }
 
     /**
-     * Registers a new modifier callback to be used to modify the given CreativeModeTab.
+     * Sets the default {@link CreativeTabSection} automatically applied to subsequent item builders
+     * (including block items and fluid buckets) registered while a default creative tab is active.
+     *
+     * @param section The default {@link CreativeTabSection}, or {@code null} to clear
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S defaultCreativeTabSection(@Nullable CreativeTabSection section) {
+        this.defaultCreativeTabSection = section;
+        return this.self();
+    }
+
+    /**
+     * Declares the display order of {@link CreativeTabSection}s for the given creative tab.
      *
      * <p>
-     * Registers a new callback to be invoked during the {@link BuildCreativeModeTabContentsEvent} event and
-     * used to modify what items are displayed on the given {@link CreativeModeTab}.
+     * Duplicate sections are ignored while preserving first-seen declaration order.
+     * Any section referenced by items that is not declared here is appended after declared sections
+     * in registration order, and empty sections are automatically omitted.
+     *
+     * @param creativeModeTab The {@link CreativeModeTab} key to configure section ordering for
+     * @param sections        The ordered {@link CreativeTabSection}s
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S addCreativeTabSections(
+        ResourceKey<CreativeModeTab> creativeModeTab,
+        CreativeTabSection... sections
+    ) {
+        Objects.requireNonNull(sections, "sections");
+        return this.addCreativeTabSections(creativeModeTab, List.of(sections));
+    }
+
+    /**
+     * Declares the display order of {@link CreativeTabSection}s for the given creative tab.
+     *
      * <p>
-     * Calling this method multiple times will add additional callbacks.
+     * Duplicate sections are ignored while preserving first-seen declaration order.
+     * Any section referenced by items that is not declared here is appended after declared sections
+     * in registration order, and empty sections are automatically omitted.
+     *
+     * @param creativeModeTab The {@link CreativeModeTab} key to configure section ordering for
+     * @param sections        The ordered {@link CreativeTabSection}s
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S addCreativeTabSections(
+        ResourceKey<CreativeModeTab> creativeModeTab,
+        Collection<CreativeTabSection> sections
+    ) {
+        Objects.requireNonNull(creativeModeTab, "creativeModeTab");
+        Objects.requireNonNull(sections, "sections");
+        CreativeTabSections.registerDeclaredSections(creativeModeTab.location(), sections);
+        return this.self();
+    }
+
+    /**
+     * Registers a modifier callback invoked during {@link BuildCreativeModeTabContentsEvent} for the given {@link CreativeModeTab}.
+     *
+     * <p>
+     * Calling this method multiple times appends additional callbacks.
      *
      * @param creativeModeTab The {@link CreativeModeTab} to register this callback for
-     * @param modifier The modifier callback to be registered
+     * @param modifier        The modifier callback to be registered
      * @return This {@link AbstractRegistrum} instance
      */
     public S modifyCreativeModeTab(ResourceKey<CreativeModeTab> creativeModeTab, Consumer<CreativeModeTabModifier> modifier) {
-        creativeModeTabModifiers.put(creativeModeTab, modifier);
-        return self();
+        return this.modifyCreativeModeTab(creativeModeTab, null, modifier);
+    }
+
+    /**
+     * Registers a modifier callback for the given {@link CreativeModeTab}, optionally grouped under a {@link CreativeTabSection}.
+     *
+     * <p>
+     * When {@code section} is non-null, entries accepted by {@code modifier} are grouped with other entries sharing
+     * the same section and rendered under its banner in {@link CreativeModeTab.Type#CATEGORY} tabs.
+     *
+     * @param creativeModeTab The {@link CreativeModeTab} to register this callback for
+     * @param section         The target {@link CreativeTabSection}, or {@code null} for unsectioned entries
+     * @param modifier        The modifier callback to be registered
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S modifyCreativeModeTab(
+        ResourceKey<CreativeModeTab> creativeModeTab,
+        @Nullable CreativeTabSection section,
+        Consumer<CreativeModeTabModifier> modifier
+    ) {
+        Objects.requireNonNull(creativeModeTab, "creativeModeTab");
+        Objects.requireNonNull(modifier, "modifier");
+        this.creativeModeTabModifiers.put(creativeModeTab, new CreativeTabSections.SectionedModifier<>(section, modifier));
+        return this.self();
     }
 
     /**
@@ -1176,7 +1292,15 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
 
     public <T extends Item, P> ItemBuilder<T, P> item(P parent, String name, NonNullFunction<Item.Properties, T> factory) {
         return entry(name, callback -> ItemBuilder.create(this, parent, name, callback, factory)
-                .transform(builder -> this.defaultCreativeModeTab == null ? builder : builder.tab(this.defaultCreativeModeTab)));
+                .transform(builder -> {
+                    if (this.defaultCreativeModeTab == null) {
+                        return builder;
+                    }
+                    if (this.defaultCreativeTabSection != null) {
+                        return builder.tabSection(this.defaultCreativeModeTab, this.defaultCreativeTabSection);
+                    }
+                    return builder.tab(this.defaultCreativeModeTab);
+                }));
     }
 
     // Blocks
@@ -1456,7 +1580,10 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     }
 
     public <P> NoConfigBuilder<CreativeModeTab, CreativeModeTab, P> defaultCreativeTab(P parent, String name, Consumer<CreativeModeTab.Builder> config) {
-        this.defaultCreativeModeTab = ResourceKey.create(Registries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(this.modid, name));
+        this.setDefaultCreativeModeTab(ResourceKey.create(
+            Registries.CREATIVE_MODE_TAB,
+            ResourceLocation.fromNamespaceAndPath(this.modid, name)
+        ));
         return this.generic(parent, name, Registries.CREATIVE_MODE_TAB, () -> {
             var builder = CreativeModeTab.builder()
                     .icon(() -> getAll(Registries.ITEM).stream().findFirst().map(ItemEntry::cast).map(ItemEntry::asStack).orElse(new ItemStack(Items.AIR)))
@@ -1477,10 +1604,10 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      * @return A {@link CreativeTabBuilder} for configuring the tab
      */
     protected <P> CreativeTabBuilder<P> defaultCreativeTab(P parent, String name, Supplier<ItemLike> icon) {
-        this.defaultCreativeModeTab = ResourceKey.create(
+        this.setDefaultCreativeModeTab(ResourceKey.create(
             Registries.CREATIVE_MODE_TAB,
             ResourceLocation.fromNamespaceAndPath(this.modid, name)
-        );
+        ));
         return this.creativeTab(parent, name, icon);
     }
 
