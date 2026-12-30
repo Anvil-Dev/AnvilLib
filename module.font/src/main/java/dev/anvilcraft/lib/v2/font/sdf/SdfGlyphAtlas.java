@@ -1,11 +1,18 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import com.google.common.base.Suppliers;
+import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
+import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
+import dev.anvilcraft.lib.v2.font.sdf.source.FontFileCache;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.sdf.source.LogicalGlyphSource;
+import dev.anvilcraft.lib.v2.font.sdf.source.MissingGlyph;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
-import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSource;
+import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import it.unimi.dsi.fastutil.HashCommon;
 import it.unimi.dsi.fastutil.ints.Int2FloatMap;
 import it.unimi.dsi.fastutil.ints.Int2FloatMaps;
@@ -13,50 +20,44 @@ import it.unimi.dsi.fastutil.ints.Int2FloatOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
-import it.unimi.dsi.fastutil.ints.IntSet;
-import it.unimi.dsi.fastutil.ints.IntSets;
 import lombok.extern.slf4j.Slf4j;
+import net.minecraft.client.Minecraft;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.AWTError;
 import java.awt.Font;
-import java.awt.font.FontRenderContext;
-import java.awt.font.TextAttribute;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
-/**
- * Multi-page on-demand SDF glyph atlas.
- * <p>
- * Metrics become available independently of rasterization. Glyphs are generated
- * on demand and packed into fixed-size 1024×1024 pages on background workers.
- */
+/// 按需构建的多页 SDF 字形图集。
+///
+/// 后台线程与度量计算解耦并光栅化字形；仅当字形被实际请求绘制时，才从 CPU 光栅缓存写入共享的 1024×1024 图集页。
 @ApiStatus.Internal
 @Slf4j
 public final class SdfGlyphAtlas {
+    private static final int MAX_GLYPH_WORKERS = 8;
+    public static final int GLYPH_WORKERS = Math.clamp(
+        Runtime.getRuntime().availableProcessors() / 2, 1, MAX_GLYPH_WORKERS
+    );
     static final int PAGE_SIZE = 1024;
     private static final int INSET = 2;
-    private static final int ATLAS_FONT_SIZE = 64;
     private static final int FIRST_CHAR = 32;
     private static final int LAST_CHAR = 126;
-    private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
-    private static final Map<TextAttribute, Integer> KERNING_ATTRIBUTES = Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON);
 
     private static final Map<AtlasKey, CompletableFuture<SdfGlyphAtlas>> CACHE = new ConcurrentHashMap<>();
+    private static final SharedGlyphStorage STORAGE = new SharedGlyphStorage();
     private static final AtomicLong NEXT_ID = new AtomicLong();
 
     // Metrics must never queue behind CPU-heavy glyph jobs: callers may join their future.
@@ -65,77 +66,116 @@ public final class SdfGlyphAtlas {
     );
 
     private static final ExecutorService GLYPH_EXECUTOR = Executors.newFixedThreadPool(
-        Math.clamp(Runtime.getRuntime().availableProcessors() / 2, 1, 8),
+        GLYPH_WORKERS,
         Thread.ofPlatform().daemon().name("AnvilLib-SDF-Glyph-", 0).factory()
     );
 
     private final String key;
-    private final Font font;
-    private final Font kernedFont;
+    private final FontSpec font;
+    private final Map<Integer, ITextShaper> shapers = new ConcurrentHashMap<>();
     private final List<IGlyphSource> glyphSources;
     private final SdfFontMetrics metrics;
     private final GlyphCell cell;
+    private final SharedGlyphStorage storage;
 
     private final List<SdfGlyphPage> pages = new CopyOnWriteArrayList<>();
     private final CacheStripe[] stripes = new CacheStripe[1 << CacheStripe.BITS];
-    private final ConcurrentLinkedQueue<Integer> glyphQueue = new ConcurrentLinkedQueue<>();
-    private final AtomicBoolean workerScheduled = new AtomicBoolean();
-    private byte @Nullable [] missingGlyphPixels;
+    private final Supplier<SdfGlyphRasterizeResult> missingGlyph;
 
-    private SdfGlyphAtlas(AtlasKey request) {
+    /// 使用 AWT 字体创建图集实例。
+    ///
+    /// @deprecated 请改用接收 [FontSpec] 的构造器。
+    @Deprecated(forRemoval = true)
+    SdfGlyphAtlas(Font font, List<? extends IGlyphSourceFactory> factories, SharedGlyphStorage storage) {
+        this(FontSpec.fromAwt(font), factories, storage);
+    }
+
+    SdfGlyphAtlas(FontSpec font, List<? extends IGlyphSourceFactory> factories, SharedGlyphStorage storage) {
+        this(font, factories, FontDiscoveryRegistry.discoveries(), storage);
+    }
+
+    private SdfGlyphAtlas(
+        FontSpec font, List<? extends IGlyphSourceFactory> factories, List<IFontDiscovery> discoveries, SharedGlyphStorage storage
+    ) {
         Arrays.setAll(this.stripes, _ -> new CacheStripe());
-        this.font = request.font();
-        this.kernedFont = this.font.deriveFont(KERNING_ATTRIBUTES);
-        // Layouts and GPU pages must not alias another factory order for the same font.
-        this.key = this.font.getFontName(Locale.ENGLISH) + "." + this.font.getStyle() + "." + this.font.getSize()
+        this.storage = storage;
+        this.font = font;
+        // Layouts remain specific to the font and factory order even when pages are shared.
+        this.key = font.name() + "." + font.style() + "." + Math.round(font.size())
             + "." + NEXT_ID.getAndIncrement();
+        FontFileCache files = new FontFileCache();
         List<IGlyphSource> sources = new ArrayList<>();
         SdfFontMetrics resolvedMetrics = null;
-        for (IGlyphSourceFactory factory : request.factories()) {
+        for (IGlyphSourceFactory factory : factories) {
             try {
-                IGlyphSource source = factory.create(this.font);
+                IGlyphSource source = factory.create(font, discoveries, files);
                 if (source == null) {
                     continue;
                 }
                 if (resolvedMetrics == null) {
                     SdfFontMetrics candidateMetrics = source.metrics();
                     if (candidateMetrics == null) {
-                        log.warn("Glyph source {} returned null metrics for {}", factory, this.font.getPSName());
+                        log.warn("Glyph source {} returned null metrics for {}", factory, this.font.name());
                         continue;
                     }
                     resolvedMetrics = candidateMetrics;
                 }
-                sources.add(source);
+                // Cache the actual face index so a fallback glyph only allocates one coverage mask.
+                if (source instanceof LogicalGlyphSource logical) {
+                    sources.add(logical.primary());
+                    if (logical.fallback() != null) {
+                        sources.add(logical.fallback());
+                    }
+                } else {
+                    sources.add(source);
+                }
             } catch (RuntimeException | LinkageError | AWTError e) {
-                log.warn("Failed to initialize glyph source {} for {}", factory, this.font.getPSName(), e);
+                log.warn("Failed to initialize glyph source {} for {}", factory, this.font.name(), e);
             }
         }
         this.glyphSources = List.copyOf(sources);
         this.metrics = resolvedMetrics != null
             ? resolvedMetrics
-            : new SdfFontMetrics(this.font.getSize(), 0, 0, this.font.getSize());
+            : new SdfFontMetrics(Math.round(font.size()), 0, 0, Math.round(font.size()));
 
         int size = Math.max(24, this.metrics.ascent() + this.metrics.descent() + 2 * INSET);
         int padding = Math.max(4, size / 6);
         this.cell = new GlyphCell(size, padding, INSET, this.metrics.ascent() + INSET);
+        this.missingGlyph = Suppliers.memoize(
+            () -> MissingGlyph.render(this.glyphSources, this.cell, this.metrics.missingAdvance())
+        );
         log.debug("SdfGlyphAtlas key={} cellSize={} metrics={}", this.key, size, this.metrics);
     }
 
     // ── Public API ──────────────────────────────────────────────
 
-    /**
-     * Prepare font metrics on a background thread. Completion does not wait for
-     * any glyph rasterization or GPU upload.
-     */
+    /// 在后台线程准备字体度量；完成时不等待字形光栅化或 GPU 上传。
+    ///
+    /// @deprecated 请改用 [SdfGlyphAtlas#forFont(FontSpec)]。
+    @Deprecated(forRemoval = true)
     public static CompletableFuture<SdfGlyphAtlas> getOrCreate(@Nullable Font font) {
         return getOrCreate(font, GlyphSourceRegistry.factories());
     }
 
+    /// 按指定工厂顺序在后台线程准备字体度量。
+    ///
+    /// @deprecated 请改用 [SdfGlyphAtlas#forFont(FontSpec, List)]。
+    @Deprecated(forRemoval = true)
     public static CompletableFuture<SdfGlyphAtlas> getOrCreate(
         @Nullable Font font,
         List<? extends IGlyphSourceFactory> factories
     ) {
-        return getOrCreate(new AtlasKey(resolveFont(font), List.copyOf(factories)));
+        return forFont(FontSpec.fromNullableAwt(font), factories);
+    }
+
+    /// 按默认工厂顺序在后台线程获取或创建指定字体规格的图集。
+    public static CompletableFuture<SdfGlyphAtlas> forFont(FontSpec font) {
+        return forFont(font, GlyphSourceRegistry.factories());
+    }
+
+    /// 按指定工厂顺序在后台线程获取或创建指定字体规格的图集。
+    public static CompletableFuture<SdfGlyphAtlas> forFont(FontSpec font, List<? extends IGlyphSourceFactory> factories) {
+        return getOrCreate(new AtlasKey(resolveFont(font), List.copyOf(factories), FontDiscoveryRegistry.discoveries()));
     }
 
     private static CompletableFuture<SdfGlyphAtlas> getOrCreate(AtlasKey key) {
@@ -154,7 +194,7 @@ public final class SdfGlyphAtlas {
             }
             METRICS_EXECUTOR.execute(() -> {
                 try {
-                    created.complete(new SdfGlyphAtlas(key));
+                    created.complete(new SdfGlyphAtlas(key.font(), key.factories(), key.discoveries(), STORAGE));
                 } catch (Throwable error) {
                     CACHE.remove(key, created);
                     created.completeExceptionally(error);
@@ -164,89 +204,131 @@ public final class SdfGlyphAtlas {
         }
     }
 
-    /**
-     * Return the atlas once its metrics are ready, or {@code null} while preparing.
-     * <p>
-     * If the previous build failed (future completed exceptionally), the
-     * failed future is removed and a fresh build is started so that a
-     * transient error does not permanently disable the atlas.
-     */
+    /// 若图集度量已就绪则返回实例，否则返回 `null`。
+    /// 若上次构建异常失败，会自动移除失败任务并重新触发构建。
+    ///
+    /// @deprecated 请改用 [SdfGlyphAtlas#readyFor(FontSpec)]。
+    @Deprecated(forRemoval = true)
     public static @Nullable SdfGlyphAtlas getIfReady(@Nullable Font font) {
         return getIfReady(font, GlyphSourceRegistry.factories());
     }
 
+    /// 按指定工厂顺序获取已就绪的图集实例，未就绪时返回 `null`。
+    ///
+    /// @deprecated 请改用 [SdfGlyphAtlas#readyFor(FontSpec, List)]。
+    @Deprecated(forRemoval = true)
     public static @Nullable SdfGlyphAtlas getIfReady(
         @Nullable Font font,
         List<? extends IGlyphSourceFactory> factories
     ) {
-        AtlasKey key = new AtlasKey(resolveFont(font), List.copyOf(factories));
+        return readyFor(FontSpec.fromNullableAwt(font), factories);
+    }
+
+    /// 若指定字体规格的图集已就绪则返回实例，否则返回 `null`。
+    public static @Nullable SdfGlyphAtlas readyFor(FontSpec font) {
+        return readyFor(font, GlyphSourceRegistry.factories());
+    }
+
+    /// 按指定工厂顺序返回已就绪的图集实例，未就绪时返回 `null`。
+    public static @Nullable SdfGlyphAtlas readyFor(FontSpec font, List<? extends IGlyphSourceFactory> factories) {
+        AtlasKey key = new AtlasKey(resolveFont(font), List.copyOf(factories), FontDiscoveryRegistry.discoveries());
         CompletableFuture<SdfGlyphAtlas> future = getOrCreate(key);
         try {
             return future.getNow(null);
         } catch (RuntimeException e) {
             log.error("SDF atlas build failed for key={}, retrying", key, e);
-            if (CACHE.remove(key, future)) getOrCreate(key);
+            if (CACHE.remove(key, future)) {
+                getOrCreate(key);
+            }
             return null;
         }
     }
 
-    private static Font resolveFont(@Nullable Font font) {
-        if (font == null) return new Font("Dialog", Font.PLAIN, ATLAS_FONT_SIZE);
-        if (font.getSize() < 4) return font.deriveFont((float) ATLAS_FONT_SIZE);
-        return font;
+    private static FontSpec resolveFont(FontSpec font) {
+        return Math.round(font.size()) < 4 ? font.withSize(FontSpec.DEFAULT.size()) : font;
     }
 
-    /**
-     * Get the glyph entry for a codepoint. If the glyph is not yet in the
-     * atlas, requests async creation and returns {@code null}. The caller
-     * should handle the missing glyph gracefully (e.g. advance by a default
-     * width); the glyph will be available on the next call.
-     */
+    /// 在不阻塞光栅化线程的前提下解析用于绘制的字形条目。
     public @Nullable GlyphEntry glyph(int codepoint, Consumer<SdfGlyphPage> pageConsumer) {
         CacheStripe stripe = this.stripe(codepoint);
-        GlyphEntry entry = stripe.glyphMap.get(codepoint);
-        if (entry != null) return entry;
-        // Trigger async creation on background thread
-        if (stripe.pendingGlyphs.add(codepoint)) {
-            this.glyphQueue.add(codepoint);
-            if (log.isDebugEnabled()) {
-                log.debug(
-                    "SDF glyph cache miss: timeMs={} atlas={} codepoint=U+{}",
-                    System.currentTimeMillis(), this.key, "%04X".formatted(codepoint)
+        synchronized (stripe) {
+            GlyphEntry entry = stripe.glyphMap.get(codepoint);
+            if (entry != null) {
+                return entry;
+            }
+
+            CompletableFuture<SdfGlyphRasterizeResult> future = this.requestRaster(stripe, codepoint);
+            if (!future.isDone()) {
+                return null;
+            }
+            int advance = Math.round(this.advance(codepoint));
+            try {
+                SdfGlyphRasterizeResult raster = future.getNow(null);
+                if (raster == null) {
+                    return null;
+                }
+                if (raster.width() > PAGE_SIZE || raster.height() > PAGE_SIZE) {
+                    throw new IllegalArgumentException(
+                        "Glyph raster exceeds atlas page size: " + raster.width() + "x" + raster.height()
+                    );
+                }
+                entry = this.placeGlyph(raster, advance);
+            } catch (RuntimeException | LinkageError | AWTError e) {
+                log.error("Failed to place SDF glyph for codepoint {}", codepoint, e);
+                entry = this.placeGlyph(this.safeFallbackRaster(), advance);
+            } finally {
+                // 页面已持有副本或已回退至缺失字形，清理单字形 CPU 缓存以避免滞留或反复重试。
+                stripe.rasters.remove(codepoint);
+            }
+            stripe.glyphMap.put(codepoint, entry);
+            return entry;
+        }
+    }
+
+    /// 仅检查已放入图集的字形条目，不预留槽位也不触发上传。
+    @Nullable GlyphEntry placedGlyph(int codepoint) {
+        CacheStripe stripe = this.stripe(codepoint);
+        synchronized (stripe) {
+            return stripe.glyphMap.get(codepoint);
+        }
+    }
+
+    // Called with the stripe locked. Prewarming and drawing share the same in-flight raster.
+    private CompletableFuture<SdfGlyphRasterizeResult> requestRaster(CacheStripe stripe, int codepoint) {
+        CompletableFuture<SdfGlyphRasterizeResult> pending = stripe.rasters.get(codepoint);
+        if (pending != null) {
+            return pending;
+        }
+        CompletableFuture<SdfGlyphRasterizeResult> ftr = CompletableFuture.supplyAsync(
+            () -> this.rasterize(codepoint),
+            GLYPH_EXECUTOR
+        );
+        stripe.rasters.put(codepoint, ftr);
+        if (log.isDebugEnabled()) {
+            log.debug(
+                "SDF glyph cache miss: timeMs={} atlas={} codepoint=U+{}",
+                System.currentTimeMillis(), this.key, "%04X".formatted(codepoint)
+            );
+        }
+        return ftr;
+    }
+
+    private SdfGlyphRasterizeResult rasterize(int codepoint) {
+        try {
+            int size = this.cell.paddedSize();
+            if (size <= 0 || size > PAGE_SIZE) {
+                throw new IllegalArgumentException("Invalid glyph slot size: " + size);
+            }
+            SdfGlyphRasterizeResult raster = this.renderGlyph(codepoint, this.measurement(codepoint).sourceIndex());
+            if (raster.width() > PAGE_SIZE || raster.height() > PAGE_SIZE) {
+                throw new IllegalArgumentException(
+                    "Glyph raster exceeds atlas page size: " + raster.width() + "x" + raster.height()
                 );
             }
-            scheduleWorker();
-        }
-        return null;
-    }
-
-    private void scheduleWorker() {
-        if (this.workerScheduled.compareAndSet(false, true)) {
-            GLYPH_EXECUTOR.execute(this::drainGlyphs);
-        }
-    }
-
-    // One queued job per atlas, not one thread per character. No render-thread lock
-    // is held during rasterization; only the completed pixels are published to a page.
-    private void drainGlyphs() {
-        try {
-            Integer queued;
-            while ((queued = this.glyphQueue.poll()) != null) {
-                int codepoint = queued;
-                CacheStripe stripe = this.stripe(codepoint);
-                try {
-                    if (!stripe.glyphMap.containsKey(codepoint)) {
-                        stripe.glyphMap.put(codepoint, createGlyph(codepoint));
-                    }
-                } catch (Exception e) {
-                    log.error("Failed to create SDF glyph for codepoint {}", codepoint, e);
-                } finally {
-                    stripe.pendingGlyphs.remove(codepoint);
-                }
-            }
-        } finally {
-            this.workerScheduled.set(false);
-            if (!this.glyphQueue.isEmpty()) scheduleWorker();
+            return raster;
+        } catch (RuntimeException | LinkageError | AWTError e) {
+            log.error("Failed to create SDF glyph for codepoint {}", codepoint, e);
+            return this.safeFallbackRaster();
         }
     }
 
@@ -273,19 +355,33 @@ public final class SdfGlyphAtlas {
         return pen.x();
     }
 
-    // Share GPOS/kern positioning across rasterizers. Bound the pair cache to printable ASCII.
+    // Bound the pair cache to printable ASCII. Only the measured face can position a pair.
     float kerning(int left, int right) {
         if (left < FIRST_CHAR || left > LAST_CHAR || right < FIRST_CHAR || right > LAST_CHAR) return 0;
         int pairKey = (left << 8) | right;
         return this.stripe(pairKey).pairAdjustments.computeIfAbsent(pairKey, _ -> {
             int source = this.measurement(left).sourceIndex();
             if (source == this.glyphSources.size() || source != this.measurement(right).sourceIndex()) return 0f;
-            char[] pair = {(char) left, (char) right};
-            var positioned = this.kernedFont.layoutGlyphVector(FRACTIONAL, pair, 0, 2, Font.LAYOUT_LEFT_TO_RIGHT);
-            if (positioned.getNumGlyphs() != 2) return 0f;
-            var plain = this.font.createGlyphVector(FRACTIONAL, pair);
-            return (float) (positioned.getGlyphPosition(2).getX() - plain.getGlyphPosition(2).getX());
+            ITextShaper shaper = this.shapers.computeIfAbsent(source, this::initializeShaper);
+            try {
+                float adjustment = shaper.pairAdjustment(left, right);
+                return Float.isFinite(adjustment) ? adjustment : 0f;
+            } catch (RuntimeException | LinkageError | AWTError e) {
+                // Keep successful pairs independent of the order in which text is measured.
+                log.debug("Failed to position pair ({}, {}) for {} source {}", left, right, this.key, source, e);
+                return 0f;
+            }
         });
+    }
+
+    // Cache initialization failures as well, even when different pairs race on the first lookup.
+    private ITextShaper initializeShaper(int index) {
+        try {
+            return this.glyphSources.get(index).shaper();
+        } catch (RuntimeException | LinkageError | AWTError e) {
+            log.warn("Failed to initialize text shaping for {} source {}", this.key, index, e);
+            return ITextShaper.NONE;
+        }
     }
 
     /** Unrounded advance in atlas pixels, excluding pair kerning. */
@@ -314,59 +410,129 @@ public final class SdfGlyphAtlas {
 
     // ── Glyph creation ──────────────────────────────────────────
 
-    private byte[] renderGlyph(int codepoint, int firstSource) {
+    private SdfGlyphRasterizeResult renderGlyph(int codepoint, int firstSource) {
         for (int i = firstSource; i < this.glyphSources.size(); i++) {
             IGlyphSource source = this.glyphSources.get(i);
-            if (i != firstSource && Float.isNaN(source.advance(codepoint))) continue;
-            byte[] pixels = source.render(codepoint, this.cell);
-            if (pixels != null) return pixels;
-        }
-        if (this.missingGlyphPixels == null) {
-            try {
-                this.missingGlyphPixels = AwtGlyphSource.renderMissingGlyph(
-                    this.font, this.cell, this.metrics.missingAdvance()
-                );
-            } catch (RuntimeException | AWTError e) {
-                log.warn("Failed to render missing glyph for {}", this.font.getPSName(), e);
-                this.missingGlyphPixels = new byte[this.cell.paddedSize() * this.cell.paddedSize()];
+            if (i != firstSource && Float.isNaN(source.advance(codepoint))) {
+                continue;
+            }
+            SdfGlyphRasterizeResult raster = source.supportsConcurrentRender()
+                ? source.renderGlyph(codepoint, this.cell)
+                : renderSynchronized(source, codepoint, this.cell);
+            if (raster != null) {
+                return raster;
             }
         }
-        return this.missingGlyphPixels;
+        return this.safeFallbackRaster();
     }
 
-    private GlyphEntry createGlyph(int codepoint) {
-        GlyphMeasure measure = this.measurement(codepoint);
-        byte[] pixels = this.renderGlyph(codepoint, measure.sourceIndex());
-        int pageIdx = findOrCreatePageIndex();
-        return this.pages.get(pageIdx).placeGlyph(pageIdx, pixels, Math.round(measure.advance()));
+    private static @Nullable SdfGlyphRasterizeResult renderSynchronized(
+        IGlyphSource source,
+        int codepoint,
+        GlyphCell cell
+    ) {
+        synchronized (source) {
+            return source.renderGlyph(codepoint, cell);
+        }
     }
 
-    /**
-     * Queue common UI glyphs without delaying callers that only need metrics.
-     */
-    public void preWarmAscii() {
-        for (int code = FIRST_CHAR; code <= LAST_CHAR; code++) {
-            glyph(
-                code,
-                _ -> {
-                }
+    private SdfGlyphRasterizeResult safeFallbackRaster() {
+        try {
+            SdfGlyphRasterizeResult fallback = this.missingGlyph.get();
+            if (fallback != null && fallback.width() <= PAGE_SIZE && fallback.height() <= PAGE_SIZE) {
+                return fallback;
+            }
+            log.warn(
+                "Missing glyph raster exceeds page size for {}: {}x{}",
+                this.key, fallback == null ? 0 : fallback.width(), fallback == null ? 0 : fallback.height()
             );
+        } catch (RuntimeException | LinkageError | AWTError e) {
+            log.warn("Failed to build fallback missing glyph for {}", this.key, e);
         }
+        return SdfGlyphRasterizeResult.blank();
     }
 
-    private int findOrCreatePageIndex() {
-        for (int i = 0; i < this.pages.size(); i++) {
-            if (this.pages.get(i).hasSpace()) return i;
+    // Different stripes may promote glyphs concurrently. Serialize reservation and local page indexing.
+    private synchronized GlyphEntry placeGlyph(SdfGlyphRasterizeResult raster, int advance) {
+        SharedGlyphStorage.Slot slot = this.storage.reserve(raster.width(), raster.height());
+        slot.page().writeGlyph(slot.x(), slot.y(), raster);
+        // A small rectangle can fit on an earlier page after a larger one opened a new page.
+        int index = this.pages.indexOf(slot.page());
+        if (index < 0) {
+            index = this.pages.size();
+            this.pages.add(slot.page());
         }
-        this.pages.add(new SdfGlyphPage(this.cell));
-        return this.pages.size() - 1;
+        return new GlyphEntry(
+            index, slot.x(), slot.y(), raster.width(), raster.height(), advance,
+            raster.left() - this.cell.padding(), raster.top() - this.cell.padding()
+        );
+    }
+
+    int cellSize() {
+        return this.cell.size();
+    }
+
+    /// 在后台线程光栅化并排布基础 ASCII 字符集，随后在客户端线程上传对应图集页。
+    public static CompletableFuture<Void> preWarmAsciiForAtlas(SdfGlyphAtlas atlas) {
+        return atlas.preWarmAsciiAsync()
+            .handle((_, error) -> {
+                // 单个码点失败不应阻止其余 ASCII 字形继续上传。
+                if (error != null) {
+                    log.warn("Incomplete ASCII rasterization for {}", atlas.key(), error);
+                }
+                return atlas.placeAscii();
+            })
+            .thenAcceptAsync(pages -> {
+                for (int i = pages.nextSetBit(0); i >= 0; i = pages.nextSetBit(i + 1)) {
+                    SdfAtlasTexture.uploadPage(atlas, i);
+                }
+            }, Minecraft.getInstance());
+    }
+
+    /// 在 CPU 内存中预热可打印 ASCII 字形，不占用共享图集页槽位。
+    public void preWarmAscii() {
+        this.preWarmAsciiAsync();
+    }
+
+    CompletableFuture<Void> preWarmAsciiAsync() {
+        List<CompletableFuture<SdfGlyphRasterizeResult>> pending = new ArrayList<>(LAST_CHAR - FIRST_CHAR + 1);
+        for (int code = FIRST_CHAR; code <= LAST_CHAR; code++) {
+            CacheStripe stripe = this.stripe(code);
+            synchronized (stripe) {
+                if (!stripe.glyphMap.containsKey(code)) {
+                    pending.add(this.requestRaster(stripe, code));
+                }
+            }
+        }
+        return CompletableFuture.allOf(pending.toArray(CompletableFuture<?>[]::new));
+    }
+
+    /// 仅当前配置的基准字体在首次绘制前将 ASCII 光栅结果写入共享图集页。
+    BitSet placeAscii() {
+        BitSet pages = new BitSet();
+        for (int code = FIRST_CHAR; code <= LAST_CHAR; code++) {
+            GlyphEntry glyph = this.glyph(code, _ -> {});
+            if (glyph != null) {
+                pages.set(glyph.pageIndex());
+            }
+        }
+        return pages;
     }
 
     public String key() {
         return this.key;
     }
 
+    /// 返回对应的 AWT 字体。
+    ///
+    /// @deprecated 请改用 [SdfGlyphAtlas#fontSpec()]。
+    @Deprecated(forRemoval = true)
     public Font font() {
+        return FontSpec.toAwt(this.font);
+    }
+
+    /// 返回该图集对应的字体规格。
+    public FontSpec fontSpec() {
         return this.font;
     }
 
@@ -374,18 +540,18 @@ public final class SdfGlyphAtlas {
         return this.metrics;
     }
 
-    /**
-     * @deprecated Use {@code metrics().height()}.
-     */
-    @Deprecated
+    /// 返回字体行高。
+    ///
+    /// @deprecated 请改用 `metrics().height()`。
+    @Deprecated(forRemoval = true)
     public int awtHeight() {
         return this.metrics.height();
     }
 
-    /**
-     * @deprecated Use {@code metrics().ascent()}.
-     */
-    @Deprecated
+    /// 返回字体上行高度。
+    ///
+    /// @deprecated 请改用 `metrics().ascent()`。
+    @Deprecated(forRemoval = true)
     public int awtAscent() {
         return this.metrics.ascent();
     }
@@ -408,9 +574,9 @@ public final class SdfGlyphAtlas {
     private static final class CacheStripe {
         private static final int BITS = 4;
         private final Int2FloatMap pairAdjustments = Int2FloatMaps.synchronize(new Int2FloatOpenHashMap(4));
-        private final Int2ObjectMap<GlyphEntry> glyphMap = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>(4));
+        private final Int2ObjectMap<GlyphEntry> glyphMap = new Int2ObjectOpenHashMap<>(4);
         private final Int2ObjectMap<GlyphMeasure> measurements = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>(4));
-        private final IntSet pendingGlyphs = IntSets.synchronize(new IntOpenHashSet(4));
+        private final Int2ObjectMap<CompletableFuture<SdfGlyphRasterizeResult>> rasters = new Int2ObjectOpenHashMap<>(4);
     }
 
     final class Pen {
@@ -418,9 +584,9 @@ public final class SdfGlyphAtlas {
         private float x;
 
         float place(int cp) {
-            this.x += kerning(this.previous, cp);
+            this.x += SdfGlyphAtlas.this.kerning(this.previous, cp);
             float origin = this.x;
-            this.x += measurement(cp).advance();
+            this.x += SdfGlyphAtlas.this.measurement(cp).advance();
             this.previous = cp;
             return origin;
         }
@@ -430,21 +596,35 @@ public final class SdfGlyphAtlas {
         }
     }
 
-    private record AtlasKey(Font font, List<IGlyphSourceFactory> factories) {
+    private record AtlasKey(FontSpec font, List<IGlyphSourceFactory> factories, List<IFontDiscovery> discoveries) {
         private AtlasKey {
-            if (factories.isEmpty())
+            if (factories.isEmpty()) {
                 throw new IllegalArgumentException("At least one glyph source factory is required");
+            }
         }
     }
 
     private record GlyphMeasure(int sourceIndex, float advance) {
     }
 
-    public record GlyphEntry(int pageIndex, int atlasX, int atlasY, int width, int height, int advance) {
+    /// 已排布至共享图集页的字形条目。
+    public record GlyphEntry(
+        int pageIndex, int atlasX, int atlasY, int width, int height, int advance, int offsetX, int offsetY
+    ) {
+        /// 兼容旧版未包含 `offsetX`/`offsetY` 偏移量的六参构造器。
+        ///
+        /// @deprecated 请改用包含 `offsetX` 与 `offsetY` 的八参构造器。
+        @Deprecated(forRemoval = true)
+        public GlyphEntry(int pageIndex, int atlasX, int atlasY, int width, int height, int advance) {
+            this(pageIndex, atlasX, atlasY, width, height, advance, 0, 0);
+        }
+
+        /// 返回字形在图集页上的右边界像素坐标（开区间）。
         public int endX() {
             return this.atlasX + this.width;
         }
 
+        /// 返回字形在图集页上的下边界像素坐标（开区间）。
         public int endY() {
             return this.atlasY + this.height;
         }
