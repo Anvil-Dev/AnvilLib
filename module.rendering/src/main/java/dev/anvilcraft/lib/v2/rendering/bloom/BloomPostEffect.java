@@ -1,28 +1,27 @@
 package dev.anvilcraft.lib.v2.rendering.bloom;
 
-import java.util.Optional;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import dev.anvilcraft.lib.v2.rendering.foundation.FeatureRendering;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.rendering.ALRPipelines;
+import dev.anvilcraft.lib.v2.rendering.foundation.FeatureRendering;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.BufferLayout;
 import dev.anvilcraft.lib.v2.rendering.foundation.compound.CompoundSubmitNodeStorage;
 import dev.anvilcraft.lib.v2.rendering.foundation.compound.DirtyTracked;
@@ -39,6 +38,7 @@ import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
@@ -154,7 +154,7 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         clearColorAndDepth(bloomInputTarget, 0);
         clearColorAndDepth(bloomTempTarget, 0);
         dirty = false;
-        hasOpaqueDepth = false;
+        this.hasOpaqueDepth = false;
         bloomCalls.clear();
         FeatureRendering.clear(submitNodeStorage);
     }
@@ -172,6 +172,9 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         return new CompoundSubmitNodeStorage(this.submitNodeStorage, collector, this);
     }
 
+    /// 在 OIT 开始前备份不透明深度附件，供后续绘制 Bloom 时执行深度测试。
+    ///
+    /// @param source 包含当前不透明深度的渲染目标
     public void captureOpaqueDepth(RenderTarget source) {
         this.guardSize(source);
         this.bloomInputTarget.copyDepthFrom(source);
@@ -260,9 +263,14 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
     @SuppressWarnings("DataFlowIssue")
     private void clearColorAndDepth(RenderTarget rt, int color) {
         if (rt.hasDepth()) {
-            device.createCommandEncoder().clearColorAndDepthTextures(rt.getColorTexture(), ARGB.vector4fFromARGB32(color), rt.getDepthTexture(), 0);
+            this.device.createCommandEncoder().clearColorAndDepthTextures(
+                rt.getColorTexture(),
+                ARGB.vector4fFromARGB32(color),
+                rt.getDepthTexture(),
+                0
+            );
         } else {
-            device.createCommandEncoder().clearColorTexture(rt.getColorTexture(), ARGB.vector4fFromARGB32(color));
+            this.device.createCommandEncoder().clearColorTexture(rt.getColorTexture(), ARGB.vector4fFromARGB32(color));
         }
     }
 

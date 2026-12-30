@@ -1,26 +1,25 @@
 package dev.anvilcraft.lib.v2.rendering.blur;
 
-import java.util.Optional;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Window;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.renderpearl.api.GpuFormat;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.anvilcraft.lib.v2.rendering.ALRPipelines;
 import dev.anvilcraft.lib.v2.rendering.bloom.TransformsUbo;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.BufferLayout;
@@ -31,6 +30,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 
@@ -99,15 +99,15 @@ public class GaussianBlur implements AutoCloseable {
         CommandEncoder commandEncoder = device.createCommandEncoder();
         transformsUbo.upload(commandEncoder, transformUBO.slice());
 
-        commandEncoder.clearColorTexture(tempTarget.getColorTexture(), new Vector4f());
-        blurOnce(commandEncoder, input, tempTarget, true);
-        commandEncoder.clearColorTexture(inputTarget.getColorTexture(), new Vector4f());
-        blurOnce(commandEncoder, tempTarget.getColorTexture(), inputTarget, true);
+        commandEncoder.clearColorTexture(this.tempTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, input, this.tempTarget, true);
+        commandEncoder.clearColorTexture(this.inputTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, this.tempTarget.getColorTexture(), this.inputTarget, true);
 
-        commandEncoder.clearColorTexture(tempTarget.getColorTexture(), new Vector4f());
-        blurOnce(commandEncoder, inputTarget.getColorTexture(), tempTarget, false);
-        commandEncoder.clearColorTexture(inputTarget.getColorTexture(), new Vector4f());
-        blurOnce(commandEncoder, tempTarget.getColorTexture(), inputTarget, false);
+        commandEncoder.clearColorTexture(this.tempTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, this.inputTarget.getColorTexture(), this.tempTarget, false);
+        commandEncoder.clearColorTexture(this.inputTarget.getColorTexture(), new Vector4f());
+        this.blurOnce(commandEncoder, this.tempTarget.getColorTexture(), this.inputTarget, false);
 
         return inputTarget.getColorTexture();
     }

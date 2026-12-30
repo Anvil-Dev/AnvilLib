@@ -81,9 +81,17 @@ public final class StructurePreviewRenderer {
         return StructurePreviewPicker.pick(level, new Vec3(near), new Vec3(far), minY, maxY);
     }
 
-    /** 与选取、绘制一致的方块中心投影，结果为组件内坐标。 */
+    /// 使用与选取、绘制一致的变换将方块中心投影为组件内坐标。
+    ///
+    /// @param pos 方块坐标
+    /// @param cameraRig 视口相机参数
+    /// @param width 组件宽度
+    /// @param height 组件高度
+    /// @param panOffsetX 横向平移偏移量
+    /// @param panOffsetY 纵向平移偏移量
+    /// @return 方块中心在组件内的二维坐标
     public Vector2f projectCenter(BlockPos pos, ViewportCameraRig cameraRig, int width, int height,
-                                           float panOffsetX, float panOffsetY) {
+                                  float panOffsetX, float panOffsetY) {
         Vector3f point = createTransform(cameraRig, panOffsetX, panOffsetY)
             .transformPosition(new Vector3f(pos.getX() + 0.5f, pos.getY() + 0.5f, pos.getZ() + 0.5f));
         float pixelsPerBlock = 10 * cameraRig.getZoom();

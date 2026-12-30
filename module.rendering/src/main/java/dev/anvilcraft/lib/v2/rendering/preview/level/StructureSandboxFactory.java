@@ -57,7 +57,11 @@ public final class StructureSandboxFactory {
                 relativePos.getDoubleOr(2, 0) + placementPos.getZ() - originalPos.getDoubleOr(2, 0)
             );
             relocateEntityData(entityData, offset);
-            Entity entity = EntityType.loadEntityRecursive(entityData, level, new EntitySpawnRequest(EntitySpawnReason.STRUCTURE, true), loaded -> {
+            Entity entity = EntityType.loadEntityRecursive(
+                entityData,
+                level,
+                new EntitySpawnRequest(EntitySpawnReason.STRUCTURE, true),
+                loaded -> {
                 if (loaded instanceof FallingBlockEntity falling) {
                     falling.setStartPos(falling.blockPosition());
                 }

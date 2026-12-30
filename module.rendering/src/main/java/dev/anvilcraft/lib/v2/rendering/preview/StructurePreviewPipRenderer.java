@@ -165,7 +165,12 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
         }
     }
 
-    private <T extends BlockEntity> void submitBlockEntity(T entity, PoseStack pose, CameraRenderState camera, SubmitNodeCollector collector) {
+    private <T extends BlockEntity> void submitBlockEntity(
+        T entity,
+        PoseStack pose,
+        CameraRenderState camera,
+        SubmitNodeCollector collector
+    ) {
         BlockEntityRenderer<T, BlockEntityRenderState> renderer = Minecraft.getInstance()
             .getBlockEntityRenderDispatcher().getRenderer(entity);
         if (renderer == null) {
@@ -197,9 +202,12 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
         default void submit(SubmitNodeCollector collector, PoseStack pose) {
         }
 
-        /** 原图已提交；覆盖效果需使用显式纹理，并将 GUI 内容提交到后续层。 */
-        default void render(State state, GpuTextureView texture,
-                            GuiRenderState guiState) {
+        /// 在原图提交后追加覆盖效果，使用显式纹理并将 GUI 内容提交到后续层。
+        ///
+        /// @param state 当前画中画渲染状态
+        /// @param texture 渲染得到的纹理视图
+        /// @param guiState GUI 渲染状态容器
+        default void render(State state, GpuTextureView texture, GuiRenderState guiState) {
         }
     }
 
