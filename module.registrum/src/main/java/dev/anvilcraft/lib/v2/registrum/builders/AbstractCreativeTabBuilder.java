@@ -115,7 +115,7 @@ public abstract class AbstractCreativeTabBuilder<P, B extends AbstractCreativeTa
      * @return this builder
      */
     public B sections(CreativeTabSection... sections) {
-        this.getOwner().addCreativeTabSections(this.getResourceKey(), sections);
+        this.getOwner().addCreativeTabSections(this.tabKey(), sections);
         return this.self();
     }
 
@@ -132,8 +132,15 @@ public abstract class AbstractCreativeTabBuilder<P, B extends AbstractCreativeTa
      * @return this builder
      */
     public B sections(Collection<CreativeTabSection> sections) {
-        this.getOwner().addCreativeTabSections(this.getResourceKey(), sections);
+        this.getOwner().addCreativeTabSections(this.tabKey(), sections);
         return this.self();
+    }
+
+    private ResourceKey<CreativeModeTab> tabKey() {
+        return ResourceKey.create(
+            Registries.CREATIVE_MODE_TAB,
+            ResourceLocation.fromNamespaceAndPath(this.getOwner().getModid(), this.getName())
+        );
     }
 
     public B alignedRight() {
