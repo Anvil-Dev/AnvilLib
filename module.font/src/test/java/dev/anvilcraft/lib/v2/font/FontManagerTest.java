@@ -1,22 +1,13 @@
 package dev.anvilcraft.lib.v2.font;
 
 import dev.anvilcraft.lib.v2.font.discovery.DiscoveredFont;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.Font;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 class FontManagerTest {
     private static DiscoveredFont face(String name, String family, int style) {
@@ -35,31 +26,31 @@ class FontManagerTest {
             }
         );
 
-        assertEquals(0, calls.get());
-        assertSame(custom.font(), manager.getFontSpec("Custom Sans Regular"));
-        assertEquals(1, calls.get());
-        assertSame(custom.font(), manager.getDefaultFontSpec());
-        assertEquals("Custom Sans", manager.getDefaultFontFamily());
-        assertEquals(1, calls.get());
+        Assertions.assertEquals(0, calls.get());
+        Assertions.assertSame(custom.font(), manager.getFontSpec("Custom Sans Regular"));
+        Assertions.assertEquals(1, calls.get());
+        Assertions.assertSame(custom.font(), manager.getDefaultFontSpec());
+        Assertions.assertEquals("Custom Sans", manager.getDefaultFontFamily());
+        Assertions.assertEquals(1, calls.get());
     }
 
     @Test
     void dedicatedServerSkipsFontScanningAndReturnsFallback() {
         FontManager manager = new FontManager(
             () -> true,
-            () -> fail("dedicated server must not scan system fonts")
+            () -> Assertions.fail("dedicated server must not scan system fonts")
         );
 
-        assertTrue(manager.getFamilyNames().isEmpty());
-        assertTrue(manager.getFamilyFontNames("PingFang SC").isEmpty());
-        assertTrue(manager.getFontByName().isEmpty());
-        assertTrue(manager.getFamilyByFont().isEmpty());
-        assertTrue(manager.getFontMultimap().isEmpty());
-        assertEquals(Font.SANS_SERIF, manager.getDefaultFontFamily());
+        Assertions.assertTrue(manager.getFamilyNames().isEmpty());
+        Assertions.assertTrue(manager.getFamilyFontNames("PingFang SC").isEmpty());
+        Assertions.assertTrue(manager.getFontByName().isEmpty());
+        Assertions.assertTrue(manager.getFamilyByFont().isEmpty());
+        Assertions.assertTrue(manager.getFontMultimap().isEmpty());
+        Assertions.assertEquals(Font.SANS_SERIF, manager.getDefaultFontFamily());
         Font defaultFont = manager.getDefaultFont();
-        assertNotNull(defaultFont);
-        assertEquals(Font.SANS_SERIF, defaultFont.getFamily(Locale.ROOT));
-        assertSame(defaultFont, manager.getFont("any"));
+        Assertions.assertNotNull(defaultFont);
+        Assertions.assertEquals(Font.SANS_SERIF, defaultFont.getFamily(Locale.ROOT));
+        Assertions.assertSame(defaultFont, manager.getFont("any"));
     }
 
     @Test
@@ -71,7 +62,7 @@ class FontManagerTest {
             regular,
             face("PingFang SC Semibold", "PingFang SC", FontSpec.BOLD)
         ));
-        assertSame(regular.font(), english.getDefaultFontSpec());
+        Assertions.assertSame(regular.font(), english.getDefaultFontSpec());
 
         var cnRegular = face("苹方-简 常规体", "苹方-简", FontSpec.PLAIN);
         var chinese = new FontManager(() -> false, () -> List.of(
@@ -79,43 +70,87 @@ class FontManagerTest {
             cnRegular,
             face("苹方-简 中黑体", "苹方-简", FontSpec.PLAIN)
         ));
-        assertSame(cnRegular.font(), chinese.getDefaultFontSpec());
+        Assertions.assertSame(cnRegular.font(), chinese.getDefaultFontSpec());
 
         FontSpec emptyFallback = new FontManager(() -> false, List::of).getDefaultFontSpec();
-        assertNotNull(emptyFallback);
-        assertSame(LogicalFont.SANS_SERIF, emptyFallback.logicalFamily());
+        Assertions.assertNotNull(emptyFallback);
+        Assertions.assertSame(LogicalFont.SANS_SERIF, emptyFallback.logicalFamily());
     }
 
     @Test
     void headlessInstanceInitializesWithoutSwingDeadlock() {
-        assertNotNull(FontManager.INSTANCE.getDefaultFontSpec());
-        assertNotNull(FontManager.INSTANCE.getDefaultFontFamily());
+        Assertions.assertNotNull(FontManager.INSTANCE.getDefaultFontSpec());
+        Assertions.assertNotNull(FontManager.INSTANCE.getDefaultFontFamily());
     }
 
     @Test
-    void configSkipsFileIoOnDedicatedServerAndPersistsDefaultsOnClient(@TempDir Path tempDir) {
-        Path previousPath = AnvilLibFontConfig.AnvilLibFontConfigManager.configPath;
-        Path configFile = tempDir.resolve("anvillib_font-client.json");
-        AnvilLibFontConfig.AnvilLibFontConfigManager.configPath = configFile;
-        try {
-            AnvilLibFontConfig serverConfig = new AnvilLibFontConfig();
-            AnvilLibFontConfig.AnvilLibFontConfigManager.readConfig(serverConfig, () -> true);
-            AnvilLibFontConfig.AnvilLibFontConfigManager.saveConfig(serverConfig, () -> true);
-            assertFalse(Files.exists(configFile));
+    void configSpecSanitizesPriorityListAndUpdatesPrimaryFont() {
+        Assertions.assertNotNull(AnvilLibFontConfig.SPEC);
+        Assertions.assertEquals(
+            List.of("JetBrains Mono Bold", "Microsoft YaHei"),
+            AnvilLibFontConfig.sanitizeFontList(List.of("  JetBrains Mono Bold ", "", "   ", "Microsoft YaHei", "jetbrains mono bold"))
+        );
+        Assertions.assertEquals(List.of(), AnvilLibFontConfig.sanitizeFontList(List.of(" ", "")));
 
-            AnvilLibFontConfig clientConfig = new AnvilLibFontConfig();
-            AnvilLibFontConfig.AnvilLibFontConfigManager.readConfig(clientConfig, () -> false);
-            assertTrue(Files.exists(configFile));
-            assertNotNull(clientConfig.getFontFamily());
-            assertNotNull(clientConfig.getFont());
+        AnvilLibFontConfig config = new AnvilLibFontConfig();
+        Assertions.assertEquals(List.of(), config.getFonts());
+        Assertions.assertNotNull(config.getFontFamily());
+        Assertions.assertNotNull(config.getFont());
 
-            AnvilLibFontConfig reloaded = new AnvilLibFontConfig();
-            AnvilLibFontConfig.AnvilLibFontConfigManager.readConfig(reloaded, () -> false);
-            assertEquals(clientConfig.getFontFamily(), reloaded.getFontFamily());
-            assertEquals(clientConfig.getFont(), reloaded.getFont());
-        } finally {
-            AnvilLibFontConfig.AnvilLibFontConfigManager.configPath = previousPath;
-        }
+        config.setFonts(List.of("  Custom Mono ", "Custom Sans", "custom mono"));
+        Assertions.assertEquals(List.of("Custom Mono", "Custom Sans"), config.getFonts());
+
+        config.setFont("Primary Face");
+        Assertions.assertEquals(List.of("Primary Face", "Custom Sans"), config.getFonts());
+
+        config.setFont("");
+        Assertions.assertEquals(List.of(), config.getFonts());
+    }
+
+    @Test
+    void findFontSpecAndResolveFontChainPreferRegularAndAppendSystemDefault() {
+        DiscoveredFont bold = face("TestMono Bold", "TestMono", FontSpec.BOLD);
+        DiscoveredFont regular = face("TestMono Regular", "TestMono", FontSpec.PLAIN);
+        DiscoveredFont cjk = face("HarmonyOS Sans SC", "HarmonyOS Sans SC", FontSpec.PLAIN);
+        FontManager manager = new FontManager(() -> false, () -> List.of(bold, regular, cjk));
+
+        Assertions.assertSame(regular.font(), manager.findFontSpec("TestMono"));
+        Assertions.assertSame(regular.font(), manager.findFontSpec("testmono"));
+        Assertions.assertSame(bold.font(), manager.findFontSpec("TestMono Bold"));
+        Assertions.assertTrue(manager.isFontInstalled("TestMono"));
+        Assertions.assertFalse(manager.isFontInstalled("NonExistentFontFamily"));
+        Assertions.assertNull(manager.findFontSpec("NonExistentFontFamily"));
+
+        Assertions.assertEquals(
+            List.of(bold.font(), cjk.font()),
+            manager.resolveFontChain(List.of("TestMono Bold", "NonExistentFontFamily", "TestMono Bold"))
+        );
+        Assertions.assertEquals(
+            List.of(cjk.font()),
+            manager.resolveFontChain(List.of())
+        );
+    }
+
+    @Test
+    void filterFontFamiliesRanksPrefixMatchesBeforeContainsMatches() {
+        List<String> all = List.of(
+            "Arial",
+            "Cascadia Mono",
+            "HarmonyOS Sans SC",
+            "JetBrains Mono",
+            "Microsoft YaHei",
+            "MonoLisa"
+        );
+
+        Assertions.assertEquals(all, FontManager.filterFontFamilies(all, "   "));
+        Assertions.assertEquals(
+            List.of("MonoLisa", "Cascadia Mono", "JetBrains Mono"),
+            FontManager.filterFontFamilies(all, "mono")
+        );
+        Assertions.assertEquals(
+            List.of("HarmonyOS Sans SC"),
+            FontManager.filterFontFamilies(all, "HARMONY")
+        );
     }
 
     @Test
@@ -124,7 +159,7 @@ class FontManagerTest {
         DiscoveredFont cjk = face("Noto Sans CJK SC", "Noto Sans CJK SC", FontSpec.PLAIN);
         FontManager manager = new FontManager(() -> false, () -> List.of(legacy, cjk));
 
-        assertSame(cjk.font(), manager.getDefaultFontSpec());
-        assertSame(legacy.font(), manager.getFontSpec("Noto Sans"));
+        Assertions.assertSame(cjk.font(), manager.getDefaultFontSpec());
+        Assertions.assertSame(legacy.font(), manager.getFontSpec("Noto Sans"));
     }
 }
