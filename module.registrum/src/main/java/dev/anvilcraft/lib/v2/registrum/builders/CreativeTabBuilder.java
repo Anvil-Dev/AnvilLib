@@ -68,6 +68,11 @@ public class CreativeTabBuilder<P>
     }
 
     @Override
+    public CreativeTabBuilder<P> title(String localizedName) {
+        return super.title(localizedName);
+    }
+
+    @Override
     public CreativeTabBuilder<P> title(Component displayName) {
         return super.title(displayName);
     }
