@@ -34,25 +34,82 @@ public record FontFile(Path path, int index) {
             : firstMatch(font, logical.families(), discoveries, (_, file) -> file);
     }
 
-    /// 按指定字体发现顺序查找并打开字体源，逻辑字体族会自动组合备用字体源。
+    /// 按指定字体发现顺序查找并打开字体源，逻辑字体与物理字体均会自动组合备用字体源。
     @ApiStatus.Internal
     public static @Nullable IGlyphSource open(
         FontSpec font, List<IFontDiscovery> discoveries, BiFunction<FontSpec, FontFile, @Nullable IGlyphSource> opener
     ) {
         LogicalFont logical = font.logicalFamily();
         if (logical == null) {
-            return physical(font, discoveries, opener);
-        }
-        return firstMatch(font, logical.families(), discoveries, (face, file) -> {
-            IGlyphSource primary = opener.apply(face, file);
-            if (primary == null) {
-                return null;
-            }
-            IGlyphSource fallback = firstMatch(font, logical.fallbackFamilies(), discoveries, (candidate, other) ->
-                other.equals(file) ? null : opener.apply(candidate, other)
+            return physical(
+                font,
+                discoveries,
+                (face, file) -> openWithFallback(face, file, LogicalFont.fallbackFor(face), discoveries, opener)
             );
-            return new LogicalGlyphSource(face, primary, fallback);
-        });
+        }
+        return firstMatch(
+            font,
+            logical.families(),
+            discoveries,
+            (face, file) -> openWithFallback(face, file, logical, discoveries, opener)
+        );
+    }
+
+    private static @Nullable IGlyphSource openWithFallback(
+        FontSpec face,
+        FontFile primaryFile,
+        LogicalFont fallbackGroup,
+        List<IFontDiscovery> discoveries,
+        BiFunction<FontSpec, FontFile, @Nullable IGlyphSource> opener
+    ) {
+        IGlyphSource primary = opener.apply(face, primaryFile);
+        if (primary == null) {
+            return null;
+        }
+        IGlyphSource fallback = openFallback(face, primaryFile, fallbackGroup.fallbackFamilies(), discoveries, opener);
+        return new LogicalGlyphSource(face, primary, fallback);
+    }
+
+    private static @Nullable IGlyphSource openFallback(
+        FontSpec face,
+        FontFile primaryFile,
+        List<String> fallbackFamilies,
+        List<IFontDiscovery> discoveries,
+        BiFunction<FontSpec, FontFile, @Nullable IGlyphSource> opener
+    ) {
+        int style = face.style();
+        IGlyphSource exact = firstMatch(
+            face,
+            fallbackFamilies,
+            discoveries,
+            (candidate, other) -> other.equals(primaryFile) ? null : opener.apply(candidate, other)
+        );
+        if (exact != null) {
+            return exact;
+        }
+        // CJK 字体常缺少斜体或粗体物理文件，逐级回退避免缺字渲染为方框。
+        if ((style & FontSpec.ITALIC) != 0) {
+            FontSpec withoutItalic = face.withStyle(style & ~FontSpec.ITALIC);
+            IGlyphSource upright = firstMatch(
+                withoutItalic,
+                fallbackFamilies,
+                discoveries,
+                (candidate, other) -> other.equals(primaryFile) ? null : opener.apply(candidate, other)
+            );
+            if (upright != null) {
+                return upright;
+            }
+        }
+        if (style != FontSpec.PLAIN) {
+            FontSpec plain = face.withStyle(FontSpec.PLAIN);
+            return firstMatch(
+                plain,
+                fallbackFamilies,
+                discoveries,
+                (candidate, other) -> other.equals(primaryFile) ? null : opener.apply(candidate, other)
+            );
+        }
+        return null;
     }
 
     private static <T> @Nullable T firstMatch(

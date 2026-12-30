@@ -1,7 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.awt;
 
 import com.google.common.base.Suppliers;
-import dev.anvilcraft.lib.v2.font.FontManager;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
@@ -24,7 +23,6 @@ import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -32,23 +30,11 @@ import java.util.function.Supplier;
 public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
     private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
     private final FontMetrics awtMetrics;
-    private final List<Font> fallbacks;
     private final Supplier<ITextShaper> shaper;
 
     public AwtGlyphSource(FontMetrics awtMetrics) {
         this.awtMetrics = awtMetrics;
-        this.fallbacks = FontManager.INSTANCE.getFallbackFonts(awtMetrics.getFont());
         this.shaper = Suppliers.memoize(() -> new AwtTextShaper(awtMetrics.getFont()));
-    }
-
-    private @Nullable Font fontFor(int codepoint) {
-        if (!Character.isValidCodePoint(codepoint)) return null;
-        Font primary = this.awtMetrics.getFont();
-        if (primary.canDisplay(codepoint)) return primary;
-        for (Font fallback : this.fallbacks) {
-            if (fallback.canDisplay(codepoint)) return fallback;
-        }
-        return null;
     }
 
     @Override
@@ -72,15 +58,15 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
 
     @Override
     public float advance(int codepoint) {
-        Font font = this.fontFor(codepoint);
-        if (font == null) return Float.NaN;
+        Font font = this.awtMetrics.getFont();
+        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return Float.NaN;
         return font.createGlyphVector(FRACTIONAL, Character.toChars(codepoint)).getGlyphMetrics(0).getAdvanceX();
     }
 
     @Override
     protected @Nullable SdfGlyphRasterizeResult rasterize(int codepoint, GlyphCell cell) {
-        Font font = this.fontFor(codepoint);
-        if (font == null) return null;
+        Font font = this.awtMetrics.getFont();
+        if (!Character.isValidCodePoint(codepoint) || !font.canDisplay(codepoint)) return null;
         var layout = new TextLayout(Character.toString(codepoint), font, FRACTIONAL);
         return paint(font, cell, layout.getPixelBounds(FRACTIONAL, 0, 0), g -> layout.draw(g, 0, 0));
     }

@@ -1,6 +1,5 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
-import dev.anvilcraft.lib.v2.font.FontManager;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
@@ -10,7 +9,6 @@ import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
-import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Font;
@@ -54,29 +52,6 @@ class FontStartupTest {
 
     static void markPageUploaded(SdfGlyphPage page) {
         page.uploaded(fullSnapshot(page));
-    }
-
-    @Test
-    void awtFallsBackOnlyForMissingGlyphs() {
-        Font latin = findPhysicalTrueTypeFont();
-        Assumptions.assumeFalse(latin.canDisplay('中'));
-        var cjk = FontManager.INSTANCE.getFallbackFonts(latin).stream().filter(font -> font.canDisplay('中')).findFirst();
-        Assumptions.assumeTrue(cjk.isPresent(), "No CJK font available");
-
-        IGlyphSource source = AwtGlyphSourceFactory.INSTANCE.create(FontSpec.fromAwt(latin));
-        IGlyphSource expected = AwtGlyphSourceFactory.INSTANCE.create(FontSpec.fromAwt(cjk.orElseThrow()));
-        GlyphCell cell = new GlyphCell(96, 16, 2, 74);
-        assertEquals(expected.advance('中'), source.advance('中'));
-        var pixels = source.renderGlyph('中', cell);
-        assertNotNull(pixels);
-        var reference = expected.renderGlyph('中', cell);
-        assertNotNull(reference);
-        assertArrayEquals(reference.toPaddedBytes(cell), pixels.toPaddedBytes(cell));
-
-        FontRenderContext context = new FontRenderContext(null, true, true);
-        assertEquals(latin.createGlyphVector(context, "W").getGlyphMetrics(0).getAdvanceX(), source.advance('W'));
-        assertTrue(Float.isNaN(source.advance(0x10FFFF)));
-        assertNull(source.renderGlyph(0x10FFFF, cell));
     }
 
     @Test

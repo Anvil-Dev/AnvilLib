@@ -120,27 +120,11 @@ class FontManagerTest {
 
     @Test
     void prefersNotoSansCjkScWithoutOverridingConfiguredNotoSans() {
-        DiscoveredFont legacy = face("Noto Sans", "Noto Sans", Font.PLAIN);
-        DiscoveredFont cjk = face("Noto Sans CJK SC", "Noto Sans CJK SC", Font.PLAIN);
+        DiscoveredFont legacy = face("Noto Sans", "Noto Sans", FontSpec.PLAIN);
+        DiscoveredFont cjk = face("Noto Sans CJK SC", "Noto Sans CJK SC", FontSpec.PLAIN);
         FontManager manager = new FontManager(() -> false, () -> List.of(legacy, cjk));
 
         assertSame(cjk.font(), manager.getDefaultFontSpec());
         assertSame(legacy.font(), manager.getFontSpec("Noto Sans"));
-    }
-
-    @Test
-    void usesAvailableFallbacksWithoutNotoFonts() {
-        DiscoveredFont yahei = face("Microsoft YaHei", "Microsoft YaHei", Font.PLAIN);
-        FontManager manager = new FontManager(() -> false, () -> List.of(yahei));
-        Font primary = new Font("Custom Latin", Font.BOLD, 48);
-
-        assertSame(yahei.font(), manager.getFontSpec("Noto Sans"));
-        var fallbacks = manager.getFallbackFonts(primary);
-        assertEquals("Microsoft YaHei", fallbacks.getFirst().getName());
-        assertEquals(Font.BOLD, fallbacks.getFirst().getStyle());
-        assertEquals(48, fallbacks.getFirst().getSize());
-
-        FontManager empty = new FontManager(() -> false, () -> List.of());
-        assertEquals(Font.SANS_SERIF, empty.getFallbackFonts(primary).getFirst().getName());
     }
 }

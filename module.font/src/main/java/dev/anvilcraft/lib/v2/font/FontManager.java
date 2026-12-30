@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,6 +36,7 @@ public class FontManager {
         "苹方-简",
         "苹方",
         "Noto Sans CJK SC",
+        "WenQuanYi Micro Hei",
         "Cantarell",
         "Noto Sans"
     );
@@ -99,7 +99,6 @@ public class FontManager {
         final Map<FontSpec, String> familyByFont;
         final ImmutableSetMultimap<String, FontSpec> fontMultimap;
         final ImmutableSetMultimap<String, String> namesByFamily;
-        final List<FontSpec> fallbackFonts;
         final FontSpec defaultFont;
         final String defaultFontName;
         private @Nullable Font defaultAwtFont;
@@ -132,8 +131,7 @@ public class FontManager {
             this.familyByFont = Map.copyOf(groupByFont);
             this.fontMultimap = groups.build();
             this.namesByFamily = names.build();
-            this.fallbackFonts = selectFonts(this.fontByName, this.fontMultimap, families);
-            this.defaultFont = this.fallbackFonts.getFirst();
+            this.defaultFont = selectDefault(this.fontByName, this.fontMultimap, families);
             this.defaultFontName = fonts.entrySet().stream()
                 .filter(entry -> entry.getValue() == this.defaultFont)
                 .map(Map.Entry::getKey)
@@ -155,21 +153,18 @@ public class FontManager {
         }
     }
 
-    private static List<FontSpec> selectFonts(
+    private static FontSpec selectDefault(
         Map<String, FontSpec> fontByName, Multimap<String, FontSpec> fontMultimap, Map<FontSpec, String> families
     ) {
-        var candidates = new LinkedHashSet<FontSpec>();
         for (String preferred : FontManager.DEFAULT_FONTS) {
             FontSpec exact = fontByName.get(preferred);
             if (exact != null) {
-                candidates.add(exact);
-                continue;
+                return exact;
             }
             if (fontMultimap.containsKey(preferred)) {
                 FontSpec familyMatch = FontManager.pickPreferredVariant(fontMultimap.get(preferred));
                 if (familyMatch != null) {
-                    candidates.add(familyMatch);
-                    continue;
+                    return familyMatch;
                 }
             }
             List<FontSpec> prefixMatches = new ArrayList<>();
@@ -183,18 +178,9 @@ public class FontManager {
             }
             FontSpec prefixMatch = FontManager.pickPreferredVariant(prefixMatches);
             if (prefixMatch != null) {
-                candidates.add(prefixMatch);
+                return prefixMatch;
             }
         }
-        if (candidates.isEmpty()) {
-            candidates.add(selectSystemDefault(fontByName));
-        }
-        candidates.add(LogicalFont.SANS_SERIF.at(FontSpec.PLAIN, 1));
-        candidates.add(LogicalFont.DIALOG.at(FontSpec.PLAIN, 1));
-        return List.copyOf(candidates);
-    }
-
-    private static FontSpec selectSystemDefault(Map<String, FontSpec> fontByName) {
         FontSpec sansSerif = fontByName.get(LogicalFont.SANS_SERIF.family());
         if (sansSerif != null) {
             return sansSerif;
@@ -207,15 +193,6 @@ public class FontManager {
             .stream()
             .min(Comparator.comparing(FontSpec::name))
             .orElseGet(() -> new FontSpec(LogicalFont.SANS_SERIF.family(), FontSpec.PLAIN, 1));
-    }
-
-    /// 按优先级返回与主字体样式、字号一致的 AWT 备用字体。
-    public List<Font> getFallbackFonts(Font primary) {
-        return this.catalog().fallbackFonts.stream()
-            .map(spec -> FontSpec.toAwt(spec.withStyle(primary.getStyle()).withSize(primary.getSize2D())))
-            .filter(font -> !font.equals(primary))
-            .distinct()
-            .toList();
     }
 
     private static boolean matchesPreferredFont(@Nullable String candidate, String preferred) {
