@@ -29,6 +29,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.TickRateManager;
 import net.minecraft.world.attribute.EnvironmentAttributeSystem;
 import net.minecraft.world.clock.ClockManager;
+import net.minecraft.world.clock.ClockNetworkState;
 import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.damagesource.DamageSource;
@@ -179,7 +180,7 @@ public class SandboxRenderLevel extends Level implements BlockAndTintGetter {
             lookup -> lookup.get(WorldClocks.OVERWORLD)
         );
         reference.ifPresent(clock -> clockManager.handleUpdates(0,
-            Map.of(clock, new net.minecraft.world.clock.ClockNetworkState(6000, 0, 0))));
+            Map.of(clock, new ClockNetworkState(6000, 0, 0))));
         return clockManager;
     }
 

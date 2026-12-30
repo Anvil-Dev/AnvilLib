@@ -24,6 +24,7 @@ import it.unimi.dsi.fastutil.objects.Reference2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectMap;
 import net.minecraft.client.Minecraft;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.DynamicUniformStorage;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
@@ -131,7 +132,7 @@ public class FrameState implements AutoCloseable {
 
         try (RenderPass renderPass = commandEncoder.createRenderPass(
             () -> "Gpu Occlusion Query Draw Batch",
-            net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+            RenderPassLayouts.COLOR_DEPTH,
             target.getColorTextureView(),
             Optional.empty(),
             target.getDepthTextureView(),

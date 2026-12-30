@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.rendering.projection;
 
 import dev.anvilcraft.lib.v2.rendering.AnvilLibRendering;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -16,8 +17,8 @@ public final class ProjectionRenderEvents {
 
     @SubscribeEvent
     public static void pipelines(RegisterRenderPipelinesEvent event) {
-        event.registerStaticPipeline(ProjectionRenderTypes.BLOCK_PIPELINE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH);
-        event.registerStaticPipeline(ProjectionRenderTypes.BLOCK_DEPTH_PIPELINE, net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(ProjectionRenderTypes.BLOCK_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
+        event.registerStaticPipeline(ProjectionRenderTypes.BLOCK_DEPTH_PIPELINE, RenderPassLayouts.COLOR_DEPTH);
     }
 
     @SubscribeEvent

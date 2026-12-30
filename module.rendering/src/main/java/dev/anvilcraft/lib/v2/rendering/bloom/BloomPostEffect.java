@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.rendering.bloom;
 
 import java.util.Optional;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.MainTarget;
@@ -27,11 +28,14 @@ import dev.anvilcraft.lib.v2.rendering.foundation.compound.CompoundSubmitNodeSto
 import dev.anvilcraft.lib.v2.rendering.foundation.compound.DirtyTracked;
 import lombok.Getter;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.util.ARGB;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,7 +54,7 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
 
     @Getter
     private final RenderTarget bloomInputTarget = new MainTarget(854, 480);
-    private final RenderTarget bloomTempTarget = new TextureTarget("BloomTemp", 854, 480, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null);
+    private final RenderTarget bloomTempTarget = new TextureTarget("BloomTemp", 854, 480, GpuFormat.RGBA8_UNORM, null);
 
     private final RenderTarget[] downsampleTargets = arrayInit("DownSample", PASSES_AMOUNT);
     private final RenderTarget[] upsampleTargets = arrayInit("UpSample", PASSES_AMOUNT - 1);
@@ -251,9 +255,9 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
     @SuppressWarnings("DataFlowIssue")
     private void clearColorAndDepth(RenderTarget rt, int color) {
         if (rt.hasDepth()) {
-            device.createCommandEncoder().clearColorAndDepthTextures(rt.getColorTexture(), net.minecraft.util.ARGB.vector4fFromARGB32(color), rt.getDepthTexture(), 0);
+            device.createCommandEncoder().clearColorAndDepthTextures(rt.getColorTexture(), ARGB.vector4fFromARGB32(color), rt.getDepthTexture(), 0);
         } else {
-            device.createCommandEncoder().clearColorTexture(rt.getColorTexture(), net.minecraft.util.ARGB.vector4fFromARGB32(color));
+            device.createCommandEncoder().clearColorTexture(rt.getColorTexture(), ARGB.vector4fFromARGB32(color));
         }
     }
 
@@ -270,9 +274,9 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         GpuBuffer indexBuffer = sequentialBuffer.getBuffer(indexCount);
         try (RenderPass bloomPass = commandEncoder.createRenderPass(
             () -> "BloomPostEffect BloomApply",
-            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
+            RenderPassLayouts.COLOR_ONLY,
             outputTarget.getColorTextureView(),
-            Optional.of(new org.joml.Vector4f())
+            Optional.of(new Vector4f())
         )) {
             bloomPass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.APPLY_BLOOM, bloomPass.activeSubpass()));
             bloomPass.setUniform("Transforms", transformUBO);
@@ -323,9 +327,9 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         GpuBuffer indexBuffer = sequentialBuffer.getBuffer(indexCount);
         try (RenderPass pass = commandEncoder.createRenderPass(
             () -> ("BloomPostEffect DownSample " + frameIndex),
-            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
+            RenderPassLayouts.COLOR_ONLY,
             dst.getColorTextureView(),
-            Optional.of(new org.joml.Vector4f())
+            Optional.of(new Vector4f())
         )) {
 
             pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.DOWNSAMPLE, pass.activeSubpass()));
@@ -377,9 +381,9 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         GpuBuffer indexBuffer = sequentialBuffer.getBuffer(indexCount);
         try (RenderPass pass = commandEncoder.createRenderPass(
             () -> ("BloomPostEffect UpSample " + frameIndex),
-            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
+            RenderPassLayouts.COLOR_ONLY,
             dst.getColorTextureView(),
-            Optional.of(new org.joml.Vector4f())
+            Optional.of(new Vector4f())
         )) {
 
             pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.UPSAMPLE, pass.activeSubpass()));
@@ -448,7 +452,7 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
             var target = new TextureTarget(
                 "Bloom_" + name + "_" + i,
                 854 >> i, 480 >> i,
-                com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null
+                GpuFormat.RGBA8_UNORM, null
             );
             targets[i] = target;
         }

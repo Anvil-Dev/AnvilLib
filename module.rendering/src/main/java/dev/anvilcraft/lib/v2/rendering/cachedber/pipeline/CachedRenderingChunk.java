@@ -18,6 +18,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.oit.OitStage;
@@ -186,7 +187,7 @@ public class CachedRenderingChunk implements VertexBufferHost {
         RenderTarget target = this.minecraft.gameRenderer.mainRenderTarget();
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             () -> "Cached block entities",
-            net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+            RenderPassLayouts.COLOR_DEPTH,
             target.getColorTextureView(),
             Optional.empty(),
             target.getDepthTextureView(),
@@ -225,7 +226,7 @@ public class CachedRenderingChunk implements VertexBufferHost {
                 RenderTarget target = CachedBlockEntityRenderingPipeline.bloomTarget(layer.type(), bloom.getBloomInputTarget());
                 try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                     () -> "Cached block entity bloom",
-                    net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH,
+                    RenderPassLayouts.COLOR_DEPTH,
                     target.getColorTextureView(),
                     Optional.empty(),
                     target.getDepthTextureView(),

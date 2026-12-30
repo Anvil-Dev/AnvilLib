@@ -26,6 +26,7 @@ import net.minecraft.client.renderer.feature.TextFeatureRenderer;
 import net.minecraft.client.renderer.feature.phase.FeatureRenderPhase;
 import net.minecraft.client.renderer.feature.phase.SimpleFeatureRenderPhase;
 import net.minecraft.client.renderer.feature.phase.TranslucentFeatureRenderPhase;
+import net.minecraft.client.renderer.feature.submit.SubmitNode;
 import net.minecraft.client.renderer.feature.submit.TranslucentSubmit;
 import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
@@ -44,6 +45,7 @@ import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.neoforged.neoforge.client.submit.RenderPhaseKey;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.jspecify.annotations.Nullable;
@@ -215,8 +217,8 @@ public abstract class ForwardingSubmitNodeCollection extends SubmitNodeCollectio
     }
 
     @Override
-    public <T extends net.minecraft.client.renderer.feature.submit.SubmitNode, S extends T> void submitSpecial(
-        net.neoforged.neoforge.client.submit.RenderPhaseKey<T> phaseKey, S submitNode
+    public <T extends SubmitNode, S extends T> void submitSpecial(
+        RenderPhaseKey<T> phaseKey, S submitNode
     ) {
         this.forward(collector -> collector.submitSpecial(phaseKey, submitNode));
     }

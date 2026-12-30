@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.rendering.mixins.blaze3d.gl;
 
+import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.device.GpuOutOfMemoryException;
 import com.mojang.renderpearl.backend.opengl.GlConst;
 import com.mojang.renderpearl.backend.opengl.GlDebugLabel;
@@ -56,7 +57,7 @@ public abstract class GlDeviceMixin implements ALRGpuDeviceBackendExtension {
 
     @Shadow @Final private FrameBufferCache frameBufferCache;
 
-    @Shadow public abstract com.mojang.renderpearl.api.device.DeviceInfo getDeviceInfo();
+    @Shadow public abstract DeviceInfo getDeviceInfo();
 
     @Unique
     private ALRHICapabilities alr$capabilities = null;

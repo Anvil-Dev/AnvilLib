@@ -1,5 +1,9 @@
 package dev.anvilcraft.lib.v2.rendering.gui.renderer;
 
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.util.ARGB;
 import org.jetbrains.annotations.ApiStatus;
 
 import com.mojang.renderpearl.api.textures.GpuTextureView;
@@ -34,6 +38,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.ApiStatus;
+import org.joml.Vector3fc;
 
 
 
@@ -118,19 +123,19 @@ public class StructurePipRenderer extends PictureInPictureRenderer<StructurePipR
                             BlockPos.ZERO,
                             (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> {
                                 if (layer != targetLayer) return;
-                                int vertexColor = net.minecraft.util.ARGB.scaleRGB(tintColor, brightness);
-                                org.joml.Vector3fc normal = quad.direction().getUnitVec3f();
+                                int vertexColor = ARGB.scaleRGB(tintColor, brightness);
+                                Vector3fc normal = quad.direction().getUnitVec3f();
                                 for (int v = 0; v < 4; v++) {
-                                    org.joml.Vector3fc p = quad.position(v);
+                                    Vector3fc p = quad.position(v);
                                     long uv = quad.packedUV(v);
                                     wrapped.addVertex(
                                         x + p.x(),
                                         y + p.y(),
                                         z + p.z(),
                                         vertexColor,
-                                        net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
-                                        net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
-                                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                                        UVPair.unpackU(uv),
+                                        UVPair.unpackV(uv),
+                                        OverlayTexture.NO_OVERLAY,
                                         lightCoords,
                                         normal.x(),
                                         normal.y(),
@@ -193,7 +198,7 @@ public class StructurePipRenderer extends PictureInPictureRenderer<StructurePipR
         int height = this.textureView.getHeight(0);
         GlitchPostEffect effect = ALRPostEffects.getGlitchPostEffect();
         GpuTextureView processed = effect.process(this.textureView, width, height);
-        guiState.addBlitToCurrentLayer(new BlitRenderState(net.minecraft.client.gui.GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
+        guiState.addBlitToCurrentLayer(new BlitRenderState(GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
             TextureSetup.singleTexture(processed, effect.getSampler()), state.pose(),
             state.x0(), state.y0(), state.x1(), state.y1(), 0,
             width / (float) effect.getGlitchOutputTarget().width,

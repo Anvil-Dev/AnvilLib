@@ -1,31 +1,41 @@
 package dev.anvilcraft.lib.v2.rendering.preview;
 
+import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.textures.GpuTextureView;
+import dev.anvilcraft.lib.v2.rendering.foundation.FeatureGeometry;
 import dev.anvilcraft.lib.v2.rendering.preview.level.SandboxRenderLevel;
 import dev.anvilcraft.lib.v2.rendering.projection.ProjectionScene;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.Sheets;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.gui.pip.PictureInPictureRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix4f;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Objects;
 
 /** 使用隔离的原生 GUI 纹理目标，按可见层绘制完整结构。 */
 public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<StructurePreviewPipRenderer.State> {
@@ -40,9 +50,9 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
     }
 
     @Override
-    protected void renderToTexture(State state, PoseStack pose, net.minecraft.client.renderer.SubmitNodeCollector collector) {
+    protected void renderToTexture(State state, PoseStack pose, SubmitNodeCollector collector) {
         var mc = Minecraft.getInstance();
-        mc.gameRenderer.lighting().setupFor(com.mojang.blaze3d.platform.Lighting.Entry.LEVEL);
+        mc.gameRenderer.lighting().setupFor(Lighting.Entry.LEVEL);
         if (mc.level == null) {
             return;
         }
@@ -90,7 +100,7 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
                         if (type.hasBlending() == translucent) {
                             pose.pushPose();
                             pose.translate(x, y, z);
-                            dev.anvilcraft.lib.v2.rendering.foundation.FeatureGeometry.submitQuad(collector, pose, quad, instance);
+                            FeatureGeometry.submitQuad(collector, pose, quad, instance);
                             pose.popPose();
                         }
                     }, pos.getX(), pos.getY(), pos.getZ(), view, pos, block,
@@ -109,19 +119,19 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
                                     BlockPos.ZERO,
                                     (layer, x, y, z, quad, tintColor, brightness, lightCoords) -> {
                                         if (layer != targetLayer) return;
-                                        int vertexColor = net.minecraft.util.ARGB.scaleRGB(tintColor, brightness);
-                                        org.joml.Vector3fc normal = quad.direction().getUnitVec3f();
+                                        int vertexColor = ARGB.scaleRGB(tintColor, brightness);
+                                        Vector3fc normal = quad.direction().getUnitVec3f();
                                         for (int v = 0; v < 4; v++) {
-                                            org.joml.Vector3fc p = quad.position(v);
+                                            Vector3fc p = quad.position(v);
                                             long uv = quad.packedUV(v);
                                             wrapped.addVertex(
                                                 x + p.x(),
                                                 y + p.y(),
                                                 z + p.z(),
                                                 vertexColor,
-                                                net.minecraft.client.model.geom.builders.UVPair.unpackU(uv),
-                                                net.minecraft.client.model.geom.builders.UVPair.unpackV(uv),
-                                                net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
+                                                UVPair.unpackU(uv),
+                                                UVPair.unpackV(uv),
+                                                OverlayTexture.NO_OVERLAY,
                                                 lightCoords,
                                                 normal.x(),
                                                 normal.y(),
@@ -155,7 +165,7 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
         }
     }
 
-    private <T extends BlockEntity> void submitBlockEntity(T entity, PoseStack pose, CameraRenderState camera, net.minecraft.client.renderer.SubmitNodeCollector collector) {
+    private <T extends BlockEntity> void submitBlockEntity(T entity, PoseStack pose, CameraRenderState camera, SubmitNodeCollector collector) {
         BlockEntityRenderer<T, BlockEntityRenderState> renderer = Minecraft.getInstance()
             .getBlockEntityRenderDispatcher().getRenderer(entity);
         if (renderer == null) {
@@ -175,7 +185,7 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
     }
 
     @Override
-    protected void blitTexture(State state, net.minecraft.client.renderer.state.gui.GuiRenderState guiState) {
+    protected void blitTexture(State state, GuiRenderState guiState) {
         super.blitTexture(state, guiState);
         state.effects().render(state, this.textureView, guiState);
     }
@@ -184,12 +194,12 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
     public interface Effects {
         Effects NONE = new Effects() {};
 
-        default void submit(net.minecraft.client.renderer.SubmitNodeCollector collector, PoseStack pose) {
+        default void submit(SubmitNodeCollector collector, PoseStack pose) {
         }
 
         /** 原图已提交；覆盖效果需使用显式纹理，并将 GUI 内容提交到后续层。 */
-        default void render(State state, com.mojang.renderpearl.api.textures.GpuTextureView texture,
-                            net.minecraft.client.renderer.state.gui.GuiRenderState guiState) {
+        default void render(State state, GpuTextureView texture,
+                            GuiRenderState guiState) {
         }
     }
 
@@ -197,7 +207,7 @@ public final class StructurePreviewPipRenderer extends PictureInPictureRenderer<
                         int x0, int y0, int x1, int y1, float scale,
                         @Nullable ScreenRectangle scissorArea, Effects effects) implements PictureInPictureRenderState {
         public State {
-            java.util.Objects.requireNonNull(effects);
+            Objects.requireNonNull(effects);
         }
 
         public State(SandboxRenderLevel level, int minY, int maxY, Matrix4f transform,

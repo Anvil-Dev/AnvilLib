@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.rendering.preview;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import lombok.Getter;
 import lombok.Setter;
 import net.minecraft.util.Mth;
@@ -106,7 +107,7 @@ public class ViewportCameraRig {
      */
     public Matrix4f buildProjectionMatrix() {
         var projectionMatrix = new Matrix4f();
-        var device = com.mojang.blaze3d.systems.RenderSystem.tryGetDevice();
+        var device = RenderSystem.tryGetDevice();
         boolean zZeroToOne = device != null && device.getDeviceInfo().isZZeroToOne();
         projectionMatrix.setOrtho(
             viewport.x(),

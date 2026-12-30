@@ -458,6 +458,18 @@ public boolean mouseReleased(double mouseX, double mouseY, int button) {
 
 `anvillib-test-neoforge-26.4` 为开发/测试模块，不包含在聚合运行时产物中。
 
+### 使用 RenderDoc 抓帧
+
+```sh
+./gradlew :anvillib-test-neoforge-26.4:runClientRenderDoc
+```
+
+使用 Iris 兼容配置时，将任务名换成 `runClientRenderDocIrisWorkaround`。Windows 默认使用仓库中的 `libs/renderdoc.dll`。Linux 需要安装 RenderDoc，让系统动态加载器能找到 `librenderdoc.so`；抓取 Vulkan 时还需要注册 RenderDoc 的 Vulkan 捕获层（可在 RenderDoc 界面操作）。
+
+自定义库可通过 `-Prenderdoc.library.path=/绝对路径/原生库` 指定。Linux 下这个路径不能包含空白或冒号；抓取 Vulkan 时，已注册的捕获层也应指向同一份库。
+
+在 Linux 的 Wayland 会话里，如果 RenderDoc 不支持原生 Wayland 抓帧，改用 `runClientRenderDocXWayland`（IDE 中为 `ClientRenderDocXWayland`）。这个启动项需要可用的 XWayland（`DISPLAY` 已设置），只切换本次游戏的 SDL 窗口后端。窗口缩放由合成器和 XWayland 决定，游戏 UI 仍使用 Minecraft 的 GUI 缩放设置。
+
 ## 依赖引入
 
 ### Gradle (Groovy DSL)

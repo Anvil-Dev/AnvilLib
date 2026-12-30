@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.rendering.mixins.blaze3d.gl;
 
+import com.mojang.renderpearl.backend.opengl.GlUtil;
 import dev.anvilcraft.lib.v2.rendering.foundation.buffers.GpuBufferConstants;
 import org.lwjgl.opengl.ARBShaderStorageBufferObject;
 import org.spongepowered.asm.mixin.Mixin;
@@ -9,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 public class DirectStateAccessMixin {
 
-    @Mixin(targets = "com.mojang.renderpearl.backend.opengl.GlUtil")
+    @Mixin(GlUtil.class)
     public static class Emulated {
         @Inject(
             method = "selectBufferBindTarget",

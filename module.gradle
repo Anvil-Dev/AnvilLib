@@ -71,28 +71,47 @@ neoForge {
 
 
             if (project.properties.get("anvillib.needRunConfig.clientRenderDoc").toString() == "true") {
+                def renderDocLibrary = providers.gradleProperty('renderdoc.library.path').orNull
+                def osName = providers.systemProperty('os.name').get().toLowerCase(Locale.ROOT)
+                def configureRenderDoc = { run ->
+                    run.client()
+                    run.systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+                    run.systemProperty 'anvillib.rendering.debugMode', 'true'
+                    run.programArgument '--renderDebugLabels'
+
+                    if (osName.startsWith('windows')) {
+                        def agentJar = rootProject.project('renderdoc-loader-internal').tasks.named('jar', Jar)
+                        def library = rootProject.file(renderDocLibrary ?: 'libs/renderdoc.dll')
+                        run.systemProperty 'neoforge.rendernurse.renderdoc.library', library.absolutePath
+                        run.taskBefore(agentJar)
+                        run.jvmArgument '-javaagent:' + agentJar.get().archiveFile.get().asFile.absolutePath
+                    } else if (osName == 'linux') {
+                        def library = renderDocLibrary ? rootProject.file(renderDocLibrary).absolutePath : 'librenderdoc.so'
+                        if (library =~ /[\s:]/) {
+                            throw new GradleException('The RenderDoc library path must not contain whitespace or colons on Linux (LD_PRELOAD).')
+                        }
+                        def preload = providers.environmentVariable('LD_PRELOAD').orNull
+                        run.environment 'LD_PRELOAD', preload ? "${library}:${preload}".toString() : library
+                        run.environment 'ENABLE_VULKAN_RENDERDOC_CAPTURE', '1'
+                    }
+                }
 
                 clientRenderDoc {
-                    client()
-
-                    systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-                    systemProperty 'anvillib.rendering.debugMode', 'true'
-                    systemProperty('neoforge.rendernurse.renderdoc.library', rootProject.file("libs/renderdoc.dll").absolutePath)
-                    taskBefore(rootProject.project('renderdoc-loader-internal').tasks.getByName('jar'))
-                    programArgument("--renderDebugLabels")
-                    jvmArgument("-javaagent:" + rootProject.project('renderdoc-loader-internal').tasks.getByName('jar').archiveFile.get().asFile.absolutePath)
+                    configureRenderDoc(delegate)
                 }
 
                 clientRenderDocIrisWorkaround {
-                    client()
+                    configureRenderDoc(delegate)
+                    systemProperty 'neoforge.disableGlValidation', 'true'
+                }
 
-                    systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
-                    systemProperty 'anvillib.rendering.debugMode', 'true'
-                    systemProperty('neoforge.rendernurse.renderdoc.library', rootProject.file("libs/renderdoc.dll").absolutePath)
-                    taskBefore(rootProject.project('renderdoc-loader-internal').tasks.getByName('jar'))
-                    programArgument("--renderDebugLabels")
-                    systemProperty("neoforge.disableGlValidation", "true")
-                    jvmArgument("-javaagent:" + rootProject.project('renderdoc-loader-internal').tasks.getByName('jar').archiveFile.get().asFile.absolutePath)
+                if (osName == 'linux' && (providers.environmentVariable('XDG_SESSION_TYPE').orNull == 'wayland'
+                        || providers.environmentVariable('WAYLAND_DISPLAY').orNull
+                        || providers.environmentVariable('WAYLAND_SOCKET').orNull)) {
+                    clientRenderDocXWayland {
+                        configureRenderDoc(delegate)
+                        environment 'SDL_VIDEO_DRIVER', 'x11'
+                    }
                 }
             }
 
@@ -282,10 +301,4 @@ machete {
 
 lombok {
     version = "1.18.44"
-}
-
-tasks.configureEach {
-    if (name == 'runRenderDocClient') {
-        dependsOn rootProject.project('renderdoc-loader-internal').tasks.getByName('jar')
-    }
 }

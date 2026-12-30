@@ -1,7 +1,9 @@
 package dev.anvilcraft.lib.v2.rendering.mixins.blaze3d.gl;
 
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.backend.opengl.GlProgram;
+import com.mojang.renderpearl.backend.opengl.GlStateManager;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.ALRGpuDeviceBackendExtension;
 import dev.anvilcraft.lib.v2.rendering.extension.blaze3d.NamedUniformAccess;
 import java.util.HashMap;
@@ -23,8 +25,8 @@ public abstract class GlProgramMixin implements NamedUniformAccess {
 
     @Inject(method = "setupBindGroupLayouts", at = @At("RETURN"))
     private void anvillib$recordUniformNames(
-        com.mojang.renderpearl.backend.opengl.GlStateManager stateManager,
-        List<com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline.CreateInfo.Uniform> uniforms,
+        GlStateManager stateManager,
+        List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms,
         CallbackInfo ci
     ) {
         this.anvillib$uniformLocations.clear();

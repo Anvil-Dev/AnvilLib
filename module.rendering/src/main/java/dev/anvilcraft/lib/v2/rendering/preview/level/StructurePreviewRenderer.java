@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
 
@@ -81,12 +82,12 @@ public final class StructurePreviewRenderer {
     }
 
     /** 与选取、绘制一致的方块中心投影，结果为组件内坐标。 */
-    public org.joml.Vector2f projectCenter(BlockPos pos, ViewportCameraRig cameraRig, int width, int height,
+    public Vector2f projectCenter(BlockPos pos, ViewportCameraRig cameraRig, int width, int height,
                                            float panOffsetX, float panOffsetY) {
         Vector3f point = createTransform(cameraRig, panOffsetX, panOffsetY)
             .transformPosition(new Vector3f(pos.getX() + 0.5f, pos.getY() + 0.5f, pos.getZ() + 0.5f));
         float pixelsPerBlock = 10 * cameraRig.getZoom();
-        return new org.joml.Vector2f(width / 2f + point.x * pixelsPerBlock, height / 2f - point.y * pixelsPerBlock);
+        return new Vector2f(width / 2f + point.x * pixelsPerBlock, height / 2f - point.y * pixelsPerBlock);
     }
 
     private static Matrix4f createTransform(ViewportCameraRig cameraRig, float panOffsetX, float panOffsetY) {

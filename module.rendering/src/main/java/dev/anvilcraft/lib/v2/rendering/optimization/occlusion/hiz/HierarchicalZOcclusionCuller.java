@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.rendering.optimization.occlusion.hiz;
 
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
@@ -189,7 +190,7 @@ public class HierarchicalZOcclusionCuller implements OcclusionCuller {
         if (this.results == null || this.results.length < count) {
             this.results = new int[count];
         }
-        try (com.mojang.renderpearl.api.buffers.GpuBufferSlice.MappedView mappedView = slot.outputBuffer.slice().map(true, false)) {
+        try (GpuBufferSlice.MappedView mappedView = slot.outputBuffer.slice().map(true, false)) {
             ByteBuffer data = mappedView.data();
             IntBuffer intBuffer = data.asIntBuffer();
             intBuffer.get(0, this.results, 0, count);

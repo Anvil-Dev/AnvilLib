@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.rendering.glitch;
 
 import java.util.Optional;
+import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
@@ -8,6 +9,7 @@ import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -23,7 +25,9 @@ import dev.anvilcraft.lib.v2.rendering.foundation.buffers.layout.BufferLayout;
 import lombok.Getter;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import org.joml.Matrix4f;
+import org.joml.Vector4f;
 
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -33,7 +37,7 @@ public class GlitchPostEffect implements AutoCloseable {
     public static final int UNIFORM_TRANSFORM_SIZE = TransformsUbo.DEFINITION.size(BufferLayout.STD140);
 
     @Getter
-    private final RenderTarget glitchOutputTarget = new TextureTarget("Glitch Result", 854, 480, com.mojang.renderpearl.api.GpuFormat.RGBA8_UNORM, null);
+    private final RenderTarget glitchOutputTarget = new TextureTarget("Glitch Result", 854, 480, GpuFormat.RGBA8_UNORM, null);
 
     private final GpuDevice device = RenderSystem.getDevice();
 
@@ -86,7 +90,7 @@ public class GlitchPostEffect implements AutoCloseable {
             this.lastWidth = width;
             this.lastHeight = height;
             ByteBufferBuilder meshBuffer = new ByteBufferBuilder(1024);
-            BufferBuilder builder = new BufferBuilder(meshBuffer, com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX);
+            BufferBuilder builder = new BufferBuilder(meshBuffer, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX);
 
             builder.addVertex(0, 0, 100).setUv(0, 1);
             builder.addVertex(0, height, 100).setUv(0, 0);
@@ -116,13 +120,13 @@ public class GlitchPostEffect implements AutoCloseable {
 
         transform.upload(commandEncoder, transformUBO.slice());
         glitchParameters.upload(commandEncoder, glitchParameterUBO.slice());
-        RenderSystem.AutoStorageIndexBuffer buffer = RenderSystem.getSequentialBuffer(com.mojang.renderpearl.api.pipeline.PrimitiveTopology.QUADS);
+        RenderSystem.AutoStorageIndexBuffer buffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
         GpuBuffer indexBuffer = buffer.getBuffer(indexCount);
         try (RenderPass pass = commandEncoder.createRenderPass(
             () -> "Glitch Post Pass",
-            net.minecraft.client.renderer.RenderPassLayouts.COLOR_ONLY,
+            RenderPassLayouts.COLOR_ONLY,
             glitchOutputTarget.getColorTextureView(),
-            java.util.Optional.of(new org.joml.Vector4f())
+            Optional.of(new Vector4f())
         )) {
             pass.setPipeline(RenderSystem.getCompiledPipeline(ALRPipelines.GLITCH, pass.activeSubpass()));
             pass.setUniform("Transforms", transformUBO);

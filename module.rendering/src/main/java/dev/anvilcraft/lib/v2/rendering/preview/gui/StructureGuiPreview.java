@@ -8,6 +8,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import org.joml.Vector2f;
 import org.jspecify.annotations.Nullable;
 
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 
 /** 使用屏幕坐标的只读界面浮窗，调用方提供动画偏好。 */
@@ -20,7 +21,7 @@ public final class StructureGuiPreview {
     }
 
     public StructureGuiPreview(BooleanSupplier reducedMotion) {
-        this.reducedMotion = java.util.Objects.requireNonNull(reducedMotion);
+        this.reducedMotion = Objects.requireNonNull(reducedMotion);
     }
 
     private @Nullable StructureGuiSession session;
