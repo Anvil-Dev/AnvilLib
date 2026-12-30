@@ -41,6 +41,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -125,6 +126,65 @@ public abstract class AbstractBlockBuilder<T extends Block, P, B extends Abstrac
      */
     public B simpleItem() {
         return item().defaultLang().build();
+    }
+
+    /**
+     * Creates a standard {@link BlockItem} for this block (like {@link #simpleItem()}) and inserts it
+     * at the beginning of the default creative tab.
+     *
+     * @return this builder
+     * @see AbstractItemBuilder#tabAddFirst()
+     */
+    public B simpleItemTabAddFirst() {
+        return this.item().defaultLang().tabAddFirst().build();
+    }
+
+    /**
+     * Creates a standard {@link BlockItem} for this block (like {@link #simpleItem()}) and inserts it
+     * immediately before {@code anchor} in the default creative tab.
+     *
+     * @param anchor The existing anchor item in the creative tab
+     * @return this builder
+     * @see AbstractItemBuilder#tabAddBefore(ItemLike)
+     */
+    public B simpleItemTabAddBefore(ItemLike anchor) {
+        return this.item().defaultLang().tabAddBefore(anchor).build();
+    }
+
+    /**
+     * Creates a standard {@link BlockItem} for this block (like {@link #simpleItem()}) and inserts it
+     * immediately before the lazily supplied {@code anchor} in the default creative tab.
+     *
+     * @param anchor A supplier providing the anchor item in the creative tab
+     * @return this builder
+     * @see AbstractItemBuilder#tabAddBefore(Supplier)
+     */
+    public B simpleItemTabAddBefore(Supplier<? extends ItemLike> anchor) {
+        return this.item().defaultLang().tabAddBefore(anchor).build();
+    }
+
+    /**
+     * Creates a standard {@link BlockItem} for this block (like {@link #simpleItem()}) and inserts it
+     * immediately after {@code anchor} in the default creative tab.
+     *
+     * @param anchor The existing anchor item in the creative tab
+     * @return this builder
+     * @see AbstractItemBuilder#tabAddAfter(ItemLike)
+     */
+    public B simpleItemTabAddAfter(ItemLike anchor) {
+        return this.item().defaultLang().tabAddAfter(anchor).build();
+    }
+
+    /**
+     * Creates a standard {@link BlockItem} for this block (like {@link #simpleItem()}) and inserts it
+     * immediately after the lazily supplied {@code anchor} in the default creative tab.
+     *
+     * @param anchor A supplier providing the anchor item in the creative tab
+     * @return this builder
+     * @see AbstractItemBuilder#tabAddAfter(Supplier)
+     */
+    public B simpleItemTabAddAfter(Supplier<? extends ItemLike> anchor) {
+        return this.item().defaultLang().tabAddAfter(anchor).build();
     }
 
     /**

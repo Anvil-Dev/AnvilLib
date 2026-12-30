@@ -60,6 +60,7 @@ import dev.anvilcraft.lib.v2.registrum.providers.ProviderType;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumDataProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumLangProvider;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeModeTabModifier;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabOrdering;
 import dev.anvilcraft.lib.v2.registrum.util.DebugMarkers;
 import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
@@ -243,6 +244,9 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     private final Table<Pair<String, ResourceKey<? extends Registry<?>>>, GeneratorType<?>, Consumer<?>> datagensByEntry = HashBasedTable.create();
     private final ListMultimap<GeneratorType<?>, @NonnullType NonNullConsumer<?>> datagens = ArrayListMultimap.create();
     private final Multimap<ResourceKey<CreativeModeTab>, Consumer<CreativeModeTabModifier>> creativeModeTabModifiers = ArrayListMultimap.create();
+    private final ListMultimap<ResourceKey<CreativeModeTab>, CreativeTabOrdering.TabPlacement> creativeTabPlacements =
+        ArrayListMultimap.create();
+    @Nullable
     private ResourceKey<CreativeModeTab> defaultCreativeModeTab = CreativeModeTabs.SEARCH;
 
     @Accessors(fluent = true)
@@ -304,6 +308,7 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         bus.addListener(onRegister);
         bus.addListener(EventPriority.LOWEST, onRegisterLate);
         bus.addListener(this::onBuildCreativeModeTabContents); // Fired multiple times when ever tabs need contents rebuilt (changing op tab perms for example)
+        bus.addListener(EventPriority.LOWEST, this::onBuildCreativeModeTabContentsLate);
 
         // Register events fire multiple times, so clean them up on common setup
         OneTimeEventReceiver.addModListener(
@@ -455,6 +460,17 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         creativeModeTabModifiers.forEach((key, value) -> {
             if (event.getTabKey().equals(key)) value.accept(modifier);
         });
+    }
+
+    /**
+     * Called at {@link EventPriority#LOWEST} when a {@link CreativeModeTab} is being populated so relative creative-tab
+     * placements can resolve anchors added by vanilla generators, this registrum, other registrums, or other
+     * mods' normal-priority listeners. Can be overridden in custom implementations.
+     *
+     * @param event The event
+     */
+    protected void onBuildCreativeModeTabContentsLate(BuildCreativeModeTabContentsEvent event) {
+        CreativeTabOrdering.apply(event, this.creativeTabPlacements.get(event.getTabKey()));
     }
 
     @Nullable
@@ -870,16 +886,27 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     }
 
     /**
+     * Get the current default {@link CreativeModeTab} passed onto future item builders,
+     * falling back to {@link CreativeModeTabs#SEARCH} when the default tab has been cleared to {@code null}.
+     *
+     * @return The current default {@link CreativeModeTab} key, or {@link CreativeModeTabs#SEARCH} if unset
+     */
+    public ResourceKey<CreativeModeTab> getDefaultCreativeModeTab() {
+        return Objects.requireNonNullElse(this.defaultCreativeModeTab, CreativeModeTabs.SEARCH);
+    }
+
+    /**
      * Set the default CreativeModeTab to be passed onto future builders.
-     * <p>
-     * This special case method should be used if your creative tab instance was not created by Registrum, otherwise use {@link #defaultCreativeTab()}.
+     *
+     * <p>This special case method should be used if your creative tab instance was not created by Registrum,
+     * otherwise use {@link #defaultCreativeTab()}.
      *
      * @param creativeModeTab The new default CreativeModeTab type
      * @return This {@link AbstractRegistrum} instance
      */
-    public S defaultCreativeTab(ResourceKey<CreativeModeTab> creativeModeTab) {
-        defaultCreativeModeTab = creativeModeTab;
-        return self();
+    public S defaultCreativeTab(@Nullable ResourceKey<CreativeModeTab> creativeModeTab) {
+        this.defaultCreativeModeTab = creativeModeTab;
+        return this.self();
     }
 
     /**
@@ -907,6 +934,23 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     public S modifyCreativeModeTab(ResourceKey<CreativeModeTab> creativeModeTab, Consumer<CreativeModeTabModifier> modifier) {
         creativeModeTabModifiers.put(creativeModeTab, modifier);
         return self();
+    }
+
+    /**
+     * Registers a relative creative-tab placement ({@code FIRST}, {@code BEFORE}, or {@code AFTER})
+     * applied at {@link EventPriority#LOWEST} during {@link BuildCreativeModeTabContentsEvent},
+     * after vanilla generators and normal-priority tab modifiers have populated their entries.
+     *
+     * @param creativeModeTab The {@link CreativeModeTab} to register this placement for
+     * @param placement       The relative placement rule
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S addCreativeTabPlacement(
+        ResourceKey<CreativeModeTab> creativeModeTab,
+        CreativeTabOrdering.TabPlacement placement
+    ) {
+        this.creativeTabPlacements.put(creativeModeTab, placement);
+        return this.self();
     }
 
     /**
@@ -1627,6 +1671,48 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
                 return builder.build();
             }
         );
+    }
+
+    /**
+     * Creates a {@link CreativeTabBuilder} and immediately sets the created tab as the default
+     * {@link CreativeModeTab} for subsequent item registrations.
+     *
+     * @param <P>    Parent object type
+     * @param parent The parent object
+     * @param name   The registry name of the creative tab
+     * @param icon   A supplier providing the icon item for the tab
+     * @return A {@link CreativeTabBuilder} for configuring the tab
+     */
+    protected <P> CreativeTabBuilder<P> defaultCreativeTab(P parent, String name, Supplier<ItemLike> icon) {
+        this.defaultCreativeModeTab = ResourceKey.create(
+            Registries.CREATIVE_MODE_TAB,
+            Identifier.fromNamespaceAndPath(this.modid, name)
+        );
+        return this.creativeTab(parent, name, icon);
+    }
+
+    /**
+     * Creates a {@link CreativeTabBuilder} and immediately sets the created tab as the default
+     * {@link CreativeModeTab} for subsequent item registrations.
+     *
+     * @param name The registry name of the creative tab
+     * @param icon The icon item for the tab
+     * @return A {@link CreativeTabBuilder} for configuring the tab
+     */
+    public CreativeTabBuilder<S> defaultCreativeTab(String name, ItemLike icon) {
+        return this.defaultCreativeTab(this.self(), name, () -> icon);
+    }
+
+    /**
+     * Creates a {@link CreativeTabBuilder} and immediately sets the created tab as the default
+     * {@link CreativeModeTab} for subsequent item registrations.
+     *
+     * @param name The registry name of the creative tab
+     * @param icon A supplier providing the icon item for the tab
+     * @return A {@link CreativeTabBuilder} for configuring the tab
+     */
+    public CreativeTabBuilder<S> defaultCreativeTab(String name, Supplier<ItemLike> icon) {
+        return this.defaultCreativeTab(this.self(), name, icon);
     }
 
     /**

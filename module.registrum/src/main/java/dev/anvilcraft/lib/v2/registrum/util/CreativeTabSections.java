@@ -118,12 +118,53 @@ public final class CreativeTabSections implements CreativeModeTab.Output {
         return PLACEMENTS.getOrDefault(tabId, List.of());
     }
 
+    static void onParentInsertFirst(Identifier tabId) {
+        LAYOUTS.computeIfPresent(tabId, (ignored, layout) -> shiftSections(layout, -1));
+    }
+
+    static void onParentInsertRelativeTo(Identifier tabId, int anchorIndex) {
+        LAYOUTS.computeIfPresent(tabId, (ignored, layout) -> shiftSections(layout, anchorIndex));
+    }
+
+    static void setLayoutForTest(Identifier tabId, List<SectionStart> sections) {
+        if (sections.isEmpty()) {
+            LAYOUTS.remove(tabId);
+            PLACEMENTS.remove(tabId);
+            return;
+        }
+        LAYOUTS.put(tabId, new Layout(List.copyOf(sections)));
+    }
+
+    static void clearLayoutForTest(Identifier tabId) {
+        LAYOUTS.remove(tabId);
+        PLACEMENTS.remove(tabId);
+    }
+
+    static List<Integer> sectionStartIndices(Identifier tabId) {
+        Layout layout = LAYOUTS.get(tabId);
+        if (layout == null) {
+            return List.of();
+        }
+        return layout.sections().stream().map(SectionStart::itemIndex).toList();
+    }
+
+    private static Layout shiftSections(Layout layout, int shiftAfterIndex) {
+        List<SectionStart> updated = new ArrayList<>(layout.sections().size());
+        for (SectionStart sectionStart : layout.sections()) {
+            int nextIndex = sectionStart.itemIndex() > shiftAfterIndex
+                ? sectionStart.itemIndex() + 1
+                : sectionStart.itemIndex();
+            updated.add(new SectionStart(sectionStart.section(), nextIndex));
+        }
+        return new Layout(List.copyOf(updated));
+    }
+
     public record PlacedSection(CreativeTabSection section, int itemIndex) {
     }
 
     private record Layout(List<SectionStart> sections) {
     }
 
-    private record SectionStart(CreativeTabSection section, int itemIndex) {
+    record SectionStart(CreativeTabSection section, int itemIndex) {
     }
 }
