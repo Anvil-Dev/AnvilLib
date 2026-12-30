@@ -1,95 +1,68 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
-import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
+import dev.anvilcraft.lib.v2.font.ALFont;
 import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.Setter;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
-import java.awt.image.BufferedImage;
-import java.awt.image.DataBufferByte;
-import java.awt.image.IndexColorModel;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** A page of immutable glyph cells, with short synchronized publication/snapshot operations. */
 @ApiStatus.Internal
 public final class SdfGlyphPage {
+    private static final AtomicLong NEXT_ID = new AtomicLong();
     private static final int SIZE = SdfGlyphAtlas.PAGE_SIZE;
-    private static final IndexColorModel DISTANCE_COLORS = distanceColors();
 
     @Getter(AccessLevel.PACKAGE)
-    private final GlyphCell cell;
-    private final int cellsPerSide;
+    private final ResourceLocation pageId = ALFont.of("dynamic/sdf_atlas/" + NEXT_ID.getAndIncrement());
+    private final SkylinePacker packer = new SkylinePacker(SIZE, SIZE);
 
-    @Getter(AccessLevel.PACKAGE)
-    private final BufferedImage image = new BufferedImage(SIZE, SIZE, BufferedImage.TYPE_BYTE_INDEXED, DISTANCE_COLORS);
-    private final byte[] pixels = ((DataBufferByte) this.image.getRaster().getDataBuffer()).getData();
-
+    private final byte[] pixels = new byte[SIZE * SIZE];
     private final AtomicInteger version = new AtomicInteger();
 
     @Getter(AccessLevel.PACKAGE)
-    @Setter(AccessLevel.PACKAGE)
     private volatile @Nullable ResourceLocation textureId;
 
     @Getter(AccessLevel.PACKAGE)
     private volatile boolean dirty = true;
 
-    private int nextSlot;
     private int minX = SIZE;
     private int minY = SIZE;
     private int maxX;
     private int maxY;
 
-    SdfGlyphPage(GlyphCell cell) {
-        this.cell = cell;
-        this.cellsPerSide = SIZE / cell.paddedSize();
-    }
-
-    // RED8 stores distances, not luminance. Keep getRGB() and upload bytes identical.
-    private static IndexColorModel distanceColors() {
-        byte[] values = new byte[256];
-        for (int i = 0; i < values.length; i++) values[i] = (byte) i;
-        return new IndexColorModel(8, values.length, values, values, values);
+    // SharedGlyphStorage serializes all reservation calls.
+    SkylinePacker.@Nullable Position tryPlace(int width, int height) {
+        return this.packer.tryPlace(width, height);
     }
 
     int getVersion() {
         return this.version.get();
     }
 
-    boolean hasSpace() {
-        return this.nextSlot < this.cellsPerSide * this.cellsPerSide;
-    }
-
-    synchronized SdfGlyphAtlas.GlyphEntry placeGlyph(int pageIndex, byte[] glyph, int advance) {
-        int size = this.cell.paddedSize();
-        if (!this.hasSpace()) throw new IllegalStateException("Glyph page is full");
-        if (glyph.length != size * size) throw new IllegalArgumentException("Incorrect glyph cell size");
-        int x = this.nextSlot % this.cellsPerSide * size;
-        int y = this.nextSlot / this.cellsPerSide * size;
-        for (int row = 0; row < size; row++) {
-            System.arraycopy(glyph, row * size, this.pixels, (y + row) * SIZE + x, size);
+    synchronized void writeGlyph(int x, int y, SdfGlyphRasterizeResult glyph) {
+        for (int row = 0; row < glyph.height(); row++) {
+            System.arraycopy(glyph.pixels(), row * glyph.width(), this.pixels, (y + row) * SIZE + x, glyph.width());
         }
-        this.nextSlot++;
-        this.markDirty(x, y, size);
-        return new SdfGlyphAtlas.GlyphEntry(
-            pageIndex, x + this.cell.padding(), y + this.cell.padding(), this.cell.size(), this.cell.size(), advance
-        );
+        // Newly reserved guard pixels remain zero for the lifetime of the page.
+        this.markDirty(x, y, glyph.width(), glyph.height());
     }
 
-    private void markDirty(int x, int y, int size) {
+    private void markDirty(int x, int y, int width, int height) {
         this.minX = Math.min(this.minX, x);
         this.minY = Math.min(this.minY, y);
-        this.maxX = Math.max(this.maxX, x + size);
-        this.maxY = Math.max(this.maxY, y + size);
+        this.maxX = Math.max(this.maxX, x + width);
+        this.maxY = Math.max(this.maxY, y + height);
         this.version.incrementAndGet();
         this.dirty = true;
     }
 
     /** Compatibility hook for callers that explicitly invalidate a page. */
     public synchronized void updateHash() {
-        this.markDirty(0, 0, SIZE);
+        this.markDirty(0, 0, SIZE, SIZE);
     }
 
     /** Copy only changed pixels; neither SDF computation nor native allocation holds this lock. */
@@ -107,6 +80,7 @@ public final class SdfGlyphPage {
     }
 
     synchronized void uploaded(Upload upload) {
+        this.textureId = this.pageId;
         // A worker may have published another cell during the GPU upload. Keep it dirty.
         if (this.getVersion() != upload.version()) return;
         this.minX = SIZE;
