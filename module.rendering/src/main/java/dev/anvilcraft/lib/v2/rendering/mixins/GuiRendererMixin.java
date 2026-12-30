@@ -31,7 +31,7 @@ import net.minecraft.client.renderer.StagedVertexBuffer;
 public abstract class GuiRendererMixin {
     @Shadow private StagedVertexBuffer.Draw previousDraw;
     @Shadow @Final private List<GuiRenderer.Draw> draws;
-    @Unique private GuiElementRenderState anvillib$previousState;
+    @Unique private LibGuiElementRenderState anvillib$previousState;
     @Unique private final Map<GuiRenderer.Draw, LibGuiElementRenderState> anvillib$states = new HashMap<>();
 
     @Inject(method = "addElementsToMeshes", at = @At("HEAD"))
@@ -41,11 +41,14 @@ public abstract class GuiRendererMixin {
 
     @Inject(method = "addElementToMesh", at = @At("HEAD"))
     private void anvillib$splitCustomState(GuiElementRenderState state, CallbackInfo ci) {
-        if (state != this.anvillib$previousState &&
-            (state instanceof LibGuiElementRenderState || this.anvillib$previousState instanceof LibGuiElementRenderState)) {
+        var previous = this.anvillib$previousState;
+        var current = state instanceof LibGuiElementRenderState custom ? custom : null;
+        this.anvillib$previousState = current;
+        // Two vanilla states (both null) or the same custom instance can use vanilla batching.
+        if (current == previous) return;
+        if (previous == null || current == null || !previous.canBatchWith(current) || !current.canBatchWith(previous)) {
             this.previousDraw = null;
         }
-        this.anvillib$previousState = state;
     }
 
     @Inject(method = "addElementToMesh", at = @At("TAIL"))
