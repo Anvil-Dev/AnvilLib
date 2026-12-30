@@ -3,14 +3,21 @@ package dev.anvilcraft.lib.v2.registrum.util;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 
 public final class CreativeTabSections implements CreativeModeTab.Output {
     private static final int COLUMN_COUNT = 9;
@@ -122,6 +129,99 @@ public final class CreativeTabSections implements CreativeModeTab.Output {
         return PLACEMENTS.getOrDefault(tabId, List.of());
     }
 
+    @ApiStatus.Internal
+    public static void clear(Identifier tabId) {
+        Objects.requireNonNull(tabId, "tabId");
+        LAYOUTS.remove(tabId);
+        PLACEMENTS.remove(tabId);
+    }
+
+    @ApiStatus.Internal
+    public static <M> void populate(
+        Identifier tabId,
+        Object buildToken,
+        boolean recordSections,
+        List<CreativeTabSection> declaredSections,
+        Collection<SectionedModifier<M>> modifiers,
+        M modifier,
+        IntSupplier parentEntryCount
+    ) {
+        Objects.requireNonNull(tabId, "tabId");
+        Objects.requireNonNull(buildToken, "buildToken");
+        Objects.requireNonNull(declaredSections, "declaredSections");
+        Objects.requireNonNull(modifiers, "modifiers");
+        Objects.requireNonNull(modifier, "modifier");
+        Objects.requireNonNull(parentEntryCount, "parentEntryCount");
+        if (modifiers.isEmpty()) {
+            return;
+        }
+
+        List<Consumer<M>> unsectioned = new ArrayList<>();
+        Map<CreativeTabSection, List<Consumer<M>>> bySection = new LinkedHashMap<>();
+        for (SectionedModifier<M> entry : modifiers) {
+            if (entry.section() == null) {
+                unsectioned.add(entry.modifier());
+            } else {
+                bySection.computeIfAbsent(entry.section(), _ -> new ArrayList<>()).add(entry.modifier());
+            }
+        }
+
+        for (Consumer<M> consumer : unsectioned) {
+            consumer.accept(modifier);
+        }
+
+        if (bySection.isEmpty()) {
+            return;
+        }
+
+        List<CreativeTabSection> orderedSections = new ArrayList<>(bySection.size());
+        Set<CreativeTabSection> seen = new LinkedHashSet<>();
+        for (CreativeTabSection declared : declaredSections) {
+            if (bySection.containsKey(declared) && seen.add(declared)) {
+                orderedSections.add(declared);
+            }
+        }
+        for (CreativeTabSection section : bySection.keySet()) {
+            if (seen.add(section)) {
+                orderedSections.add(section);
+            }
+        }
+
+        List<SectionStart> sectionStarts = recordSections ? new ArrayList<>(orderedSections.size()) : List.of();
+        for (CreativeTabSection section : orderedSections) {
+            int startIndex = recordSections ? parentEntryCount.getAsInt() : 0;
+            for (Consumer<M> consumer : bySection.get(section)) {
+                consumer.accept(modifier);
+            }
+            if (recordSections && parentEntryCount.getAsInt() > startIndex) {
+                sectionStarts.add(new SectionStart(section, startIndex));
+            }
+        }
+
+        if (recordSections && !sectionStarts.isEmpty()) {
+            appendSections(tabId, buildToken, sectionStarts);
+        }
+    }
+
+    private static void appendSections(Identifier tabId, Object buildToken, List<SectionStart> sections) {
+        if (sections.isEmpty()) {
+            return;
+        }
+        LAYOUTS.compute(tabId, (_, existing) -> {
+            if (existing == null) {
+                return new Layout(List.copyOf(sections), new WeakReference<>(buildToken));
+            }
+            WeakReference<Object> existingToken = existing.buildToken();
+            if (existingToken == null || existingToken.get() == buildToken) {
+                List<SectionStart> combined = new ArrayList<>(existing.sections().size() + sections.size());
+                combined.addAll(existing.sections());
+                combined.addAll(sections);
+                return new Layout(List.copyOf(combined), new WeakReference<>(buildToken));
+            }
+            return new Layout(List.copyOf(sections), new WeakReference<>(buildToken));
+        });
+    }
+
     static void onParentInsertFirst(Identifier tabId) {
         LAYOUTS.computeIfPresent(tabId, (_, layout) -> shiftSections(layout, -1));
     }
@@ -152,6 +252,14 @@ public final class CreativeTabSections implements CreativeModeTab.Output {
         return layout.sections().stream().map(SectionStart::itemIndex).toList();
     }
 
+    static List<CreativeTabSection> sectionOrderForTest(Identifier tabId) {
+        Layout layout = LAYOUTS.get(tabId);
+        if (layout == null) {
+            return List.of();
+        }
+        return layout.sections().stream().map(SectionStart::section).toList();
+    }
+
     private static Layout shiftSections(Layout layout, int shiftAfterIndex) {
         List<SectionStart> updated = new ArrayList<>(layout.sections().size());
         for (SectionStart sectionStart : layout.sections()) {
@@ -160,13 +268,26 @@ public final class CreativeTabSections implements CreativeModeTab.Output {
                 : sectionStart.itemIndex();
             updated.add(new SectionStart(sectionStart.section(), nextIndex));
         }
-        return new Layout(List.copyOf(updated));
+        return new Layout(List.copyOf(updated), layout.buildToken());
+    }
+
+    @ApiStatus.Internal
+    public record SectionedModifier<M>(
+        @Nullable CreativeTabSection section,
+        Consumer<M> modifier
+    ) {
+        public SectionedModifier {
+            Objects.requireNonNull(modifier, "modifier");
+        }
     }
 
     public record PlacedSection(CreativeTabSection section, int itemIndex) {
     }
 
-    private record Layout(List<SectionStart> sections) {
+    private record Layout(List<SectionStart> sections, @Nullable WeakReference<Object> buildToken) {
+        private Layout(List<SectionStart> sections) {
+            this(sections, null);
+        }
     }
 
     record SectionStart(CreativeTabSection section, int itemIndex) {

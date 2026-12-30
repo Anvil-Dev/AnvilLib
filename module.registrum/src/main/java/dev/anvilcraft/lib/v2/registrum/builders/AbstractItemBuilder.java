@@ -23,6 +23,7 @@ import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumItemModelGe
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeModeTabModifier;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeTabOrdering;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.RegistrumDistExecutor;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
@@ -82,6 +83,12 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
 
     private NonNullFunction<Item.Properties, Item.Properties> propertiesCallback = NonNullUnaryOperator.identity();
 
+    private record PendingTabModifier<T extends Item>(
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier,
+        @Nullable CreativeTabSection section
+    ) {
+    }
+
     private record PendingTabPlacement(
         CreativeTabOrdering.PlacementKind kind,
         @Nullable Supplier<? extends ItemLike> anchor,
@@ -89,7 +96,7 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
     ) {
     }
 
-    private final Map<ResourceKey<CreativeModeTab>, NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier>> creativeModeTabs = Maps.newLinkedHashMap();
+    private final Map<ResourceKey<CreativeModeTab>, PendingTabModifier<T>> creativeModeTabs = Maps.newLinkedHashMap();
     private final Map<ResourceKey<CreativeModeTab>, PendingTabPlacement> creativeTabPlacements = Maps.newLinkedHashMap();
 
     protected AbstractItemBuilder(
@@ -103,9 +110,10 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         this.factory = factory;
 
         this.onRegister(item -> {
-            this.creativeModeTabs.forEach((creativeModeTab, consumer) -> owner.modifyCreativeModeTab(
+            this.creativeModeTabs.forEach((creativeModeTab, pending) -> owner.modifyCreativeModeTab(
                 creativeModeTab,
-                modifier -> consumer.accept(DataGenContext.from(this), modifier)
+                pending.section(),
+                modifier -> pending.modifier().accept(DataGenContext.from(this), modifier)
             ));
             this.creativeModeTabs.clear(); // this registration should only fire once, to doubly ensure this, clear the map
             this.creativeTabPlacements.forEach((creativeModeTab, pending) -> owner.addCreativeTabPlacement(
@@ -186,11 +194,14 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         ResourceKey<CreativeModeTab> tab,
         NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
     ) {
+        Objects.requireNonNull(tab, "tab");
+        Objects.requireNonNull(modifier, "modifier");
         this.creativeTabPlacements.remove(tab);
+        PendingTabModifier<T> existing = this.creativeModeTabs.get(tab);
         this.creativeModeTabs.put(
             tab,
-            modifier
-        ); // Should we get the current value in the map [if one exists] and .andThen() the 2 together? right now we replace any consumer that currently exists
+            new PendingTabModifier<>(modifier, existing != null ? existing.section() : null)
+        );
         return this.self();
     }
 
@@ -221,6 +232,70 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
     public B removeTab(ResourceKey<CreativeModeTab> tab) {
         this.creativeTabPlacements.remove(tab);
         this.creativeModeTabs.remove(tab);
+        return this.self();
+    }
+
+    /// Assigns this item to a [CreativeTabSection] within the owning registrum's current default creative tab.
+    ///
+    /// Preserves any custom tab modifier already configured for that tab, or uses the default stack acceptor
+    /// if none is configured. Replaces any relative placement (`tabAddFirst`/`tabAddBefore`/`tabAddAfter`)
+    /// previously registered for that tab. Pass `null` to keep the item in the tab as an unsectioned entry.
+    ///
+    /// @param section The target [CreativeTabSection], or `null` for an unsectioned entry
+    /// @return this builder
+    public B tabSection(@Nullable CreativeTabSection section) {
+        return this.tabSection(this.getOwner().getDefaultCreativeModeTab(), section);
+    }
+
+    /// Assigns this item to a [CreativeTabSection] within the specified creative tab.
+    ///
+    /// Preserves any custom tab modifier already configured for `tab`, or uses the default stack acceptor
+    /// if none is configured. Replaces any relative placement (`tabAddFirst`/`tabAddBefore`/`tabAddAfter`)
+    /// previously registered for `tab`. Pass `null` to keep the item in the tab as an unsectioned entry.
+    ///
+    /// @param tab     The target [CreativeModeTab] key
+    /// @param section The target [CreativeTabSection], or `null` for an unsectioned entry
+    /// @return this builder
+    public B tabSection(ResourceKey<CreativeModeTab> tab, @Nullable CreativeTabSection section) {
+        Objects.requireNonNull(tab, "tab");
+        this.creativeTabPlacements.remove(tab);
+        PendingTabModifier<T> existing = this.creativeModeTabs.get(tab);
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier = existing != null
+            ? existing.modifier()
+            : (item, mod) -> mod.accept(item);
+        this.creativeModeTabs.put(tab, new PendingTabModifier<>(modifier, section));
+        return this.self();
+    }
+
+    /// Assigns this item to a [CreativeTabSection] within the owning registrum's current default creative tab
+    /// using a custom tab modifier callback.
+    ///
+    /// @param section  The target [CreativeTabSection], or `null` for an unsectioned entry
+    /// @param modifier The custom modifier callback used to emit stacks for this item
+    /// @return this builder
+    public B tabSection(
+        @Nullable CreativeTabSection section,
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
+    ) {
+        return this.tabSection(this.getOwner().getDefaultCreativeModeTab(), section, modifier);
+    }
+
+    /// Assigns this item to a [CreativeTabSection] within the specified creative tab
+    /// using a custom tab modifier callback.
+    ///
+    /// @param tab      The target [CreativeModeTab] key
+    /// @param section  The target [CreativeTabSection], or `null` for an unsectioned entry
+    /// @param modifier The custom modifier callback used to emit stacks for this item
+    /// @return this builder
+    public B tabSection(
+        ResourceKey<CreativeModeTab> tab,
+        @Nullable CreativeTabSection section,
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
+    ) {
+        Objects.requireNonNull(tab, "tab");
+        Objects.requireNonNull(modifier, "modifier");
+        this.creativeTabPlacements.remove(tab);
+        this.creativeModeTabs.put(tab, new PendingTabModifier<>(modifier, section));
         return this.self();
     }
 

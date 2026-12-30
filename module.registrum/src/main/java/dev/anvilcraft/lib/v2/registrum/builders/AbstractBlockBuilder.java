@@ -25,6 +25,7 @@ import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumBlockModelG
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.loot.RegistrumBlockLootTables;
 import dev.anvilcraft.lib.v2.registrum.providers.loot.RegistrumLootTableProvider.LootType;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.RegistrumDistExecutor;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
@@ -39,8 +40,10 @@ import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelDispatcher;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
@@ -128,6 +131,27 @@ public abstract class AbstractBlockBuilder<T extends Block, P, B extends Abstrac
      */
     public B simpleItem() {
         return item().defaultLang().build();
+    }
+
+    /// Creates a standard [BlockItem] for this block (like [#simpleItem()]) and assigns it
+    /// to the given [CreativeTabSection] in the default creative tab.
+    ///
+    /// @param section The target [CreativeTabSection], or `null` for an unsectioned entry
+    /// @return this builder
+    /// @see AbstractItemBuilder#tabSection(CreativeTabSection)
+    public B simpleItemTabSection(@Nullable CreativeTabSection section) {
+        return this.item().defaultLang().tabSection(section).build();
+    }
+
+    /// Creates a standard [BlockItem] for this block (like [#simpleItem()]) and assigns it
+    /// to the given [CreativeTabSection] in the specified creative tab.
+    ///
+    /// @param tab     The target [CreativeModeTab] key
+    /// @param section The target [CreativeTabSection], or `null` for an unsectioned entry
+    /// @return this builder
+    /// @see AbstractItemBuilder#tabSection(ResourceKey, CreativeTabSection)
+    public B simpleItemTabSection(ResourceKey<CreativeModeTab> tab, @Nullable CreativeTabSection section) {
+        return this.item().defaultLang().tabSection(tab, section).build();
     }
 
     /// Creates a standard [BlockItem] for this block (like [#simpleItem()]) and inserts it

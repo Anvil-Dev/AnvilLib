@@ -93,6 +93,7 @@ abstract class CreativeModeInventoryScreenMixin
         )
     )
     private Collection<ItemStack> anvillib$arrangeSections(Collection<ItemStack> items) {
+        if (selectedTab == null || selectedTab.getType() != CreativeModeTab.Type.CATEGORY) return items;
         Identifier tabId = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(selectedTab);
         if (tabId == null || !CreativeTabSections.hasSections(tabId)) return items;
         return CreativeTabSections.arrange(tabId, items, true);
