@@ -63,6 +63,18 @@ public abstract class AbstractCreativeTabBuilder<P, B extends AbstractCreativeTa
         return self();
     }
 
+    /// Sets the creative tab title to a translatable component for `itemGroup.<modid>.<name>`
+    /// and generates the given localized name in the language provider, replacing any default title entry.
+    ///
+    /// @param localizedName The localized display name to generate for this creative tab
+    /// @return this builder
+    public B title(String localizedName) {
+        String descriptionId = Util.makeDescriptionId("itemGroup", this.getResourceKey().identifier());
+        this.lang((_) -> descriptionId, localizedName);
+        this.title(Component.translatable(descriptionId));
+        return this.self();
+    }
+
     public B title(Component displayName) {
         this.builder = this.builder.title(displayName);
         return self();
