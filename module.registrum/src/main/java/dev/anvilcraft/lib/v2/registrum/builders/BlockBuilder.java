@@ -19,20 +19,24 @@ import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumBlockModelGenerator;
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.loot.RegistrumBlockLootTables;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullBiConsumer;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullBiFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullUnaryOperator;
 import net.minecraft.client.color.block.BlockColor;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.neoforge.client.extensions.common.IClientBlockExtensions;
+import org.jspecify.annotations.Nullable;
 
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -102,6 +106,16 @@ public class BlockBuilder<T extends Block, P>
     @Override
     public BlockBuilder<T, P> simpleItem() {
         return super.simpleItem();
+    }
+
+    @Override
+    public BlockBuilder<T, P> simpleItemTabSection(@Nullable CreativeTabSection section) {
+        return super.simpleItemTabSection(section);
+    }
+
+    @Override
+    public BlockBuilder<T, P> simpleItemTabSection(ResourceKey<CreativeModeTab> tab, @Nullable CreativeTabSection section) {
+        return super.simpleItemTabSection(tab, section);
     }
 
     @Override
