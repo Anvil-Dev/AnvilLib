@@ -24,6 +24,7 @@ import dev.anvilcraft.lib.v2.registrum.providers.RegistrumLangProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumRecipeProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.loot.RegistrumBlockLootTables;
 import dev.anvilcraft.lib.v2.registrum.providers.loot.RegistrumLootTableProvider.LootType;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.RegistrumDistExecutor;
 import dev.anvilcraft.lib.v2.registrum.util.entry.BlockEntry;
@@ -33,15 +34,15 @@ import dev.anvilcraft.lib.v2.util.nullness.NonNullBiFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullUnaryOperator;
-import javax.annotation.Nonnull;
-import javax.annotation.Nullable;
 import net.minecraft.client.color.block.BlockColor;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
@@ -65,6 +66,8 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
 
 /**
  * A builder for blocks, allows for customization of the {@link Block.Properties}, creation of block items, and configuration of data associated with blocks (loot tables, recipes, etc.).
@@ -165,6 +168,31 @@ public abstract class AbstractBlockBuilder<T extends Block, P, B extends Abstrac
      */
     public B simpleItem() {
         return item().build();
+    }
+
+    /**
+     * Creates a standard {@link BlockItem} for this block (like {@link #simpleItem()}) and assigns it
+     * to the given {@link CreativeTabSection} in the default creative tab.
+     *
+     * @param section The target {@link CreativeTabSection}, or {@code null} for an unsectioned entry
+     * @return this builder
+     * @see AbstractItemBuilder#tabSection(CreativeTabSection)
+     */
+    public B simpleItemTabSection(@Nullable CreativeTabSection section) {
+        return this.item().tabSection(section).build();
+    }
+
+    /**
+     * Creates a standard {@link BlockItem} for this block (like {@link #simpleItem()}) and assigns it
+     * to the given {@link CreativeTabSection} in the specified creative tab.
+     *
+     * @param tab     The target {@link CreativeModeTab} key
+     * @param section The target {@link CreativeTabSection}, or {@code null} for an unsectioned entry
+     * @return this builder
+     * @see AbstractItemBuilder#tabSection(ResourceKey, CreativeTabSection)
+     */
+    public B simpleItemTabSection(ResourceKey<CreativeModeTab> tab, @Nullable CreativeTabSection section) {
+        return this.item().tabSection(tab, section).build();
     }
 
     /**
