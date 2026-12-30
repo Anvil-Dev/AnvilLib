@@ -61,6 +61,8 @@ import dev.anvilcraft.lib.v2.registrum.providers.RegistrumDataProvider;
 import dev.anvilcraft.lib.v2.registrum.providers.RegistrumLangProvider;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeModeTabModifier;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeTabOrdering;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSections;
 import dev.anvilcraft.lib.v2.registrum.util.DebugMarkers;
 import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
@@ -243,11 +245,14 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
 
     private final Table<Pair<String, ResourceKey<? extends Registry<?>>>, GeneratorType<?>, Consumer<?>> datagensByEntry = HashBasedTable.create();
     private final ListMultimap<GeneratorType<?>, @NonnullType NonNullConsumer<?>> datagens = ArrayListMultimap.create();
-    private final Multimap<ResourceKey<CreativeModeTab>, Consumer<CreativeModeTabModifier>> creativeModeTabModifiers = ArrayListMultimap.create();
+    private final ListMultimap<ResourceKey<CreativeModeTab>,
+        CreativeTabSections.SectionedModifier<CreativeModeTabModifier>> creativeModeTabModifiers = ArrayListMultimap.create();
     private final ListMultimap<ResourceKey<CreativeModeTab>, CreativeTabOrdering.TabPlacement> creativeTabPlacements =
         ArrayListMultimap.create();
     @Nullable
     private ResourceKey<CreativeModeTab> defaultCreativeModeTab = CreativeModeTabs.SEARCH;
+    @Nullable
+    private CreativeTabSection defaultCreativeTabSection;
 
     @Accessors(fluent = true)
     @Getter
@@ -455,11 +460,31 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      * @param event The event
      */
     protected void onBuildCreativeModeTabContents(BuildCreativeModeTabContentsEvent event) {
+        ResourceKey<CreativeModeTab> tabKey = event.getTabKey();
+        List<CreativeTabSections.SectionedModifier<CreativeModeTabModifier>> modifiers = this.creativeModeTabModifiers.get(tabKey);
+        if (modifiers.isEmpty()) {
+            return;
+        }
         var modifier = new CreativeModeTabModifier(event::getFlags, event::hasPermissions, event::accept, event::getParameters);
+        CreativeTabSections.populate(
+            tabKey.location(),
+            event,
+            event.getTab().getType() == CreativeModeTab.Type.CATEGORY,
+            CreativeTabSections.declaredSections(tabKey.location()),
+            modifiers,
+            modifier,
+            () -> countEnabledParentEntries(event)
+        );
+    }
 
-        creativeModeTabModifiers.forEach((key, value) -> {
-            if (event.getTabKey().equals(key)) value.accept(modifier);
-        });
+    private static int countEnabledParentEntries(BuildCreativeModeTabContentsEvent event) {
+        int count = 0;
+        for (ItemStack stack : event.getParentEntries()) {
+            if (stack.isItemEnabled(event.getFlags())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     /**
@@ -896,16 +921,37 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     }
 
     /**
-     * Set the default CreativeModeTab to be passed onto future builders.
+     * Get the current default {@link CreativeTabSection} automatically applied to future item builders
+     * targeting the default creative tab, or {@code null} if no default section is active.
      *
-     * <p>This special case method should be used if your creative tab instance was not created by Registrum,
-     * otherwise use {@link #defaultCreativeTab()}.
+     * @return The current default {@link CreativeTabSection}, or {@code null}
+     */
+    @Nullable
+    public CreativeTabSection getDefaultCreativeTabSection() {
+        return this.defaultCreativeTabSection;
+    }
+
+    private void setDefaultCreativeModeTab(@Nullable ResourceKey<CreativeModeTab> creativeModeTab) {
+        if (!Objects.equals(this.defaultCreativeModeTab, creativeModeTab)) {
+            this.defaultCreativeModeTab = creativeModeTab;
+            this.defaultCreativeTabSection = null;
+        }
+    }
+
+    /**
+     * Sets the default {@link CreativeModeTab} to be passed onto future builders.
      *
-     * @param creativeModeTab The new default CreativeModeTab type
+     * <p>
+     * Switching to a different tab clears any active {@link #defaultCreativeTabSection(CreativeTabSection)}.
+     *
+     * <p>
+     * Use this method if the tab instance was not created by Registrum; otherwise use {@link #defaultCreativeTab()}.
+     *
+     * @param creativeModeTab The new default {@link CreativeModeTab} key
      * @return This {@link AbstractRegistrum} instance
      */
     public S defaultCreativeTab(@Nullable ResourceKey<CreativeModeTab> creativeModeTab) {
-        this.defaultCreativeModeTab = creativeModeTab;
+        this.setDefaultCreativeModeTab(creativeModeTab);
         return this.self();
     }
 
@@ -919,21 +965,94 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
     }
 
     /**
-     * Registers a new modifier callback to be used to modify the given CreativeModeTab.
+     * Sets the default {@link CreativeTabSection} automatically applied to subsequent item builders
+     * (including block items and fluid buckets) registered while a default creative tab is active.
+     *
+     * @param section The default {@link CreativeTabSection}, or {@code null} to clear
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S defaultCreativeTabSection(@Nullable CreativeTabSection section) {
+        this.defaultCreativeTabSection = section;
+        return this.self();
+    }
+
+    /**
+     * Declares the display order of {@link CreativeTabSection}s for the given creative tab.
      *
      * <p>
-     * Registers a new callback to be invoked during the {@link BuildCreativeModeTabContentsEvent} event and
-     * used to modify what items are displayed on the given {@link CreativeModeTab}.
+     * Duplicate sections are ignored while preserving first-seen declaration order.
+     * Any section referenced by items that is not declared here is appended after declared sections
+     * in registration order, and empty sections are automatically omitted.
+     *
+     * @param creativeModeTab The {@link CreativeModeTab} key to configure section ordering for
+     * @param sections        The ordered {@link CreativeTabSection}s
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S addCreativeTabSections(
+        ResourceKey<CreativeModeTab> creativeModeTab,
+        CreativeTabSection... sections
+    ) {
+        Objects.requireNonNull(sections, "sections");
+        return this.addCreativeTabSections(creativeModeTab, List.of(sections));
+    }
+
+    /**
+     * Declares the display order of {@link CreativeTabSection}s for the given creative tab.
+     *
      * <p>
-     * Calling this method multiple times will add additional callbacks.
+     * Duplicate sections are ignored while preserving first-seen declaration order.
+     * Any section referenced by items that is not declared here is appended after declared sections
+     * in registration order, and empty sections are automatically omitted.
+     *
+     * @param creativeModeTab The {@link CreativeModeTab} key to configure section ordering for
+     * @param sections        The ordered {@link CreativeTabSection}s
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S addCreativeTabSections(
+        ResourceKey<CreativeModeTab> creativeModeTab,
+        Collection<CreativeTabSection> sections
+    ) {
+        Objects.requireNonNull(creativeModeTab, "creativeModeTab");
+        Objects.requireNonNull(sections, "sections");
+        CreativeTabSections.registerDeclaredSections(creativeModeTab.location(), sections);
+        return this.self();
+    }
+
+    /**
+     * Registers a modifier callback invoked during {@link BuildCreativeModeTabContentsEvent} for the given {@link CreativeModeTab}.
+     *
+     * <p>
+     * Calling this method multiple times appends additional callbacks.
      *
      * @param creativeModeTab The {@link CreativeModeTab} to register this callback for
      * @param modifier        The modifier callback to be registered
      * @return This {@link AbstractRegistrum} instance
      */
     public S modifyCreativeModeTab(ResourceKey<CreativeModeTab> creativeModeTab, Consumer<CreativeModeTabModifier> modifier) {
-        creativeModeTabModifiers.put(creativeModeTab, modifier);
-        return self();
+        return this.modifyCreativeModeTab(creativeModeTab, null, modifier);
+    }
+
+    /**
+     * Registers a modifier callback for the given {@link CreativeModeTab}, optionally grouped under a {@link CreativeTabSection}.
+     *
+     * <p>
+     * When {@code section} is non-null, entries accepted by {@code modifier} are grouped with other entries sharing
+     * the same section and rendered under its banner in {@link CreativeModeTab.Type#CATEGORY} tabs.
+     *
+     * @param creativeModeTab The {@link CreativeModeTab} to register this callback for
+     * @param section         The target {@link CreativeTabSection}, or {@code null} for unsectioned entries
+     * @param modifier        The modifier callback to be registered
+     * @return This {@link AbstractRegistrum} instance
+     */
+    public S modifyCreativeModeTab(
+        ResourceKey<CreativeModeTab> creativeModeTab,
+        @Nullable CreativeTabSection section,
+        Consumer<CreativeModeTabModifier> modifier
+    ) {
+        Objects.requireNonNull(creativeModeTab, "creativeModeTab");
+        Objects.requireNonNull(modifier, "modifier");
+        this.creativeModeTabModifiers.put(creativeModeTab, new CreativeTabSections.SectionedModifier<>(section, modifier));
+        return this.self();
     }
 
     /**
@@ -1206,7 +1325,15 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         return entry(
             name,
             callback -> ItemBuilder.create(this, parent, name, callback, factory)
-                .transform(builder -> this.defaultCreativeModeTab == null ? builder : builder.tab(this.defaultCreativeModeTab))
+                .transform(builder -> {
+                    if (this.defaultCreativeModeTab == null) {
+                        return builder;
+                    }
+                    if (this.defaultCreativeTabSection != null) {
+                        return builder.tabSection(this.defaultCreativeModeTab, this.defaultCreativeTabSection);
+                    }
+                    return builder.tab(this.defaultCreativeModeTab);
+                })
         );
     }
 
@@ -1657,7 +1784,10 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
         String name,
         Consumer<CreativeModeTab.Builder> config
     ) {
-        this.defaultCreativeModeTab = ResourceKey.create(Registries.CREATIVE_MODE_TAB, ResourceLocation.fromNamespaceAndPath(this.modid, name));
+        this.setDefaultCreativeModeTab(ResourceKey.create(
+            Registries.CREATIVE_MODE_TAB,
+            ResourceLocation.fromNamespaceAndPath(this.modid, name)
+        ));
         return this.generic(
             parent, name, Registries.CREATIVE_MODE_TAB, () -> {
                 var builder = CreativeModeTab.builder()
@@ -1684,10 +1814,10 @@ public abstract class AbstractRegistrum<S extends AbstractRegistrum<S>> {
      * @return A {@link CreativeTabBuilder} for configuring the tab
      */
     protected <P> CreativeTabBuilder<P> defaultCreativeTab(P parent, String name, Supplier<ItemLike> icon) {
-        this.defaultCreativeModeTab = ResourceKey.create(
+        this.setDefaultCreativeModeTab(ResourceKey.create(
             Registries.CREATIVE_MODE_TAB,
             ResourceLocation.fromNamespaceAndPath(this.modid, name)
-        );
+        ));
         return this.creativeTab(parent, name, icon);
     }
 

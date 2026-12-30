@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.registrum.mixin.client;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.anvilcraft.lib.v2.registrum.client.CreativeTabSectionRenderListener;
 import dev.anvilcraft.lib.v2.registrum.client.gui.CreativeVariantPickerOverlay;
@@ -27,9 +28,11 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.Collection;
 import java.util.List;
 
 /** 创造栏分区绘制和变体叠加层的客户端交互。 */
@@ -75,6 +78,37 @@ abstract class CreativeModeInventoryScreenMixin
         Component title
     ) {
         super(menu, inventory, title);
+    }
+
+    @ModifyExpressionValue(
+        method = "selectTab",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/world/item/CreativeModeTab;getDisplayItems()Ljava/util/Collection;"
+        )
+    )
+    private Collection<ItemStack> anvillib$arrangeSections(Collection<ItemStack> items) {
+        return this.anvillib$arrangeSelectedTabSections(items);
+    }
+
+    @ModifyVariable(method = "refreshCurrentTabContents", at = @At("HEAD"), argsOnly = true)
+    private Collection<ItemStack> anvillib$arrangeRefreshedSections(Collection<ItemStack> items) {
+        if (selectedTab == null || selectedTab.hasSearchBar()) {
+            return items;
+        }
+        return this.anvillib$arrangeSelectedTabSections(items);
+    }
+
+    @Unique
+    private Collection<ItemStack> anvillib$arrangeSelectedTabSections(Collection<ItemStack> items) {
+        if (selectedTab == null || selectedTab.getType() != CreativeModeTab.Type.CATEGORY) {
+            return items;
+        }
+        ResourceLocation tabId = BuiltInRegistries.CREATIVE_MODE_TAB.getKey(selectedTab);
+        if (tabId == null || !CreativeTabSections.hasSections(tabId)) {
+            return items;
+        }
+        return CreativeTabSections.arrange(tabId, items, true);
     }
 
     @Override
