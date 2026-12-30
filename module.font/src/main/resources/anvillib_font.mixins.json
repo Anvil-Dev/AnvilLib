@@ -7,6 +7,8 @@
   "mixins": [
   ],
   "client": [
+    "FontAccessor",
+    "GlyphRenderStateMixin",
     "GuiGraphicsExtractorMixin"
   ],
   "injectors": {
