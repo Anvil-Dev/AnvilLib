@@ -141,6 +141,20 @@ public class ItemBuilder<T extends Item, P>
     }
 
     @Override
+    public ItemBuilder<T, P> tabAddBefore(ResourceKey<CreativeModeTab> tab, ItemLike anchor) {
+        return super.tabAddBefore(tab, anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddBefore(
+        ResourceKey<CreativeModeTab> tab,
+        ItemLike anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        return super.tabAddBefore(tab, anchor, visibility);
+    }
+
+    @Override
     public ItemBuilder<T, P> tabAddBefore(ResourceKey<CreativeModeTab> tab, Supplier<? extends ItemLike> anchor) {
         return super.tabAddBefore(tab, anchor);
     }
@@ -162,6 +176,20 @@ public class ItemBuilder<T extends Item, P>
     @Override
     public ItemBuilder<T, P> tabAddAfter(Supplier<? extends ItemLike> anchor) {
         return super.tabAddAfter(anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(ResourceKey<CreativeModeTab> tab, ItemLike anchor) {
+        return super.tabAddAfter(tab, anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(
+        ResourceKey<CreativeModeTab> tab,
+        ItemLike anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        return super.tabAddAfter(tab, anchor, visibility);
     }
 
     @Override

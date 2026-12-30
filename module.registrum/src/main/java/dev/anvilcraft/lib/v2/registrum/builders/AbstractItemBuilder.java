@@ -102,13 +102,13 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         super(owner, parent, name, callback, Registries.ITEM);
         this.factory = factory;
 
-        onRegister(item -> {
-            creativeModeTabs.forEach((creativeModeTab, consumer) -> owner.modifyCreativeModeTab(
+        this.onRegister(item -> {
+            this.creativeModeTabs.forEach((creativeModeTab, consumer) -> owner.modifyCreativeModeTab(
                 creativeModeTab,
                 modifier -> consumer.accept(DataGenContext.from(this), modifier)
             ));
-            creativeModeTabs.clear(); // this registration should only fire once, to doubly ensure this, clear the map
-            creativeTabPlacements.forEach((creativeModeTab, pending) -> owner.addCreativeTabPlacement(
+            this.creativeModeTabs.clear(); // this registration should only fire once, to doubly ensure this, clear the map
+            this.creativeTabPlacements.forEach((creativeModeTab, pending) -> owner.addCreativeTabPlacement(
                 creativeModeTab,
                 new CreativeTabOrdering.TabPlacement(
                     pending.kind(),
@@ -117,7 +117,7 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
                     pending.visibility()
                 )
             ));
-            creativeTabPlacements.clear();
+            this.creativeTabPlacements.clear();
         });
     }
 
@@ -186,12 +186,12 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         ResourceKey<CreativeModeTab> tab,
         NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
     ) {
-        creativeTabPlacements.remove(tab);
-        creativeModeTabs.put(
+        this.creativeTabPlacements.remove(tab);
+        this.creativeModeTabs.put(
             tab,
             modifier
         ); // Should we get the current value in the map [if one exists] and .andThen() the 2 together? right now we replace any consumer that currently exists
-        return self();
+        return this.self();
     }
 
     /**
@@ -219,151 +219,208 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
      * @return This builder
      */
     public B removeTab(ResourceKey<CreativeModeTab> tab) {
-        creativeTabPlacements.remove(tab);
-        creativeModeTabs.remove(tab);
-        return self();
+        this.creativeTabPlacements.remove(tab);
+        this.creativeModeTabs.remove(tab);
+        return this.self();
     }
 
-    /**
-     * Inserts this item at the beginning of the owning registrum's current default creative tab.
-     * <p>
-     * Replaces any existing normal tab modifier for that tab so the item is not inserted twice.
-     *
-     * @return this builder
-     */
+    /// Inserts this item at the beginning of the owning registrum's current default creative tab.
+    ///
+    /// Replaces any existing normal tab modifier for that tab so the item is not inserted twice.
+    ///
+    /// @return this builder
     public B tabAddFirst() {
-        return tabAddFirst(getOwner().getDefaultCreativeModeTab(), CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddFirst(
+            this.getOwner().getDefaultCreativeModeTab(),
+            CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS
+        );
     }
 
-    /**
-     * Inserts this item at the beginning of the specified creative tab.
-     * <p>
-     * Replaces any existing normal tab modifier for that tab so the item is not inserted twice.
-     *
-     * @param tab The target {@link CreativeModeTab} key
-     * @return this builder
-     */
+    /// Inserts this item at the beginning of the specified creative tab.
+    ///
+    /// Replaces any existing normal tab modifier for that tab so the item is not inserted twice.
+    ///
+    /// @param tab The target [CreativeModeTab] key
+    /// @return this builder
     public B tabAddFirst(ResourceKey<CreativeModeTab> tab) {
-        return tabAddFirst(tab, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddFirst(tab, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
     }
 
-    /**
-     * Inserts this item at the beginning of the specified creative tab with the given visibility.
-     * <p>
-     * Replaces any existing normal tab modifier for that tab so the item is not inserted twice.
-     *
-     * @param tab        The target {@link CreativeModeTab} key
-     * @param visibility The {@link CreativeModeTab.TabVisibility} for the inserted stack
-     * @return this builder
-     */
+    /// Inserts this item at the beginning of the specified creative tab with the given visibility.
+    ///
+    /// Replaces any existing normal tab modifier for that tab so the item is not inserted twice.
+    ///
+    /// @param tab        The target [CreativeModeTab] key
+    /// @param visibility The [CreativeModeTab.TabVisibility] for the inserted stack
+    /// @return this builder
     public B tabAddFirst(ResourceKey<CreativeModeTab> tab, CreativeModeTab.TabVisibility visibility) {
-        return placeInTab(tab, CreativeTabOrdering.PlacementKind.FIRST, null, visibility);
+        return this.placeInTab(tab, CreativeTabOrdering.PlacementKind.FIRST, null, visibility);
     }
 
-    /**
-     * Inserts this item immediately before {@code anchor} in the owning registrum's current default creative tab.
-     * <p>
-     * Multiple items anchored before the same item preserve their registration order.
-     *
-     * @param anchor The existing anchor item in the creative tab
-     * @return this builder
-     */
+    /// Inserts this item immediately before `anchor` in the owning registrum's current default creative tab.
+    ///
+    /// Multiple items anchored before the same item preserve their registration order.
+    ///
+    /// @param anchor The existing anchor item in the creative tab
+    /// @return this builder
     public B tabAddBefore(ItemLike anchor) {
-        Objects.requireNonNull(anchor, "anchor");
-        return tabAddBefore(getOwner().getDefaultCreativeModeTab(), () -> anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddBefore(
+            this.getOwner().getDefaultCreativeModeTab(),
+            anchor,
+            CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS
+        );
     }
 
-    /**
-     * Inserts this item immediately before the lazily supplied {@code anchor} in the owning registrum's current default creative tab.
-     * <p>
-     * Supports forward references to items registered later as well as chained anchors.
-     *
-     * @param anchor A supplier providing the anchor item in the creative tab
-     * @return this builder
-     */
+    /// Inserts this item immediately before the lazily supplied `anchor` in the owning registrum's current default creative tab.
+    ///
+    /// Supports forward references to items registered later as well as chained anchors.
+    ///
+    /// @param anchor A supplier providing the anchor item in the creative tab
+    /// @return this builder
     public B tabAddBefore(Supplier<? extends ItemLike> anchor) {
-        return tabAddBefore(getOwner().getDefaultCreativeModeTab(), anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddBefore(
+            this.getOwner().getDefaultCreativeModeTab(),
+            anchor,
+            CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS
+        );
     }
 
-    /**
-     * Inserts this item immediately before the lazily supplied {@code anchor} in the specified creative tab.
-     *
-     * @param tab    The target {@link CreativeModeTab} key
-     * @param anchor A supplier providing the anchor item in the creative tab
-     * @return this builder
-     */
+    /// Inserts this item immediately before `anchor` in the specified creative tab.
+    ///
+    /// Multiple items anchored before the same item preserve their registration order.
+    ///
+    /// @param tab    The target [CreativeModeTab] key
+    /// @param anchor The existing anchor item in the creative tab
+    /// @return this builder
+    public B tabAddBefore(ResourceKey<CreativeModeTab> tab, ItemLike anchor) {
+        return this.tabAddBefore(tab, anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+    }
+
+    /// Inserts this item immediately before `anchor` in the specified creative tab with the given visibility.
+    ///
+    /// @param tab        The target [CreativeModeTab] key
+    /// @param anchor     The existing anchor item in the creative tab
+    /// @param visibility The [CreativeModeTab.TabVisibility] for the inserted stack
+    /// @return this builder
+    public B tabAddBefore(
+        ResourceKey<CreativeModeTab> tab,
+        ItemLike anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        Objects.requireNonNull(anchor, "anchor");
+        return this.tabAddBefore(tab, () -> anchor, visibility);
+    }
+
+    /// Inserts this item immediately before the lazily supplied `anchor` in the specified creative tab.
+    ///
+    /// @param tab    The target [CreativeModeTab] key
+    /// @param anchor A supplier providing the anchor item in the creative tab
+    /// @return this builder
     public B tabAddBefore(ResourceKey<CreativeModeTab> tab, Supplier<? extends ItemLike> anchor) {
-        return tabAddBefore(tab, anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddBefore(tab, anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
     }
 
-    /**
-     * Inserts this item immediately before the lazily supplied {@code anchor} in the specified creative tab
-     * with the given visibility.
-     *
-     * @param tab        The target {@link CreativeModeTab} key
-     * @param anchor     A supplier providing the anchor item in the creative tab
-     * @param visibility The {@link CreativeModeTab.TabVisibility} for the inserted stack
-     * @return this builder
-     */
+    /// Inserts this item immediately before the lazily supplied `anchor` in the specified creative tab
+    /// with the given visibility.
+    ///
+    /// @param tab        The target [CreativeModeTab] key
+    /// @param anchor     A supplier providing the anchor item in the creative tab
+    /// @param visibility The [CreativeModeTab.TabVisibility] for the inserted stack
+    /// @return this builder
     public B tabAddBefore(
         ResourceKey<CreativeModeTab> tab,
         Supplier<? extends ItemLike> anchor,
         CreativeModeTab.TabVisibility visibility
     ) {
-        return placeInTab(tab, CreativeTabOrdering.PlacementKind.BEFORE, Objects.requireNonNull(anchor, "anchor"), visibility);
+        return this.placeInTab(
+            tab,
+            CreativeTabOrdering.PlacementKind.BEFORE,
+            Objects.requireNonNull(anchor, "anchor"),
+            visibility
+        );
     }
 
-    /**
-     * Inserts this item immediately after {@code anchor} in the owning registrum's current default creative tab.
-     * <p>
-     * Multiple items anchored after the same item preserve their registration order.
-     *
-     * @param anchor The existing anchor item in the creative tab
-     * @return this builder
-     */
+    /// Inserts this item immediately after `anchor` in the owning registrum's current default creative tab.
+    ///
+    /// Multiple items anchored after the same item preserve their registration order.
+    ///
+    /// @param anchor The existing anchor item in the creative tab
+    /// @return this builder
     public B tabAddAfter(ItemLike anchor) {
-        Objects.requireNonNull(anchor, "anchor");
-        return tabAddAfter(getOwner().getDefaultCreativeModeTab(), () -> anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddAfter(
+            this.getOwner().getDefaultCreativeModeTab(),
+            anchor,
+            CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS
+        );
     }
 
-    /**
-     * Inserts this item immediately after the lazily supplied {@code anchor} in the owning registrum's current default creative tab.
-     * <p>
-     * Supports forward references to items registered later as well as chained anchors.
-     *
-     * @param anchor A supplier providing the anchor item in the creative tab
-     * @return this builder
-     */
+    /// Inserts this item immediately after the lazily supplied `anchor` in the owning registrum's current default creative tab.
+    ///
+    /// Supports forward references to items registered later as well as chained anchors.
+    ///
+    /// @param anchor A supplier providing the anchor item in the creative tab
+    /// @return this builder
     public B tabAddAfter(Supplier<? extends ItemLike> anchor) {
-        return tabAddAfter(getOwner().getDefaultCreativeModeTab(), anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddAfter(
+            this.getOwner().getDefaultCreativeModeTab(),
+            anchor,
+            CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS
+        );
     }
 
-    /**
-     * Inserts this item immediately after the lazily supplied {@code anchor} in the specified creative tab.
-     *
-     * @param tab    The target {@link CreativeModeTab} key
-     * @param anchor A supplier providing the anchor item in the creative tab
-     * @return this builder
-     */
+    /// Inserts this item immediately after `anchor` in the specified creative tab.
+    ///
+    /// Multiple items anchored after the same item preserve their registration order.
+    ///
+    /// @param tab    The target [CreativeModeTab] key
+    /// @param anchor The existing anchor item in the creative tab
+    /// @return this builder
+    public B tabAddAfter(ResourceKey<CreativeModeTab> tab, ItemLike anchor) {
+        return this.tabAddAfter(tab, anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+    }
+
+    /// Inserts this item immediately after `anchor` in the specified creative tab with the given visibility.
+    ///
+    /// @param tab        The target [CreativeModeTab] key
+    /// @param anchor     The existing anchor item in the creative tab
+    /// @param visibility The [CreativeModeTab.TabVisibility] for the inserted stack
+    /// @return this builder
+    public B tabAddAfter(
+        ResourceKey<CreativeModeTab> tab,
+        ItemLike anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        Objects.requireNonNull(anchor, "anchor");
+        return this.tabAddAfter(tab, () -> anchor, visibility);
+    }
+
+    /// Inserts this item immediately after the lazily supplied `anchor` in the specified creative tab.
+    ///
+    /// @param tab    The target [CreativeModeTab] key
+    /// @param anchor A supplier providing the anchor item in the creative tab
+    /// @return this builder
     public B tabAddAfter(ResourceKey<CreativeModeTab> tab, Supplier<? extends ItemLike> anchor) {
-        return tabAddAfter(tab, anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
+        return this.tabAddAfter(tab, anchor, CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS);
     }
 
-    /**
-     * Inserts this item immediately after the lazily supplied {@code anchor} in the specified creative tab
-     * with the given visibility.
-     *
-     * @param tab        The target {@link CreativeModeTab} key
-     * @param anchor     A supplier providing the anchor item in the creative tab
-     * @param visibility The {@link CreativeModeTab.TabVisibility} for the inserted stack
-     * @return this builder
-     */
+    /// Inserts this item immediately after the lazily supplied `anchor` in the specified creative tab
+    /// with the given visibility.
+    ///
+    /// @param tab        The target [CreativeModeTab] key
+    /// @param anchor     A supplier providing the anchor item in the creative tab
+    /// @param visibility The [CreativeModeTab.TabVisibility] for the inserted stack
+    /// @return this builder
     public B tabAddAfter(
         ResourceKey<CreativeModeTab> tab,
         Supplier<? extends ItemLike> anchor,
         CreativeModeTab.TabVisibility visibility
     ) {
-        return placeInTab(tab, CreativeTabOrdering.PlacementKind.AFTER, Objects.requireNonNull(anchor, "anchor"), visibility);
+        return this.placeInTab(
+            tab,
+            CreativeTabOrdering.PlacementKind.AFTER,
+            Objects.requireNonNull(anchor, "anchor"),
+            visibility
+        );
     }
 
     private B placeInTab(
@@ -373,9 +430,9 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         CreativeModeTab.TabVisibility visibility
     ) {
         Objects.requireNonNull(tab, "tab");
-        creativeModeTabs.remove(tab);
-        creativeTabPlacements.put(tab, new PendingTabPlacement(kind, anchor, visibility));
-        return self();
+        this.creativeModeTabs.remove(tab);
+        this.creativeTabPlacements.put(tab, new PendingTabPlacement(kind, anchor, visibility));
+        return this.self();
     }
 
     // TODO <1.21.5> alternate item coloring helper?

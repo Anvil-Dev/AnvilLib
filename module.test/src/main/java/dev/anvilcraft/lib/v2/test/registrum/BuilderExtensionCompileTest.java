@@ -7,6 +7,8 @@ import dev.anvilcraft.lib.v2.registrum.builders.AbstractFluidBuilder;
 import dev.anvilcraft.lib.v2.registrum.builders.AbstractItemBuilder;
 import dev.anvilcraft.lib.v2.registrum.builders.BlockEntityBuilder.BlockEntityFactory;
 import dev.anvilcraft.lib.v2.registrum.builders.BuilderCallback;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -32,7 +34,7 @@ class BuilderExtensionCompileTest {
         }
 
         CustomItem custom() {
-            return self();
+            return this.self();
         }
     }
 
@@ -42,7 +44,7 @@ class BuilderExtensionCompileTest {
         }
 
         CustomTab custom() {
-            return self();
+            return this.self();
         }
     }
 
@@ -62,7 +64,11 @@ class BuilderExtensionCompileTest {
         return builder
             .tabAddFirst()
             .tabAddBefore(Items.DIRT)
+            .tabAddBefore(CreativeModeTabs.BUILDING_BLOCKS, Items.STONE)
+            .tabAddBefore(CreativeModeTabs.BUILDING_BLOCKS, Items.STONE, CreativeModeTab.TabVisibility.PARENT_TAB_ONLY)
             .tabAddAfter(() -> Items.STONE)
+            .tabAddAfter(CreativeModeTabs.BUILDING_BLOCKS, Items.DIRT)
+            .tabAddAfter(CreativeModeTabs.BUILDING_BLOCKS, Items.DIRT, CreativeModeTab.TabVisibility.SEARCH_TAB_ONLY)
             .custom();
     }
 
