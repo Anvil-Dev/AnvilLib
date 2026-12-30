@@ -88,8 +88,9 @@ public record FontFile(Path path, int index) {
             return exact;
         }
         // CJK 字体常缺少斜体或粗体物理文件，逐级回退避免缺字渲染为方框。
-        if ((style & FontSpec.ITALIC) != 0) {
-            FontSpec withoutItalic = face.withStyle(style & ~FontSpec.ITALIC);
+        int uprightStyle = style & ~FontSpec.ITALIC;
+        if (uprightStyle != style) {
+            FontSpec withoutItalic = face.withStyle(uprightStyle);
             IGlyphSource upright = firstMatch(
                 withoutItalic,
                 fallbackFamilies,
@@ -100,7 +101,7 @@ public record FontFile(Path path, int index) {
                 return upright;
             }
         }
-        if (style != FontSpec.PLAIN) {
+        if (uprightStyle != FontSpec.PLAIN) {
             FontSpec plain = face.withStyle(FontSpec.PLAIN);
             return firstMatch(
                 plain,
