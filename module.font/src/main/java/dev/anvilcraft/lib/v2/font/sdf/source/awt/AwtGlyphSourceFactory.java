@@ -1,8 +1,10 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.awt;
 
 import dev.anvilcraft.lib.v2.font.FontSpec;
+import dev.anvilcraft.lib.v2.font.LogicalFont;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.sdf.source.LogicalGlyphSource;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.awt.Font;
@@ -18,7 +20,14 @@ public enum AwtGlyphSourceFactory implements IGlyphSourceFactory {
 
     @Override
     public IGlyphSource create(FontSpec font) {
-        return open(FontSpec.toAwt(font));
+        IGlyphSource primary = open(FontSpec.toAwt(font));
+        if (font.logicalFamily() != null) {
+            return primary;
+        }
+        // AWT 逻辑字体自身已带复合字体回退链，物理字体则复用 LogicalGlyphSource 补足缺字。
+        FontSpec fallbackSpec = LogicalFont.fallbackFor(font).at(font.style(), font.size());
+        IGlyphSource fallback = open(FontSpec.toAwt(fallbackSpec));
+        return new LogicalGlyphSource(font, primary, fallback);
     }
 
     /**
@@ -29,7 +38,7 @@ public enum AwtGlyphSourceFactory implements IGlyphSourceFactory {
     @Override
     @Deprecated(forRemoval = true)
     public IGlyphSource create(Font font) {
-        return open(font);
+        return this.create(FontSpec.fromAwt(font));
     }
 
     private static IGlyphSource open(Font font) {
