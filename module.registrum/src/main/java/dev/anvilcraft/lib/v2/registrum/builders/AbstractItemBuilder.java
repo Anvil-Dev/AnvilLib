@@ -23,6 +23,7 @@ import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumItemModelGe
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeModeTabModifier;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeTabOrdering;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.registrum.util.OneTimeEventReceiver;
 import dev.anvilcraft.lib.v2.registrum.util.RegistrumDistExecutor;
 import dev.anvilcraft.lib.v2.registrum.util.entry.ItemEntry;
@@ -31,7 +32,6 @@ import dev.anvilcraft.lib.v2.util.nullness.NonNullBiConsumer;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullUnaryOperator;
-import javax.annotation.Nullable;
 import net.minecraft.client.data.models.model.ModelTemplates;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -52,6 +52,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
 
 /**
  * A builder for items, allows for customization of the {@link Item.Properties} and configuration of data associated with items (models, recipes, etc.).
@@ -68,6 +69,12 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
 
     private NonNullFunction<Item.Properties, Item.Properties> propertiesCallback = NonNullUnaryOperator.identity();
 
+    private record PendingTabModifier<T extends Item>(
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier,
+        @Nullable CreativeTabSection section
+    ) {
+    }
+
     private record PendingTabPlacement(
         CreativeTabOrdering.PlacementKind kind,
         @Nullable Supplier<? extends ItemLike> anchor,
@@ -75,7 +82,7 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
     ) {
     }
 
-    private Map<ResourceKey<CreativeModeTab>, NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier>> creativeModeTabs = Maps.newLinkedHashMap();
+    private final Map<ResourceKey<CreativeModeTab>, PendingTabModifier<T>> creativeModeTabs = Maps.newLinkedHashMap();
     private final Map<ResourceKey<CreativeModeTab>, PendingTabPlacement> creativeTabPlacements = Maps.newLinkedHashMap();
 
     protected AbstractItemBuilder(
@@ -89,9 +96,10 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         this.factory = factory;
 
         onRegister(item -> {
-            creativeModeTabs.forEach((creativeModeTab, consumer) -> owner.modifyCreativeModeTab(
+            this.creativeModeTabs.forEach((creativeModeTab, pending) -> owner.modifyCreativeModeTab(
                 creativeModeTab,
-                modifier -> consumer.accept(DataGenContext.from(this), modifier)
+                pending.section(),
+                modifier -> pending.modifier().accept(DataGenContext.from(this), modifier)
             ));
             creativeModeTabs.clear(); // this registration should only fire once, to doubly ensure this, clear the map
             this.creativeTabPlacements.forEach((creativeModeTab, pending) -> owner.addCreativeTabPlacement(
@@ -172,12 +180,15 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
         ResourceKey<CreativeModeTab> tab,
         NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
     ) {
+        Objects.requireNonNull(tab, "tab");
+        Objects.requireNonNull(modifier, "modifier");
         this.creativeTabPlacements.remove(tab);
+        PendingTabModifier<T> existing = this.creativeModeTabs.get(tab);
         this.creativeModeTabs.put(
             tab,
-            modifier
-        ); // Should we get the current value in the map [if one exists] and .andThen() the 2 together? right now we replace any consumer that currently exists
-        return self();
+            new PendingTabModifier<>(modifier, existing != null ? existing.section() : null)
+        );
+        return this.self();
     }
 
     /**
@@ -205,8 +216,82 @@ public abstract class AbstractItemBuilder<T extends Item, P, B extends AbstractI
      * @return This builder
      */
     public B removeTab(ResourceKey<CreativeModeTab> tab) {
-        this.creativeTabPlacements.remove(tab);
         this.creativeModeTabs.remove(tab);
+        this.creativeTabPlacements.remove(tab);
+        return this.self();
+    }
+
+    /**
+     * Assigns this item to a {@link CreativeTabSection} within the owning registrum's current default creative tab.
+     *
+     * <p>
+     * Preserves any custom tab modifier already configured for that tab, or uses the default stack acceptor
+     * if none is configured. Replaces any relative placement previously registered for that tab.
+     * Pass {@code null} to keep the item in the tab as an unsectioned entry.
+     *
+     * @param section The target {@link CreativeTabSection}, or {@code null} for an unsectioned entry
+     * @return this builder
+     */
+    public B tabSection(@Nullable CreativeTabSection section) {
+        return this.tabSection(this.getOwner().getDefaultCreativeModeTab(), section);
+    }
+
+    /**
+     * Assigns this item to a {@link CreativeTabSection} within the specified creative tab.
+     *
+     * <p>
+     * Preserves any custom tab modifier already configured for {@code tab}, or uses the default stack acceptor
+     * if none is configured. Replaces any relative placement previously registered for {@code tab}.
+     * Pass {@code null} to keep the item in the tab as an unsectioned entry.
+     *
+     * @param tab     The target {@link CreativeModeTab} key
+     * @param section The target {@link CreativeTabSection}, or {@code null} for an unsectioned entry
+     * @return this builder
+     */
+    public B tabSection(ResourceKey<CreativeModeTab> tab, @Nullable CreativeTabSection section) {
+        Objects.requireNonNull(tab, "tab");
+        this.creativeTabPlacements.remove(tab);
+        PendingTabModifier<T> existing = this.creativeModeTabs.get(tab);
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier = existing != null
+            ? existing.modifier()
+            : (item, mod) -> mod.accept(item);
+        this.creativeModeTabs.put(tab, new PendingTabModifier<>(modifier, section));
+        return this.self();
+    }
+
+    /**
+     * Assigns this item to a {@link CreativeTabSection} within the owning registrum's current default creative tab
+     * using a custom tab modifier callback.
+     *
+     * @param section  The target {@link CreativeTabSection}, or {@code null} for an unsectioned entry
+     * @param modifier The custom modifier callback used to emit stacks for this item
+     * @return this builder
+     */
+    public B tabSection(
+        @Nullable CreativeTabSection section,
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
+    ) {
+        return this.tabSection(this.getOwner().getDefaultCreativeModeTab(), section, modifier);
+    }
+
+    /**
+     * Assigns this item to a {@link CreativeTabSection} within the specified creative tab
+     * using a custom tab modifier callback.
+     *
+     * @param tab      The target {@link CreativeModeTab} key
+     * @param section  The target {@link CreativeTabSection}, or {@code null} for an unsectioned entry
+     * @param modifier The custom modifier callback used to emit stacks for this item
+     * @return this builder
+     */
+    public B tabSection(
+        ResourceKey<CreativeModeTab> tab,
+        @Nullable CreativeTabSection section,
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
+    ) {
+        Objects.requireNonNull(tab, "tab");
+        Objects.requireNonNull(modifier, "modifier");
+        this.creativeTabPlacements.remove(tab);
+        this.creativeModeTabs.put(tab, new PendingTabModifier<>(modifier, section));
         return this.self();
     }
 

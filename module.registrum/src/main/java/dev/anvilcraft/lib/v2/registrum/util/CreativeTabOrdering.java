@@ -370,38 +370,41 @@ public final class CreativeTabOrdering {
         @Override
         public void insertFirst(ItemStack entry) {
             this.event.insertFirst(entry, this.laneVisibility);
-            if (this.trackSections) {
+            if (this.trackSections && entry.isItemEnabled(this.event.getFlags())) {
                 CreativeTabSections.onParentInsertFirst(this.event.getTabKey().location());
             }
         }
 
         @Override
         public void insertBefore(ItemStack existingEntry, ItemStack newEntry) {
-            int anchorIndex = this.trackSections ? this.indexOf(existingEntry) : -1;
+            int anchorIndex = this.trackSections ? this.indexOfEnabled(existingEntry) : Integer.MIN_VALUE;
             this.event.insertBefore(existingEntry, newEntry, this.laneVisibility);
-            if (this.trackSections && anchorIndex >= 0) {
+            if (this.trackSections && newEntry.isItemEnabled(this.event.getFlags()) && anchorIndex != Integer.MIN_VALUE) {
                 CreativeTabSections.onParentInsertRelativeTo(this.event.getTabKey().location(), anchorIndex);
             }
         }
 
         @Override
         public void insertAfter(ItemStack existingEntry, ItemStack newEntry) {
-            int anchorIndex = this.trackSections ? this.indexOf(existingEntry) : -1;
+            int anchorIndex = this.trackSections ? this.indexOfEnabled(existingEntry) : Integer.MIN_VALUE;
             this.event.insertAfter(existingEntry, newEntry, this.laneVisibility);
-            if (this.trackSections && anchorIndex >= 0) {
+            if (this.trackSections && newEntry.isItemEnabled(this.event.getFlags()) && anchorIndex != Integer.MIN_VALUE) {
                 CreativeTabSections.onParentInsertRelativeTo(this.event.getTabKey().location(), anchorIndex);
             }
         }
 
-        private int indexOf(ItemStack target) {
-            int index = 0;
+        private int indexOfEnabled(ItemStack target) {
+            int enabledIndex = 0;
             for (ItemStack existing : this.entries()) {
+                boolean enabled = existing.isItemEnabled(this.event.getFlags());
                 if (existing == target || ItemStack.isSameItemSameComponents(existing, target)) {
-                    return index;
+                    return enabled ? enabledIndex : enabledIndex - 1;
                 }
-                index++;
+                if (enabled) {
+                    enabledIndex++;
+                }
             }
-            return -1;
+            return Integer.MIN_VALUE;
         }
     }
 }

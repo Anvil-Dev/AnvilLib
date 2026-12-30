@@ -18,6 +18,7 @@ import dev.anvilcraft.lib.v2.registrum.providers.DataGenContext;
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumItemModelGenerator;
 import dev.anvilcraft.lib.v2.registrum.providers.generators.RegistrumRecipeProvider;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeModeTabModifier;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullBiConsumer;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullFunction;
 import dev.anvilcraft.lib.v2.util.nullness.NonNullSupplier;
@@ -32,6 +33,7 @@ import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
 
 /**
  * A builder for items, allows for customization of the {@link Item.Properties} and configuration of data associated with items (models, recipes, etc.).
@@ -112,6 +114,33 @@ public class ItemBuilder<T extends Item, P>
     @Override
     public ItemBuilder<T, P> removeTab(ResourceKey<CreativeModeTab> tab) {
         return super.removeTab(tab);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabSection(@Nullable CreativeTabSection section) {
+        return super.tabSection(section);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabSection(ResourceKey<CreativeModeTab> tab, @Nullable CreativeTabSection section) {
+        return super.tabSection(tab, section);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabSection(
+        @Nullable CreativeTabSection section,
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
+    ) {
+        return super.tabSection(section, modifier);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabSection(
+        ResourceKey<CreativeModeTab> tab,
+        @Nullable CreativeTabSection section,
+        NonNullBiConsumer<DataGenContext<Item, T>, CreativeModeTabModifier> modifier
+    ) {
+        return super.tabSection(tab, section, modifier);
     }
 
     @Override
