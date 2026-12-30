@@ -97,6 +97,18 @@ public final class SdfBakedGlyph implements BakedGlyph, GlyphInfo {
         );
     }
 
+    /// 单个 SDF 字形的可渲染实例。
+    ///
+    /// @param quad         字形顶点与纹理坐标
+    /// @param texture      字形所属图集页纹理标识
+    /// @param textureView  字形所属图集页 GPU 纹理视图
+    /// @param x            绘制起点横坐标
+    /// @param y            绘制起点纵坐标
+    /// @param advance      当前字形的水平步进
+    /// @param color        字形颜色（ARGB）
+    /// @param shadowColor  阴影颜色（ARGB），`0` 表示不绘制阴影
+    /// @param shadowOffset 阴影偏移量
+    /// @param style        字形文本样式
     @ApiStatus.Internal
     public record Renderable(
         GlyphQuad quad,

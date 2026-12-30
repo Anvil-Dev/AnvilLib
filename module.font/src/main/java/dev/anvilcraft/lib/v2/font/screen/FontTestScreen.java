@@ -103,10 +103,17 @@ public class FontTestScreen extends Screen {
     private int contentWidth;
     private int contentHeight;
 
+    /// 使用当前全局配置字体链创建文字渲染测试界面。
+    ///
+    /// @param parent 返回时的上一级界面
     public FontTestScreen(final Screen parent) {
         this(parent, AnvilLibFont.getSelectedFontSpecs());
     }
 
+    /// 使用指定字体回退链创建文字渲染测试界面。
+    ///
+    /// @param parent          返回时的上一级界面
+    /// @param sampleFontChain 用于预览的字体回退链；为空时回退至当前全局配置
     public FontTestScreen(final Screen parent, final List<FontSpec> sampleFontChain) {
         super(Component.literal("Font Test"));
         this.lastScreen = parent;
@@ -161,7 +168,9 @@ public class FontTestScreen extends Screen {
 
     private int addStyledBlock(Font font, List<Component> lines, int x, int y, float scale, int color) {
         float width = 0;
-        for (Component line : lines) width = Math.max(width, font.width(line));
+        for (Component line : lines) {
+            width = Math.max(width, font.width(line));
+        }
         int step = this.font.lineHeight + 2;
         int bottom = y + Math.round(lines.size() * step * scale);
         this.contentWidth = Math.max(this.contentWidth, x + (int) Math.ceil(width * scale));

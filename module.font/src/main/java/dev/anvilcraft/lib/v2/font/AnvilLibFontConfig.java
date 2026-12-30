@@ -31,6 +31,8 @@ public class AnvilLibFontConfig {
     private volatile List<String> fonts = List.of();
 
     /// 返回当前配置的字体优先级列表（按优先级从高到低）；为空时表示自动使用系统默认字体。
+    ///
+    /// @return 规范化后的字体优先级列表
     public List<String> getFonts() {
         if (SPEC.isLoaded()) {
             return sanitizeFontList(FONTS_VALUE.get());
@@ -41,6 +43,8 @@ public class AnvilLibFontConfig {
     /// 设置并保存字体优先级列表。
     ///
     /// 会自动去除空白项并按大小写不敏感去重；当 NeoForge 配置已加载时同步写入配置文件。
+    ///
+    /// @param fonts 按优先级从高到低排列的字体名称列表
     public void setFonts(List<String> fonts) {
         List<String> sanitized = sanitizeFontList(fonts);
         this.fonts = sanitized;
@@ -51,6 +55,9 @@ public class AnvilLibFontConfig {
     }
 
     /// 规范化字体列表：裁剪首尾空白、过滤空字符串并按大小写不敏感去重。
+    ///
+    /// @param raw 原始字体集合
+    /// @return 去重且保留原顺序的不可变字体名称列表
     public static List<String> sanitizeFontList(@Nullable Collection<?> raw) {
         if (raw == null || raw.isEmpty()) {
             return List.of();
@@ -76,6 +83,8 @@ public class AnvilLibFontConfig {
     }
 
     /// 返回当前主字体的分组/族名称；未配置时返回系统默认字体族。
+    ///
+    /// @return 当前主字体族名称
     public String getFontFamily() {
         if (FontManager.isDedicatedServer()) {
             return LogicalFont.SANS_SERIF.family();
@@ -91,6 +100,8 @@ public class AnvilLibFontConfig {
     }
 
     /// 返回当前主字体名称；未配置时返回系统默认字体名称。
+    ///
+    /// @return 当前主字体名称
     public String getFont() {
         if (FontManager.isDedicatedServer()) {
             return LogicalFont.SANS_SERIF.family();
@@ -106,11 +117,15 @@ public class AnvilLibFontConfig {
     }
 
     /// 设置主字体族（更新优先级列表首位并保存）。
+    ///
+    /// @param fontFamily 目标主字体族名称
     public void setFontFamily(String fontFamily) {
         this.replacePrimary(fontFamily);
     }
 
     /// 设置主字体名称（更新优先级列表首位并保存）。
+    ///
+    /// @param font 目标主字体名称
     public void setFont(String font) {
         this.replacePrimary(font);
     }

@@ -22,7 +22,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -103,6 +105,7 @@ public class FontManager {
         final ImmutableSetMultimap<String, String> namesByFamily;
         final FontSpec defaultFont;
         final String defaultFontName;
+        private final Map<String, Optional<FontSpec>> findCache = new ConcurrentHashMap<>();
         private @Nullable Font defaultAwtFont;
 
         Catalog(List<IFontDiscovery> discoveries, boolean dedicatedServer) {
@@ -160,21 +163,25 @@ public class FontManager {
             if (query.isEmpty()) {
                 return null;
             }
+            return this.findCache.computeIfAbsent(query, this::computeFind).orElse(null);
+        }
+
+        private Optional<FontSpec> computeFind(String query) {
             FontSpec exact = this.fontByName.get(query);
             if (exact != null) {
-                return exact;
+                return Optional.of(exact);
             }
             if (this.fontMultimap.containsKey(query)) {
                 FontSpec familyMatch = FontManager.pickPreferredVariant(this.fontMultimap.get(query));
                 if (familyMatch != null) {
-                    return familyMatch;
+                    return Optional.of(familyMatch);
                 }
             }
             for (String family : this.fontMultimap.keySet()) {
                 if (family.equalsIgnoreCase(query)) {
                     FontSpec familyMatch = FontManager.pickPreferredVariant(this.fontMultimap.get(family));
                     if (familyMatch != null) {
-                        return familyMatch;
+                        return Optional.of(familyMatch);
                     }
                 }
             }
@@ -186,7 +193,7 @@ public class FontManager {
                 }
             }
             if (!ciMatches.isEmpty()) {
-                return FontManager.pickPreferredVariant(ciMatches);
+                return Optional.ofNullable(FontManager.pickPreferredVariant(ciMatches));
             }
             List<FontSpec> prefixMatches = new ArrayList<>();
             for (Map.Entry<String, FontSpec> entry : this.fontByName.entrySet()) {
@@ -198,11 +205,11 @@ public class FontManager {
                 }
             }
             if (!prefixMatches.isEmpty()) {
-                return FontManager.pickPreferredVariant(prefixMatches);
+                return Optional.ofNullable(FontManager.pickPreferredVariant(prefixMatches));
             }
             FontSpec logical = FontSpec.fromLogicalName(query, FontSpec.PLAIN, 1);
             if (logical != null) {
-                return logical;
+                return Optional.of(logical);
             }
             List<FontSpec> englishMatches = new ArrayList<>();
             for (FontSpec spec : this.fontByName.values()) {
@@ -218,7 +225,7 @@ public class FontManager {
                     // Ignore headless/AWT errors during fallback lookup.
                 }
             }
-            return englishMatches.isEmpty() ? null : FontManager.pickPreferredVariant(englishMatches);
+            return englishMatches.isEmpty() ? Optional.empty() : Optional.ofNullable(FontManager.pickPreferredVariant(englishMatches));
         }
     }
 
@@ -324,16 +331,25 @@ public class FontManager {
     }
 
     /// 按字体面名称、字体族名称或前缀匹配查找字体规格；未找到时返回 `null`。
+    ///
+    /// @param query 待查找的字体面或字体族名称
+    /// @return 匹配的字体规格；未找到时返回 `null`
     public @Nullable FontSpec findFontSpec(@Nullable String query) {
         return this.catalog().find(query);
     }
 
     /// 检查给定字体族或字体面名称在当前系统中是否可解析。
+    ///
+    /// @param query 待检查的字体面或字体族名称
+    /// @return 可解析时返回 `true`
     public boolean isFontInstalled(@Nullable String query) {
         return this.findFontSpec(query) != null;
     }
 
     /// 将配置的字体名称列表解析为去重后的有序 [FontSpec] 回退链，末尾始终附加系统默认字体。
+    ///
+    /// @param requestedNames 按优先级从高到低排列的字体名称列表
+    /// @return 去重后的有序字体回退链
     public List<FontSpec> resolveFontChain(List<String> requestedNames) {
         Catalog catalog = this.catalog();
         List<FontSpec> chain = new ArrayList<>(requestedNames.size() + 1);
@@ -351,6 +367,10 @@ public class FontManager {
     }
 
     /// 按大小写不敏感子串过滤字体族列表，并将前缀匹配排在普通包含匹配之前。
+    ///
+    /// @param allFamilies 全部候选字体族名称
+    /// @param query       搜索关键字
+    /// @return 过滤并按前缀优先排序后的字体族列表
     public static List<String> filterFontFamilies(List<String> allFamilies, String query) {
         String trimmed = query.trim();
         if (trimmed.isEmpty()) {

@@ -75,10 +75,17 @@ public class FontConfigScreen extends Screen {
     private int priorityListHeight;
     private int testSectionTop;
 
+    /// 供 NeoForge 配置屏幕扩展点调用的构造方法。
+    ///
+    /// @param ignored 所属模组容器（未使用）
+    /// @param parent  返回时的上一级界面
     public FontConfigScreen(final ModContainer ignored, final Screen parent) {
         this(parent);
     }
 
+    /// 创建字体配置界面。
+    ///
+    /// @param parent 返回时的上一级界面
     public FontConfigScreen(final Screen parent) {
         super(Component.translatable("screen.anvillib_font.config"));
         this.lastScreen = parent;
@@ -420,12 +427,12 @@ public class FontConfigScreen extends Screen {
         protected void extractContents(GuiGraphicsExtractor graphics) {
             this.extractDefaultSprite(graphics);
             int textColor = this.active ? 0xFFFFFFFF : 0xFFA0A0A0;
-            String label = truncate(activeFont, this.getMessage().getString(), this.getWidth() - 8);
+            String label = truncate(FontConfigScreen.this.activeFont, this.getMessage().getString(), this.getWidth() - 8);
             graphics.centeredText(
-                activeFont,
+                FontConfigScreen.this.activeFont,
                 Component.literal(label),
                 this.getX() + this.getWidth() / 2,
-                this.getY() + (this.getHeight() - activeFont.lineHeight) / 2,
+                this.getY() + (this.getHeight() - FontConfigScreen.this.activeFont.lineHeight) / 2,
                 textColor
             );
         }
@@ -447,7 +454,7 @@ public class FontConfigScreen extends Screen {
         }
 
         private int maxScroll() {
-            return Math.max(0, draftFonts.size() - this.visibleRows());
+            return Math.max(0, FontConfigScreen.this.draftFonts.size() - this.visibleRows());
         }
 
         void clampScroll() {
@@ -463,17 +470,17 @@ public class FontConfigScreen extends Screen {
             gui.fill(x1, y1, x2, y2, BORDER_COLOR);
             gui.fill(x1 + 1, y1 + 1, x2 - 1, y2 - 1, PANEL_BG);
 
-            if (draftFonts.isEmpty()) {
+            if (FontConfigScreen.this.draftFonts.isEmpty()) {
                 String emptyHint = truncate(
-                    activeFont,
+                    FontConfigScreen.this.activeFont,
                     Component.translatable("screen.anvillib_font.config.empty_hint").getString(),
                     this.getWidth() - 12
                 );
                 gui.centeredText(
-                    activeFont,
+                    FontConfigScreen.this.activeFont,
                     Component.literal(emptyHint),
                     x1 + this.getWidth() / 2,
-                    y1 + (this.getHeight() - activeFont.lineHeight) / 2,
+                    y1 + (this.getHeight() - FontConfigScreen.this.activeFont.lineHeight) / 2,
                     0xFF8C93AD
                 );
                 return;
@@ -487,7 +494,7 @@ public class FontConfigScreen extends Screen {
             int mouseY = gui.mouseY();
 
             gui.enableScissor(x1 + 1, innerTop, contentRight, innerBottom);
-            for (int i = 0; i < draftFonts.size(); i++) {
+            for (int i = 0; i < FontConfigScreen.this.draftFonts.size(); i++) {
                 int rowTop = innerTop + (i - this.scrollOffset) * ROW_HEIGHT;
                 int rowBottom = rowTop + ROW_HEIGHT;
                 if (rowBottom <= innerTop || rowTop >= innerBottom) {
@@ -505,19 +512,22 @@ public class FontConfigScreen extends Screen {
                 int btnBottom = rowBottom - 3;
 
                 this.drawMiniButton(gui, upX, btnTop, ACTION_BTN_WIDTH, btnBottom - btnTop, "▲", i > 0, mouseX, mouseY, 0xFF3E4764);
-                this.drawMiniButton(gui, downX, btnTop, ACTION_BTN_WIDTH, btnBottom - btnTop, "▼", i < draftFonts.size() - 1, mouseX, mouseY, 0xFF3E4764);
+                this.drawMiniButton(
+                    gui, downX, btnTop, ACTION_BTN_WIDTH, btnBottom - btnTop,
+                    "▼", i < FontConfigScreen.this.draftFonts.size() - 1, mouseX, mouseY, 0xFF3E4764
+                );
                 this.drawMiniButton(gui, removeX, btnTop, ACTION_BTN_WIDTH, btnBottom - btnTop, "×", true, mouseX, mouseY, 0xFF7B333D);
 
-                String family = draftFonts.get(i);
+                String family = FontConfigScreen.this.draftFonts.get(i);
                 boolean installed = FontManager.INSTANCE.isFontInstalled(family);
                 String prefix = "#" + (i + 1) + " ";
                 int prefixX = x1 + 5;
-                int textY = rowTop + (ROW_HEIGHT - activeFont.lineHeight) / 2;
-                gui.text(activeFont, Component.literal(prefix), prefixX, textY, 0xFF8C96B8);
+                int textY = rowTop + (ROW_HEIGHT - FontConfigScreen.this.activeFont.lineHeight) / 2;
+                gui.text(FontConfigScreen.this.activeFont, Component.literal(prefix), prefixX, textY, 0xFF8C96B8);
 
-                int nameX = prefixX + activeFont.width(prefix);
+                int nameX = prefixX + FontConfigScreen.this.activeFont.width(prefix);
                 String rawName = installed ? family : family + " (!)";
-                Font rowFont = installed ? resolveRowFont(family, family) : activeFont;
+                Font rowFont = installed ? FontConfigScreen.this.resolveRowFont(family, family) : FontConfigScreen.this.activeFont;
                 int maxLabelWidth = Math.max(16, upX - nameX - 4);
                 String label = truncate(rowFont, rawName, maxLabelWidth);
                 gui.text(
@@ -540,7 +550,7 @@ public class FontConfigScreen extends Screen {
                     this.scrollOffset,
                     this.maxScroll(),
                     this.visibleRows(),
-                    draftFonts.size()
+                    FontConfigScreen.this.draftFonts.size()
                 );
             }
         }
@@ -561,10 +571,10 @@ public class FontConfigScreen extends Screen {
             int bg = !enabled ? 0x80181A24 : (hovered ? hoverColor : 0xCC2A2F42);
             gui.fill(bx, by, bx + bw, by + bh, bg);
             gui.centeredText(
-                activeFont,
+                FontConfigScreen.this.activeFont,
                 Component.literal(symbol),
                 bx + bw / 2,
-                by + (bh - activeFont.lineHeight) / 2,
+                by + (bh - FontConfigScreen.this.activeFont.lineHeight) / 2,
                 enabled ? 0xFFFFFFFF : 0xFF565C72
             );
         }
@@ -592,7 +602,7 @@ public class FontConfigScreen extends Screen {
             }
             int innerTop = this.getY() + 1;
             int index = this.scrollOffset + (int) ((event.y() - innerTop) / ROW_HEIGHT);
-            if (index < 0 || index >= draftFonts.size()) {
+            if (index < 0 || index >= FontConfigScreen.this.draftFonts.size()) {
                 return false;
             }
             int contentRight = x2 - 1 - (hasScroll ? SCROLLBAR_WIDTH + 1 : 0);
@@ -601,18 +611,18 @@ public class FontConfigScreen extends Screen {
             int upX = downX - ACTION_BTN_WIDTH - ACTION_BTN_GAP;
 
             if (event.x() >= removeX && event.x() < removeX + ACTION_BTN_WIDTH) {
-                draftFonts.remove(index);
-                onDraftFontsChanged();
+                FontConfigScreen.this.draftFonts.remove(index);
+                FontConfigScreen.this.onDraftFontsChanged();
                 return true;
             }
-            if (event.x() >= downX && event.x() < downX + ACTION_BTN_WIDTH && index < draftFonts.size() - 1) {
-                Collections.swap(draftFonts, index, index + 1);
-                onDraftFontsChanged();
+            if (event.x() >= downX && event.x() < downX + ACTION_BTN_WIDTH && index < FontConfigScreen.this.draftFonts.size() - 1) {
+                Collections.swap(FontConfigScreen.this.draftFonts, index, index + 1);
+                FontConfigScreen.this.onDraftFontsChanged();
                 return true;
             }
             if (event.x() >= upX && event.x() < upX + ACTION_BTN_WIDTH && index > 0) {
-                Collections.swap(draftFonts, index, index - 1);
-                onDraftFontsChanged();
+                Collections.swap(FontConfigScreen.this.draftFonts, index, index - 1);
+                FontConfigScreen.this.onDraftFontsChanged();
                 return true;
             }
             return false;
@@ -658,12 +668,12 @@ public class FontConfigScreen extends Screen {
         }
 
         private boolean showCustomRow() {
-            String trimmed = searchQuery.trim();
-            return !trimmed.isEmpty() && !hasExactSystemMatch(trimmed);
+            String trimmed = FontConfigScreen.this.searchQuery.trim();
+            return !trimmed.isEmpty() && !FontConfigScreen.this.hasExactSystemMatch(trimmed);
         }
 
         private int totalRows() {
-            return filteredSystemFamilies.size() + (this.showCustomRow() ? 1 : 0);
+            return FontConfigScreen.this.filteredSystemFamilies.size() + (this.showCustomRow() ? 1 : 0);
         }
 
         private int visibleRows() {
@@ -690,17 +700,17 @@ public class FontConfigScreen extends Screen {
             int total = this.totalRows();
             if (total == 0) {
                 gui.centeredText(
-                    activeFont,
+                    FontConfigScreen.this.activeFont,
                     Component.translatable("screen.anvillib_font.config.no_matches"),
                     x1 + this.getWidth() / 2,
-                    y1 + (this.getHeight() - activeFont.lineHeight) / 2,
+                    y1 + (this.getHeight() - FontConfigScreen.this.activeFont.lineHeight) / 2,
                     0xFF8C93AD
                 );
                 return;
             }
 
             Set<String> selectedLower = new HashSet<>();
-            for (String f : draftFonts) {
+            for (String f : FontConfigScreen.this.draftFonts) {
                 selectedLower.add(f.toLowerCase(Locale.ROOT));
             }
 
@@ -725,29 +735,31 @@ public class FontConfigScreen extends Screen {
                 if (custom && row == 0) {
                     gui.fill(x1 + 1, rowTop, contentRight, rowBottom - 1, hovered ? 0xCC334A3C : 0xCC1E2C25);
                     String label = truncate(
-                        activeFont,
-                        Component.translatable("screen.anvillib_font.config.add_custom", searchQuery.trim()).getString(),
+                        FontConfigScreen.this.activeFont,
+                        Component.translatable(
+                            "screen.anvillib_font.config.add_custom", FontConfigScreen.this.searchQuery.trim()
+                        ).getString(),
                         Math.max(16, contentRight - x1 - 10)
                     );
                     gui.text(
-                        activeFont,
+                        FontConfigScreen.this.activeFont,
                         Component.literal(label),
                         x1 + 5,
-                        rowTop + (ROW_HEIGHT - activeFont.lineHeight) / 2,
+                        rowTop + (ROW_HEIGHT - FontConfigScreen.this.activeFont.lineHeight) / 2,
                         0xFF9BE6B0
                     );
                     continue;
                 }
 
                 int familyIndex = custom ? row - 1 : row;
-                String family = filteredSystemFamilies.get(familyIndex);
+                String family = FontConfigScreen.this.filteredSystemFamilies.get(familyIndex);
                 boolean selected = selectedLower.contains(family.toLowerCase(Locale.ROOT));
                 int bg = hovered ? ROW_HOVER_BG : (selected ? ROW_SELECTED_BG : ROW_BG);
                 gui.fill(x1 + 1, rowTop, contentRight, rowBottom - 1, bg);
 
                 String badge = selected ? "✓" : (hovered ? "+" : "");
-                int badgeWidth = badge.isEmpty() ? 0 : activeFont.width(badge) + 6;
-                Font rowFont = resolveRowFont(family, family);
+                int badgeWidth = badge.isEmpty() ? 0 : FontConfigScreen.this.activeFont.width(badge) + 6;
+                Font rowFont = FontConfigScreen.this.resolveRowFont(family, family);
                 String label = truncate(rowFont, family, Math.max(16, contentRight - x1 - 10 - badgeWidth));
                 gui.text(
                     rowFont,
@@ -758,10 +770,10 @@ public class FontConfigScreen extends Screen {
                 );
                 if (!badge.isEmpty()) {
                     gui.text(
-                        activeFont,
+                        FontConfigScreen.this.activeFont,
                         Component.literal(badge),
                         contentRight - badgeWidth + 2,
-                        rowTop + (ROW_HEIGHT - activeFont.lineHeight) / 2,
+                        rowTop + (ROW_HEIGHT - FontConfigScreen.this.activeFont.lineHeight) / 2,
                         selected ? 0xFF7BE89A : 0xFFC8D0EA
                     );
                 }
@@ -811,11 +823,11 @@ public class FontConfigScreen extends Screen {
             }
             boolean custom = this.showCustomRow();
             if (custom && row == 0) {
-                addCustomFamily(searchQuery);
+                FontConfigScreen.this.addCustomFamily(FontConfigScreen.this.searchQuery);
                 return true;
             }
             int familyIndex = custom ? row - 1 : row;
-            toggleFamily(filteredSystemFamilies.get(familyIndex));
+            FontConfigScreen.this.toggleFamily(FontConfigScreen.this.filteredSystemFamilies.get(familyIndex));
             return true;
         }
 

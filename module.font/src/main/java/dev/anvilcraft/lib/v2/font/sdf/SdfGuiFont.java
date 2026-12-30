@@ -30,16 +30,25 @@ public final class SdfGuiFont {
     }
 
     /// 创建实时跟踪当前全局配置字体链（[AnvilLibFont#getSelectedFontSpecs()]）的 SDF [Font]。
+    ///
+    /// @return 跟踪全局配置的原版 [Font] 实例
     public static Font createForSelected() {
         return create(AnvilLibFont::getSelectedFontSpecs);
     }
 
     /// 使用默认行高创建基于动态字体回退链的 SDF [Font]。
+    ///
+    /// @param fontChainSupplier 返回当前字体回退链的提供器
+    /// @return 使用默认行高的原版 [Font] 实例
     public static Font create(Supplier<List<FontSpec>> fontChainSupplier) {
         return create(Minecraft.getInstance().font.lineHeight, fontChainSupplier);
     }
 
     /// 使用指定行高创建基于动态字体回退链的 SDF [Font]。
+    ///
+    /// @param lineHeight        目标行高（GUI 逻辑像素）
+    /// @param fontChainSupplier 返回当前字体回退链的提供器
+    /// @return 使用指定行高的原版 [Font] 实例
     public static Font create(int lineHeight, Supplier<List<FontSpec>> fontChainSupplier) {
         ChainGlyphSource source = new ChainGlyphSource(lineHeight, fontChainSupplier);
         return new Font(new Font.Provider() {
@@ -65,6 +74,10 @@ public final class SdfGuiFont {
 
     /// 非阻塞地预热指定字体对 `sampleText` 中可显示字符的 SDF 图集与字形；
     /// 仅当图集与所有对应字形均已就绪时返回 `true`，避免在列表滚动渲染时阻塞主线程或闪烁空白。
+    ///
+    /// @param spec       目标字体规格
+    /// @param sampleText 待预热和检查的示例文本
+    /// @return 图集与示例文本中全部可显示字形均已就绪时返回 `true`
     public static boolean warmAndCheckReady(FontSpec spec, String sampleText) {
         CompletableFuture<SdfGlyphAtlas> future = SdfGlyphAtlas.forFont(spec);
         if (!future.isDone() || future.isCompletedExceptionally()) {

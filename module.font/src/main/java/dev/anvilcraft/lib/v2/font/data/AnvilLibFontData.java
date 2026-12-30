@@ -36,7 +36,11 @@ public class AnvilLibFontData {
             this.addDesc("screen", "config.test_header", "Custom Text Preview");
             this.addDesc("screen", "config.search_placeholder", "Search system fonts...");
             this.addDesc("screen", "config.test_placeholder", "Type text to preview the active font...");
-            this.addDesc("screen", "config.preview_sample", "AaBbCc 0123456789\nAnvilLib SDF Font Preview · 12.5M / ∞\nThe quick brown fox jumps over the lazy dog.");
+            this.addDesc(
+                "screen",
+                "config.preview_sample",
+                "AaBbCc 0123456789\nAnvilLib SDF Font Preview · 12.5M / ∞\nThe quick brown fox jumps over the lazy dog."
+            );
             this.addDesc("screen", "config.empty_hint", "Using system default font");
             this.addDesc("screen", "config.no_matches", "No matching fonts");
             this.addDesc("screen", "config.add_custom", "+ Add \"%s\"");

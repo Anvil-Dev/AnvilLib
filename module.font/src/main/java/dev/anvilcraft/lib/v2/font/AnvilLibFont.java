@@ -13,6 +13,7 @@ import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.jetbrains.annotations.ApiStatus;
+import org.jspecify.annotations.Nullable;
 
 import java.awt.Font;
 import java.util.List;
@@ -23,6 +24,10 @@ public class AnvilLibFont {
     public static final String MAIN_ID = "anvillib";
     public static final String MOD_ID = "anvillib_font";
     public static final AnvilLibFontConfig CONFIG = new AnvilLibFontConfig();
+    private static volatile @Nullable CachedChain cachedChain;
+
+    private record CachedChain(List<String> configured, List<FontSpec> resolved) {
+    }
 
     @ApiStatus.Internal
     public AnvilLibFont(IEventBus modEventBus, ModContainer container) {
@@ -47,12 +52,14 @@ public class AnvilLibFont {
     private void onConfigLoading(ModConfigEvent.Loading event) {
         if (event.getConfig().getSpec() == AnvilLibFontConfig.SPEC) {
             CONFIG.syncFromSpec();
+            cachedChain = null;
         }
     }
 
     private void onConfigReloading(ModConfigEvent.Reloading event) {
         if (event.getConfig().getSpec() == AnvilLibFontConfig.SPEC) {
             CONFIG.syncFromSpec();
+            cachedChain = null;
             preWarmSelectedFonts();
         }
     }
@@ -82,6 +89,7 @@ public class AnvilLibFont {
 
     /// 返回当前配置选中的 AWT 字体。
     ///
+    /// @return 当前主字体的 AWT 实例
     /// @deprecated 请改用 [AnvilLibFont#getSelectedFontSpec()]。
     @Deprecated(forRemoval = true)
     public static Font getSelectFont() {
@@ -89,18 +97,28 @@ public class AnvilLibFont {
     }
 
     /// 返回当前配置选中的主字体规格，并在客户端触发对应 SDF 图集的后台预建。
+    ///
+    /// @return 当前主字体规格
     public static FontSpec getSelectedFontSpec() {
         return getSelectedFontSpecs().getFirst();
     }
 
     /// 返回当前配置选中的有序字体回退链（末尾始终包含系统默认字体），并在客户端触发对应 SDF 图集的后台预建。
+    ///
+    /// @return 去重后的有序字体回退链
     public static List<FontSpec> getSelectedFontSpecs() {
-        List<FontSpec> chain = FontManager.INSTANCE.resolveFontChain(CONFIG.getFonts());
+        List<String> configured = CONFIG.getFonts();
+        CachedChain cached = cachedChain;
+        if (cached != null && cached.configured().equals(configured)) {
+            return cached.resolved();
+        }
+        List<FontSpec> chain = FontManager.INSTANCE.resolveFontChain(configured);
         if (!FontManager.isDedicatedServer()) {
             for (FontSpec font : chain) {
                 SdfGlyphAtlas.forFont(font);
             }
         }
+        cachedChain = new CachedChain(List.copyOf(configured), chain);
         return chain;
     }
 
