@@ -120,6 +120,7 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
     private boolean dirty = false;
     @Getter
     private boolean drawingBloom;
+    private boolean hasOpaqueDepth;
 
     private int passes;
     private int step;
@@ -153,6 +154,7 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         clearColorAndDepth(bloomInputTarget, 0);
         clearColorAndDepth(bloomTempTarget, 0);
         dirty = false;
+        hasOpaqueDepth = false;
         bloomCalls.clear();
         FeatureRendering.clear(submitNodeStorage);
     }
@@ -170,12 +172,19 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         return new CompoundSubmitNodeStorage(this.submitNodeStorage, collector, this);
     }
 
+    public void captureOpaqueDepth(RenderTarget source) {
+        this.guardSize(source);
+        this.bloomInputTarget.copyDepthFrom(source);
+        this.hasOpaqueDepth = true;
+    }
+
     public void beginBloomDraw() {
         RenderTarget mainRenderTarget = Minecraft.getInstance().gameRenderer.mainRenderTarget();
 
         this.guardSize(mainRenderTarget);
-
-        bloomInputTarget.copyDepthFrom(mainRenderTarget);
+        if (!this.hasOpaqueDepth) {
+            this.bloomInputTarget.copyDepthFrom(mainRenderTarget);
+        }
 
         setupOutputOverride();
     }
@@ -233,9 +242,6 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
         this.doDownSample(commandEncoder, bloomInputTarget);
         this.doUpSample(commandEncoder);
 
-        // backup depth texture
-        bloomInputTarget.copyDepthFrom(mainRenderTarget);
-
         clearColorAndDepth(bloomTempTarget, 0);
         applyBloom(commandEncoder, this.upsampleTargets[0], mainRenderTarget.getColorTextureView(), bloomTempTarget);
         commandEncoder.copyTextureToTexture(
@@ -249,7 +255,6 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
             width,
             height
         );
-        mainRenderTarget.copyDepthFrom(bloomInputTarget);
     }
 
     @SuppressWarnings("DataFlowIssue")
@@ -399,6 +404,7 @@ public class BloomPostEffect implements DirtyTracked, AutoCloseable {
     }
 
     public void resize(int width, int height) {
+        this.hasOpaqueDepth = false;
         this.width = width;
         this.height = height;
         bloomInputTarget.resize(width, height);
