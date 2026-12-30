@@ -25,6 +25,7 @@
 package dev.anvilcraft.lib.v2.registrum.builders;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSections;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -94,6 +95,36 @@ public abstract class AbstractCreativeTabBuilder<P, B extends AbstractCreativeTa
     public B sectionedDisplayItems(Consumer<CreativeTabSections> displayItems) {
         Identifier tabId = Identifier.fromNamespaceAndPath(this.getOwner().getModid(), this.getName());
         return this.displayItems((parameters, output) -> CreativeTabSections.build(tabId, parameters, output, displayItems));
+    }
+
+    /// Declares the display order of [CreativeTabSection]s for this creative tab when populated via
+    /// item/block builder section assignments ([AbstractItemBuilder#tabSection] /
+    /// [AbstractRegistrum#defaultCreativeTabSection]).
+    ///
+    /// Duplicate sections are ignored while preserving first-seen order. Any section referenced by items
+    /// that is not declared here is appended after declared sections in registration order, and empty
+    /// sections are automatically omitted.
+    ///
+    /// @param sections The ordered [CreativeTabSection]s for this tab
+    /// @return this builder
+    public B sections(CreativeTabSection... sections) {
+        this.getOwner().addCreativeTabSections(this.getResourceKey(), sections);
+        return this.self();
+    }
+
+    /// Declares the display order of [CreativeTabSection]s for this creative tab when populated via
+    /// item/block builder section assignments ([AbstractItemBuilder#tabSection] /
+    /// [AbstractRegistrum#defaultCreativeTabSection]).
+    ///
+    /// Duplicate sections are ignored while preserving first-seen order. Any section referenced by items
+    /// that is not declared here is appended after declared sections in registration order, and empty
+    /// sections are automatically omitted.
+    ///
+    /// @param sections The ordered [CreativeTabSection]s for this tab
+    /// @return this builder
+    public B sections(Collection<CreativeTabSection> sections) {
+        this.getOwner().addCreativeTabSections(this.getResourceKey(), sections);
+        return this.self();
     }
 
     public B alignedRight() {
