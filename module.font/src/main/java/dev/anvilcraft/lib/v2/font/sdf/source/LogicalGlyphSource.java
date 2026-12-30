@@ -6,7 +6,7 @@ import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
-/** A logical family keeps the primary face's line metrics when a second face supplies missing glyphs. */
+/// 逻辑字体源组合：保持主字体面的行高与度量，在主字体缺字时委托备用字体面提供字形。
 @ApiStatus.Internal
 public record LogicalGlyphSource(FontSpec primaryFont, IGlyphSource primary, @Nullable IGlyphSource fallback)
     implements IGlyphSource, ITextShaper {
@@ -27,15 +27,27 @@ public record LogicalGlyphSource(FontSpec primaryFont, IGlyphSource primary, @Nu
     }
 
     @Override
+    public boolean supportsConcurrentRender() {
+        return this.primary.supportsConcurrentRender()
+            && (this.fallback == null || this.fallback.supportsConcurrentRender());
+    }
+
+    @Override
     public float pairAdjustment(int leftCodepoint, int rightCodepoint) {
-        IGlyphSource source = measuredSource(leftCodepoint);
-        if (source == null || source != measuredSource(rightCodepoint)) return 0f;
+        IGlyphSource source = this.measuredSource(leftCodepoint);
+        if (source == null || source != this.measuredSource(rightCodepoint)) {
+            return 0f;
+        }
         return source.shaper().pairAdjustment(leftCodepoint, rightCodepoint);
     }
 
     private @Nullable IGlyphSource measuredSource(int codepoint) {
-        if (!Float.isNaN(this.primary.advance(codepoint))) return this.primary;
-        if (this.fallback != null && !Float.isNaN(this.fallback.advance(codepoint))) return this.fallback;
+        if (!Float.isNaN(this.primary.advance(codepoint))) {
+            return this.primary;
+        }
+        if (this.fallback != null && !Float.isNaN(this.fallback.advance(codepoint))) {
+            return this.fallback;
+        }
         return null;
     }
 
@@ -45,8 +57,15 @@ public record LogicalGlyphSource(FontSpec primaryFont, IGlyphSource primary, @Nu
     }
 
     @Override
-    public @Nullable SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
-        SdfGlyphRasterizeResult raster = this.primary.render(codepoint, cell);
-        return raster == null && this.fallback != null ? this.fallback.render(codepoint, cell) : raster;
+    public @Nullable SdfGlyphRasterizeResult renderGlyph(int codepoint, GlyphCell cell) {
+        SdfGlyphRasterizeResult raster = this.primary.renderGlyph(codepoint, cell);
+        return raster == null && this.fallback != null ? this.fallback.renderGlyph(codepoint, cell) : raster;
+    }
+
+    @Override
+    @Deprecated(forRemoval = true)
+    public byte @Nullable [] render(int codepoint, GlyphCell cell) {
+        SdfGlyphRasterizeResult result = this.renderGlyph(codepoint, cell);
+        return result == null ? null : result.toPaddedBytes(cell);
     }
 }

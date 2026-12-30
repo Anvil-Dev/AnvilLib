@@ -1,20 +1,20 @@
 package dev.anvilcraft.lib.v2.font.discovery;
 
-import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.source.FontFile;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Collection;
 
-/** Implementations may receive concurrent requests for different styles on the metrics executor. */
-@Beta
+/// 字体发现后端接口；度量线程可能针对不同样式并发调用同一实现。
+@ApiStatus.Internal
 @FunctionalInterface
 public interface IFontDiscovery {
-    /** Enumerate selectable faces. The first backend to publish a configuration key wins. */
+    /// 枚举可选字体面；同一配置键由最先发布的后端胜出。
     Collection<DiscoveredFont> discover();
 
-    /** Resolve a physical face independently of enumeration. Return null to try the next backend. */
+    /// 独立于枚举过程查找物理字体文件；返回 `null` 表示继续尝试下一后端。
     default @Nullable FontFile find(FontSpec font) {
         return null;
     }

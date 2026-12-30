@@ -34,6 +34,7 @@ import static org.lwjgl.util.freetype.FreeType.FT_Render_Glyph;
 @ApiStatus.Internal
 @Slf4j
 public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
+    private static final int MAX_RASTER_FACES = 4;
     private static final int LOAD_FLAGS = FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP;
 
     // Measurement and kerning share this face. Rasterization uses it only as a fallback.
@@ -43,7 +44,7 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
 
     private final Supplier<@Nullable FT_Face> openRasterFace;
     private final ArrayDeque<FT_Face> idleFaces = new ArrayDeque<>();
-    private int remainingFaces = SdfGlyphAtlas.GLYPH_WORKERS;
+    private int remainingFaces = Math.min(SdfGlyphAtlas.GLYPH_WORKERS, MAX_RASTER_FACES);
 
     FreeTypeGlyphSource(
         FT_Face face, SdfFontMetrics metrics, Supplier<ITextShaper> shaper, Supplier<@Nullable FT_Face> openRasterFace
@@ -57,6 +58,11 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     @Override
     public ITextShaper shaper() {
         return this.shaper.get();
+    }
+
+    @Override
+    public boolean supportsConcurrentRender() {
+        return true;
     }
 
     @Override
@@ -88,12 +94,12 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
 
     @Override
     protected @Nullable SdfGlyphRasterizeResult rasterize(int codepoint, GlyphCell cell) {
-        return Character.isValidCodePoint(codepoint) ? paint(codepoint, cell) : null;
+        return Character.isValidCodePoint(codepoint) ? this.paint(codepoint, cell) : null;
     }
 
     @Override
     public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
-        SdfGlyphRasterizeResult coverage = paint(-1, cell);
+        SdfGlyphRasterizeResult coverage = this.paint(-1, cell);
         return coverage == null ? null : toSdf(cell, coverage);
     }
 
@@ -118,7 +124,7 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     }
 
     private @Nullable SdfGlyphRasterizeResult paint(int codepoint, GlyphCell cell) {
-        FT_Face rasterFace = acquireRasterFace();
+        FT_Face rasterFace = this.acquireRasterFace();
         if (rasterFace == null) {
             synchronized (this.face) {
                 return paint(this.face, codepoint, cell);

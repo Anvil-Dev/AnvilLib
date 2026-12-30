@@ -79,13 +79,25 @@ public final class StbGlyphSource implements IGlyphSource {
     }
 
     @Override
-    public @Nullable SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
-        return Character.isValidCodePoint(codepoint) ? renderFace(codepoint, cell) : null;
+    public boolean supportsConcurrentRender() {
+        return true;
+    }
+
+    @Override
+    public @Nullable SdfGlyphRasterizeResult renderGlyph(int codepoint, GlyphCell cell) {
+        return Character.isValidCodePoint(codepoint) ? this.renderFace(codepoint, cell) : null;
+    }
+
+    @Override
+    @Deprecated(forRemoval = true)
+    public byte @Nullable [] render(int codepoint, GlyphCell cell) {
+        SdfGlyphRasterizeResult result = this.renderGlyph(codepoint, cell);
+        return result == null ? null : result.toPaddedBytes(cell);
     }
 
     @Override
     public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
-        return renderFace(-1, cell);
+        return this.renderFace(-1, cell);
     }
 
     // A negative codepoint requests glyph index zero (.notdef) directly.

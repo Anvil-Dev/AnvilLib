@@ -1,6 +1,5 @@
 package dev.anvilcraft.lib.v2.font;
 
-import com.google.common.annotations.Beta;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
@@ -13,6 +12,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLLoader;
 import org.jspecify.annotations.Nullable;
 
+import java.awt.AWTError;
 import java.awt.Font;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-@Beta
+/// 管理可用字体目录、字体族分组与默认字体选择。
 @Slf4j
 public class FontManager {
     private static final List<String> DEFAULT_FONTS = List.of(
@@ -90,7 +90,7 @@ public class FontManager {
         }
     }
 
-    /** Publish a complete catalog at once so existing views survive backend changes. */
+    /// 一次性发布完整字体目录，保证已有视图在后端变更后仍保持一致。
     private static final class Catalog {
         final List<IFontDiscovery> discoveries;
         final Map<String, FontSpec> fontByName;
@@ -112,13 +112,15 @@ public class FontManager {
                 for (IFontDiscovery discovery : discoveries) {
                     try {
                         for (DiscoveredFont entry : discovery.discover()) {
-                            if (fonts.putIfAbsent(entry.name(), entry.font()) != null) continue;
+                            if (fonts.putIfAbsent(entry.name(), entry.font()) != null) {
+                                continue;
+                            }
                             families.putIfAbsent(entry.font(), entry.family());
                             groupByFont.putIfAbsent(entry.font(), entry.group());
                             groups.put(entry.group(), entry.font());
                             names.put(entry.group(), entry.name());
                         }
-                    } catch (RuntimeException | LinkageError e) {
+                    } catch (RuntimeException | LinkageError | AWTError e) {
                         log.warn("Failed to discover fonts with {}", discovery, e);
                     }
                 }
@@ -231,76 +233,93 @@ public class FontManager {
         return 2;
     }
 
+    /// 返回配置键到字体规格的不可变映射。
     public Map<String, FontSpec> getFontSpecs() {
-        return catalog().fontByName;
+        return this.catalog().fontByName;
     }
 
     String getDefaultFontName() {
-        return catalog().defaultFontName;
+        return this.catalog().defaultFontName;
     }
 
+    /// 返回默认选中的字体规格。
     public FontSpec getDefaultFontSpec() {
-        return catalog().defaultFont;
+        return this.catalog().defaultFont;
     }
 
+    /// 按配置键或名称查找字体规格；未找到时回退为默认字体规格。
     public FontSpec getFontSpec(@Nullable String name) {
-        return catalog().lookup(name);
+        return this.catalog().lookup(name);
     }
 
     public Collection<String> getFamilyNames() {
-        return catalog().fontMultimap.keySet();
+        return this.catalog().fontMultimap.keySet();
     }
 
+    /// 返回指定字体规格所属的分组名称。
     public String getFamilyName(FontSpec font) {
-        return catalog().familyByFont.getOrDefault(font, font.name());
+        return this.catalog().familyByFont.getOrDefault(font, font.name());
+    }
+
+    /// 返回 AWT 字体所属的分组名称。
+    ///
+    /// @deprecated 请改用 [FontManager#getFamilyName(FontSpec)]。
+    @Deprecated(forRemoval = true)
+    public String getFamilyName(Font font) {
+        return this.catalog().familyByFont.getOrDefault(FontSpec.fromAwt(font), font.getFontName());
     }
 
     public String getDefaultFontFamily() {
-        Catalog catalog = catalog();
+        Catalog catalog = this.catalog();
         return catalog.familyByFont.getOrDefault(catalog.defaultFont, catalog.defaultFont.name());
     }
 
     public Collection<String> getFamilyFontNames(String familyName) {
-        return catalog().namesByFamily.get(familyName);
+        return this.catalog().namesByFamily.get(familyName);
     }
 
-    // Compatibility accessors for clients compiled against the AWT API.
-    /** @deprecated Use {@link #getFontSpecs()}. */
+    // 兼容旧版基于 AWT Font 的调用入口。
+
+    /// 返回名称到 AWT 字体的映射。
+    ///
+    /// @deprecated 请改用 [FontManager#getFontSpecs()]。
     @Deprecated(forRemoval = true)
     public Map<String, Font> getFontByName() {
         return Maps.transformValues(this.getFontSpecs(), FontSpec::toAwt);
     }
 
-    /** @deprecated Use {@link #getFamilyName(FontSpec)} for each spec in {@link #getFontSpecs()}. */
+    /// 返回 AWT 字体到分组名称的映射。
+    ///
+    /// @deprecated 请对 [FontManager#getFontSpecs()] 中的条目改用 [FontManager#getFamilyName(FontSpec)]。
     @Deprecated(forRemoval = true)
     public Map<Font, String> getFamilyByFont() {
         Map<Font, String> result = new HashMap<>();
-        catalog().familyByFont.forEach((font, family) -> result.put(FontSpec.toAwt(font), family));
+        this.catalog().familyByFont.forEach((font, family) -> result.put(FontSpec.toAwt(font), family));
         return result;
     }
 
-    /** @deprecated Use {@link #getFamilyNames()} and {@link #getFamilyFontNames(String)}. */
+    /// 返回分组名称到 AWT 字体集合的映射。
+    ///
+    /// @deprecated 请改用 [FontManager#getFamilyNames()] 与 [FontManager#getFamilyFontNames(String)]。
     @Deprecated(forRemoval = true)
     public Multimap<String, Font> getFontMultimap() {
-        return Multimaps.transformValues(catalog().fontMultimap, FontSpec::toAwt);
+        return Multimaps.transformValues(this.catalog().fontMultimap, FontSpec::toAwt);
     }
 
-    /** @deprecated Use {@link #getDefaultFontSpec()}. */
+    /// 返回默认 AWT 字体。
+    ///
+    /// @deprecated 请改用 [FontManager#getDefaultFontSpec()]。
     @Deprecated(forRemoval = true)
     public Font getDefaultFont() {
-        return catalog().defaultAwtFont();
+        return this.catalog().defaultAwtFont();
     }
 
-    /** @deprecated Use {@link #getFamilyName(FontSpec)}. */
-    @Deprecated(forRemoval = true)
-    public String getFamilyName(Font font) {
-        return catalog().familyByFont.getOrDefault(FontSpec.fromAwt(font), font.getFontName());
-    }
-
-    /** @deprecated Use {@link #getFontSpec(String)}. */
+    /// 按名称查找 AWT 字体。
+    ///
+    /// @deprecated 请改用 [FontManager#getFontSpec(String)]。
     @Deprecated(forRemoval = true)
     public Font getFont(@Nullable String name) {
-        Catalog catalog = catalog();
+        Catalog catalog = this.catalog();
         FontSpec spec = catalog.lookup(name);
         return spec == catalog.defaultFont ? catalog.defaultAwtFont() : FontSpec.toAwt(spec);
     }

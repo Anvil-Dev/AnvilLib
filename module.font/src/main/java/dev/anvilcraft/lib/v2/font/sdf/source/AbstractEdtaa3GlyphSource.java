@@ -1,13 +1,13 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
-import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.util.Arrays;
 
-/** Converts antialiased glyph coverage to a signed distance field with EDTAA3. */
-@Beta
+/// 使用 EDTAA3 将抗锯齿字形覆盖度转换为有向距离场（SDF）的基类。
+@ApiStatus.Internal
 public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
     private static final float SQRT_TWO = (float) Math.sqrt(2);
     // Offsets 0..9 cover an eight-pixel spread plus one propagation step.
@@ -15,18 +15,44 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
     private static final float[] DISTANCES = buildDistanceTable();
     private static final ThreadLocal<Transform> WORKSPACE = new ThreadLocal<>();
 
-    /** Return the coverage bitmap positioned in the padded cell, or null for unsupported glyphs. */
-    protected abstract @Nullable SdfGlyphRasterizeResult rasterize(int codepoint, GlyphCell cell);
+    /// 返回填充字形单元坐标下的覆盖度位图；不支持该码点时返回 `null`。
+    /// 旧版子类仅实现三参 [AbstractEdtaa3GlyphSource#rasterize(int, GlyphCell, byte[])] 时，默认桥接会自动分配缓冲并裁剪结果。
+    protected @Nullable SdfGlyphRasterizeResult rasterize(int codepoint, GlyphCell cell) {
+        int size = cell.paddedSize();
+        byte[] coverage = new byte[size * size];
+        if (!this.rasterize(codepoint, cell, coverage)) {
+            return null;
+        }
+        return new SdfGlyphRasterizeResult(0, 0, size, size, coverage).crop();
+    }
+
+    /// 兼容旧版子类的覆盖度光栅化方法。
+    ///
+    /// @deprecated 请改用 [AbstractEdtaa3GlyphSource#rasterize(int, GlyphCell)]。
+    @Deprecated(forRemoval = true)
+    protected boolean rasterize(int codepoint, GlyphCell cell, byte[] coverage) {
+        return false;
+    }
 
     @Override
-    public final @Nullable SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
+    public final @Nullable SdfGlyphRasterizeResult renderGlyph(int codepoint, GlyphCell cell) {
         SdfGlyphRasterizeResult coverage = this.rasterize(codepoint, cell);
         return coverage == null ? null : toSdf(cell, coverage);
     }
 
+    @Override
+    @Deprecated(forRemoval = true)
+    public final byte @Nullable [] render(int codepoint, GlyphCell cell) {
+        SdfGlyphRasterizeResult result = this.renderGlyph(codepoint, cell);
+        return result == null ? null : result.toPaddedBytes(cell);
+    }
+
+    /// 将覆盖度位图转换为裁剪后的 SDF 位图。
     protected static SdfGlyphRasterizeResult toSdf(GlyphCell cell, SdfGlyphRasterizeResult coverage) {
         var bounds = coverage.bounds((int) Math.ceil(cell.radius()), cell.paddedSize());
-        if (bounds == null) return SdfGlyphRasterizeResult.blank();
+        if (bounds == null) {
+            return SdfGlyphRasterizeResult.blank();
+        }
 
         int area = bounds.width() * bounds.height();
         Transform transform = WORKSPACE.get();
@@ -35,6 +61,18 @@ public abstract class AbstractEdtaa3GlyphSource implements IGlyphSource {
             WORKSPACE.set(transform);
         }
         return transform.apply(coverage, bounds, cell).crop();
+    }
+
+    /// 兼容旧版原地转换方形覆盖度数组的工具方法。
+    ///
+    /// @deprecated 请改用 [AbstractEdtaa3GlyphSource#toSdf(GlyphCell, SdfGlyphRasterizeResult)]。
+    @Deprecated(forRemoval = true)
+    protected static byte[] toSdf(GlyphCell cell, byte[] coverage) {
+        int size = cell.paddedSize();
+        SdfGlyphRasterizeResult sdf = toSdf(cell, new SdfGlyphRasterizeResult(0, 0, size, size, coverage).crop());
+        byte[] result = sdf.toPaddedBytes(cell);
+        System.arraycopy(result, 0, coverage, 0, Math.min(result.length, coverage.length));
+        return coverage;
     }
 
     // Coverage is zero outside the bitmap. Only the actual cell boundary clamps the gradient.

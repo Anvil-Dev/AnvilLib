@@ -4,23 +4,37 @@ import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 
+import java.awt.AWTError;
 import java.util.List;
 
-/** Last resort when no registered face can display the requested codepoint. */
+/// 当所有已注册字体面均不支持某码点时，生成缺失字形占位图。
 @ApiStatus.Internal
 @Slf4j
 public final class MissingGlyph {
-    private MissingGlyph() {}
+    private MissingGlyph() {
+    }
 
+    /// 依次向字形源请求缺失字形；若均无可见像素，则生成内置矩形框 SDF。
     public static SdfGlyphRasterizeResult render(List<IGlyphSource> sources, GlyphCell cell, int advance) {
         for (IGlyphSource source : sources) {
             try {
-                SdfGlyphRasterizeResult raster = source.renderMissingGlyph(cell, advance);
-                if (raster == null) continue;
-                for (byte pixel : raster.pixels()) {
-                    if ((pixel & 255) >= 128) return raster;
+                SdfGlyphRasterizeResult raster;
+                if (source.supportsConcurrentRender()) {
+                    raster = source.renderMissingGlyph(cell, advance);
+                } else {
+                    synchronized (source) {
+                        raster = source.renderMissingGlyph(cell, advance);
+                    }
                 }
-            } catch (RuntimeException | LinkageError e) {
+                if (raster == null) {
+                    continue;
+                }
+                for (byte pixel : raster.pixels()) {
+                    if ((pixel & 255) >= 128) {
+                        return raster;
+                    }
+                }
+            } catch (RuntimeException | LinkageError | AWTError e) {
                 log.warn("Failed to render missing glyph with {}", source, e);
             }
         }

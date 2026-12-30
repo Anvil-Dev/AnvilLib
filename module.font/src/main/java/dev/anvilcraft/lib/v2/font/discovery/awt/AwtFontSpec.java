@@ -3,15 +3,18 @@ package dev.anvilcraft.lib.v2.font.discovery.awt;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.LogicalFont;
 import lombok.Getter;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.Font;
 
-/** Compatibility path for custom faces and AWT attributes that cannot be reconstructed by name. */
+/// 针对无法按名称重建的自定义字体与 AWT 属性的兼容包装规格。
+@ApiStatus.Internal
 public class AwtFontSpec extends FontSpec {
     @Getter
     final Font original;
 
+    /// 使用原始 AWT 字体实例创建兼容规格。
     public AwtFontSpec(Font original) {
         this(original, original.getStyle(), original.getSize2D());
     }
@@ -23,7 +26,7 @@ public class AwtFontSpec extends FontSpec {
 
     @Override
     public FontSpec withStyle(int style) {
-        return style == style() ? this : new AwtFontSpec(this.original, style, size());
+        return style == this.style() ? this : new AwtFontSpec(this.original, style, this.size());
     }
 
     @Override

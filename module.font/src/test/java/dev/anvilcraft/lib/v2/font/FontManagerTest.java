@@ -44,7 +44,6 @@ class FontManagerTest {
     }
 
     @Test
-    @SuppressWarnings("removal")
     void dedicatedServerSkipsFontScanningAndReturnsFallback() {
         FontManager manager = new FontManager(
             () -> true,

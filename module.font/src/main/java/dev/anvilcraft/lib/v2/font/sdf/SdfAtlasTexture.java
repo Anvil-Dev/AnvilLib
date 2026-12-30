@@ -9,12 +9,9 @@ import org.jetbrains.annotations.ApiStatus;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Uploads SDF glyph atlas pages to GPU textures with LINEAR filtering.
- */
+/// 将 SDF 字形图集页上传至具有线性过滤的 GPU 纹理。
 @ApiStatus.Internal
 @Slf4j
 public final class SdfAtlasTexture {
@@ -23,30 +20,37 @@ public final class SdfAtlasTexture {
     private SdfAtlasTexture() {
     }
 
-    /**
-     * Upload a single atlas page to the GPU, returning its texture location.
-     */
+    /// 将单个图集页上传至 GPU 并返回其纹理标识。
     public static Identifier uploadPage(SdfGlyphAtlas atlas, int pageIndex) {
         SdfGlyphPage page = atlas.page(pageIndex);
         Identifier id = page.getPageId();
         PageEntry entry = CACHE.get(id);
         boolean create = entry == null || entry.texture.isClosed();
-        if (!create && entry.version == page.getVersion() && !page.isDirty()) return id;
+        if (!create && entry.version == page.getVersion() && !page.isDirty()) {
+            return id;
+        }
         SdfGlyphPage.Upload upload = page.snapshot(create);
-        if (upload == null) return id;
+        if (upload == null) {
+            return id;
+        }
         if (create) {
             SdfTexture texture = new SdfTexture(upload.width(), upload.height(), upload.pixels());
-            var textureManager = Minecraft.getInstance().getTextureManager();
-            textureManager.registerProvider(
-                id,
-                texture.provider(
-                    (name, dir) -> dumpPage(page, name, dir)
-                )
-            );
-            // The GPU texture already exists. Resolve its handle so releasing even an
-            // undrawn page invokes the provider's releaseTexture callback.
-            textureManager.getTexture(id);
-            CACHE.put(id, new PageEntry(texture, upload.version()));
+            try {
+                var textureManager = Minecraft.getInstance().getTextureManager();
+                textureManager.registerProvider(
+                    id,
+                    texture.provider(
+                        (name, dir) -> dumpPage(page, name, dir)
+                    )
+                );
+                // The GPU texture already exists. Resolve its handle so releasing even an
+                // undrawn page invokes the provider's releaseTexture callback.
+                textureManager.getTexture(id);
+                CACHE.put(id, new PageEntry(texture, upload.version()));
+            } catch (RuntimeException | Error e) {
+                texture.close();
+                throw e;
+            }
         } else {
             entry.texture.upload(upload);
             entry.version = upload.version();
@@ -63,9 +67,7 @@ public final class SdfAtlasTexture {
         return id;
     }
 
-    /**
-     * Explicitly upload all pages. Normal text drawing only uploads the layout's referenced pages.
-     */
+    /// 显式上传全部图集页；常规文本绘制仅上传当前布局引用的页。
     public static void ensureUploaded(SdfGlyphAtlas atlas) {
         for (int i = 0; i < atlas.pageCount(); i++) {
             uploadPage(atlas, i);

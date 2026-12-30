@@ -72,17 +72,28 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
     }
 
     @Override
+    public boolean supportsConcurrentRender() {
+        return true;
+    }
+
+    @Override
     public SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
         try {
-            return renderMissingGlyph(this.awtMetrics.getFont(), cell, advance);
+            return renderMissingGlyphRaster(this.awtMetrics.getFont(), cell, advance);
         } catch (AWTError e) {
             throw new IllegalStateException("Cannot render the AWT missing glyph", e);
         }
     }
 
-    /** @deprecated Use {@link #renderMissingGlyph(GlyphCell, int)} on the selected source. */
+    /// 兼容旧版返回方形 `byte[]` 的缺失字形渲染方法。
+    ///
+    /// @deprecated 请改用实例方法 [AwtGlyphSource#renderMissingGlyph(GlyphCell, int)]。
     @Deprecated(forRemoval = true)
-    public static SdfGlyphRasterizeResult renderMissingGlyph(Font font, GlyphCell cell, int advance) {
+    public static byte[] renderMissingGlyph(Font font, GlyphCell cell, int advance) {
+        return renderMissingGlyphRaster(font, cell, advance).toPaddedBytes(cell);
+    }
+
+    private static SdfGlyphRasterizeResult renderMissingGlyphRaster(Font font, GlyphCell cell, int advance) {
         var missing = font.createGlyphVector(FRACTIONAL, new int[]{font.getMissingGlyphCode()});
         if (!missing.getVisualBounds().isEmpty()) {
             Rectangle area = missing.getPixelBounds(FRACTIONAL, 0, 0);
@@ -96,6 +107,7 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
             double scale = Math.min(1, slot / bounds.getWidth());
             float offset = (float) (slot / (2 * scale) - bounds.getCenterX());
             var context = new FontRenderContext(AffineTransform.getScaleInstance(scale, scale), true, true);
+            // StandardGlyphVector#getPixelBounds 内部会用 context 的缩放变换作用于 offset，与 drawGlyphVector 坐标系一致。
             Rectangle area = box.getPixelBounds(context, offset, 0);
             return toSdf(cell, paint(font, cell, area, g -> {
                 g.scale(scale, scale);

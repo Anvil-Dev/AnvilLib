@@ -1,21 +1,18 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
-import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Registry of {@link IGlyphSourceFactory} backends tried in priority order.
- *
- * <p>The default order is FreeType, AWT, then STB. Because AWT accepts most fonts unconditionally,
- * STB acts as an automatic fallback when AWT is unavailable or returns no source, or when selected
- * explicitly via {@link #setFactories(List)} or {@link #unregister(IGlyphSourceFactory)}.</p>
- */
-@Beta
+/// 按优先级排列的 [IGlyphSourceFactory] 后端注册表。
+///
+/// 默认顺序为 FreeType、AWT、STB。由于 AWT 会无条件接受大多数字体，STB 在 AWT 不可用或返回空时充当回退，
+/// 也可通过 [GlyphSourceRegistry#setFactories(List)] 或 [GlyphSourceRegistry#unregister(IGlyphSourceFactory)] 显式选用。
+@ApiStatus.Internal
 public final class GlyphSourceRegistry {
     private static final List<IGlyphSourceFactory> DEFAULT_FACTORIES = List.of(
         FreeTypeGlyphSourceFactory.INSTANCE,
@@ -27,14 +24,14 @@ public final class GlyphSourceRegistry {
     private GlyphSourceRegistry() {
     }
 
-    /** Inserts before the zero-based position, or appends at size. Existing atlases keep their original order. */
+    /// 在指定从零开始的位置插入工厂（传入列表长度则追加至末尾）；已创建的图集保留原有顺序。
     public static synchronized void register(IGlyphSourceFactory factory, int position) {
         List<IGlyphSourceFactory> updated = new ArrayList<>(factories);
         updated.add(position, factory);
         factories = List.copyOf(updated);
     }
 
-    /** Removes the given factory from the default chain. Rejects removing the final remaining factory. */
+    /// 从默认链中移除指定工厂；禁止移除最后一个剩余工厂。
     public static synchronized boolean unregister(IGlyphSourceFactory factory) {
         List<IGlyphSourceFactory> updated = new ArrayList<>(factories);
         boolean removed = updated.remove(factory);
@@ -48,7 +45,7 @@ public final class GlyphSourceRegistry {
         return true;
     }
 
-    /** Replaces the default factory order. Existing atlases keep their original order. */
+    /// 替换默认工厂顺序；已创建的图集保留原有顺序。
     public static synchronized void setFactories(List<? extends IGlyphSourceFactory> updated) {
         if (updated.isEmpty()) {
             throw new IllegalArgumentException("At least one glyph source factory is required");
@@ -56,12 +53,12 @@ public final class GlyphSourceRegistry {
         factories = List.copyOf(updated);
     }
 
-    /** Restores the default FreeType, AWT, STB factory order. */
+    /// 恢复默认的 FreeType、AWT、STB 工厂顺序。
     public static synchronized void reset() {
         factories = DEFAULT_FACTORIES;
     }
 
-    /** Immutable snapshot in order of priority. */
+    /// 返回按优先级排序的不可变快照。
     public static List<IGlyphSourceFactory> factories() {
         return factories;
     }

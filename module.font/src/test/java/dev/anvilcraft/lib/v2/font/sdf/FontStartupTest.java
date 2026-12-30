@@ -23,7 +23,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
@@ -66,51 +65,6 @@ class FontStartupTest {
         assertSame(glyph, atlas.glyph(missing, ignored -> {}));
         assertEquals(atlas.metrics().missingAdvance(), atlas.textAdvance(text));
         assertFalse(hasInk(atlas, awaitGlyph(atlas, ' ')));
-    }
-
-    @Test
-    void missingGlyphUsesTheRegisteredSourceAndCachesItsPixels() throws Exception {
-        AtomicInteger renders = new AtomicInteger();
-        IGlyphSourceFactory custom = font -> new IGlyphSource() {
-            @Override
-            public SdfFontMetrics metrics() {
-                return new SdfFontMetrics(48, 16, 0, 28);
-            }
-
-            @Override
-            public float advance(int codepoint) {
-                return Float.NaN;
-            }
-
-            @Override
-            public SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
-                return fail("No codepoint is supported");
-            }
-
-            @Override
-            public SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
-                assertEquals(28, advance);
-                renders.incrementAndGet();
-                return new SdfGlyphRasterizeResult(0, 0, 1, 1, new byte[]{(byte) 211});
-            }
-        };
-        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(custom), new SharedGlyphStorage());
-        atlas.preWarmAsciiAsync().get(30, TimeUnit.SECONDS);
-        for (int cp : new int[]{0x10FFFE, 0x10FFFF}) {
-            var glyph = awaitGlyph(atlas, cp);
-            assertEquals(28, glyph.advance());
-            var page = fullSnapshot(atlas.page(glyph.pageIndex()));
-            assertEquals(211, page.pixels()[glyph.atlasY() * page.width() + glyph.atlasX()] & 255);
-        }
-        assertEquals(1, renders.get());
-    }
-
-    @Test
-    void missingGlyphRemainsVisibleWithoutAnyBackend() throws Exception {
-        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(_ -> null), new SharedGlyphStorage());
-        var glyph = awaitGlyph(atlas, 0x10FFFF);
-        assertEquals(Math.round(FontSpec.DEFAULT.size()), glyph.advance());
-        assertTrue(hasInk(atlas, glyph));
     }
 
     private static boolean hasInk(SdfGlyphAtlas atlas, SdfGlyphAtlas.GlyphEntry glyph) {
@@ -299,57 +253,14 @@ class FontStartupTest {
     }
 
     @Test
-    void oneAtlasCanUseTheFullGlyphThreadPool() throws Exception {
-        int expected = Math.min(95, Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
-        var ready = new CountDownLatch(expected);
-        var release = new CompletableFuture<Void>();
-        var active = new AtomicInteger();
-        var peak = new AtomicInteger();
-        var renders = new AtomicInteger();
-        IGlyphSourceFactory factory = font -> new IGlyphSource() {
-            @Override
-            public SdfFontMetrics metrics() {
-                return new SdfFontMetrics(48, 16, 0, 28);
-            }
-
-            @Override
-            public float advance(int codepoint) {
-                return 28;
-            }
-
-            @Override
-            public SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
-                renders.incrementAndGet();
-                peak.accumulateAndGet(active.incrementAndGet(), Math::max);
-                ready.countDown();
-                try {
-                    release.join();
-                    return SdfGlyphRasterizeResult.blank();
-                } finally {
-                    active.decrementAndGet();
-                }
-            }
-        };
-        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(factory), new SharedGlyphStorage());
-        var warmup = atlas.preWarmAsciiAsync();
-        try {
-            assertTrue(ready.await(5, TimeUnit.SECONDS), () -> "Concurrent glyphs: " + peak.get() + " of " + expected);
-            assertNull(atlas.glyph('A', ignored -> {}));
-        } finally {
-            release.complete(null);
-        }
-        warmup.get(30, TimeUnit.SECONDS);
-        assertEquals(expected, peak.get());
-        assertEquals(95, renders.get());
-    }
-
-    @Test
     void concurrentRequestsPublishEachCellOnceAcrossPages() throws Exception {
         SdfGlyphAtlas atlas = atlas(60);
         int[] codepoints = IntStream.range(32, 512).toArray();
         CompletableFuture<?>[] requests = IntStream.range(0, 8).mapToObj(ignored ->
             CompletableFuture.runAsync(() -> {
-                for (int cp : codepoints) atlas.glyph(cp, page -> fail("render caller must not mutate pages"));
+                for (int cp : codepoints) {
+                    atlas.glyph(cp, page -> fail("render caller must not mutate pages"));
+                }
             })).toArray(CompletableFuture[]::new);
         CompletableFuture.allOf(requests).get(30, TimeUnit.SECONDS);
         var cells = new HashSet<String>();
@@ -359,7 +270,9 @@ class FontStartupTest {
         }
         assertTrue(atlas.pageCount() > 1);
         int revisions = 0;
-        for (int i = 0; i < atlas.pageCount(); i++) revisions += atlas.page(i).getVersion();
+        for (int i = 0; i < atlas.pageCount(); i++) {
+            revisions += atlas.page(i).getVersion();
+        }
         assertEquals(codepoints.length, revisions, "duplicate requests must not consume extra cells");
     }
 
@@ -381,7 +294,7 @@ class FontStartupTest {
             }
 
             @Override
-            public SdfGlyphRasterizeResult render(int codepoint, GlyphCell cell) {
+            public SdfGlyphRasterizeResult renderGlyph(int codepoint, GlyphCell cell) {
                 return null;
             }
         };

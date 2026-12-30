@@ -12,13 +12,14 @@ import net.minecraft.client.renderer.texture.ExternalTextureProvider;
 import net.minecraft.client.renderer.texture.TextureResources;
 import org.jetbrains.annotations.ApiStatus;
 
-/** A single-channel texture with linear filtering and clamp-to-edge sampling. */
+/// 具有线性过滤与边缘钳制采样的单通道 GPU 纹理。
 @ApiStatus.Internal
 public final class SdfTexture implements AutoCloseable {
     private final TextureResources resources;
     @Getter
     private boolean closed;
 
+    /// 创建指定尺寸的 R8 纹理并上传初始像素数据。
     public SdfTexture(int width, int height, byte[] pixels) {
         GpuDevice device = RenderSystem.getDevice();
         GpuTexture texture = device.createTexture(
@@ -35,8 +36,9 @@ public final class SdfTexture implements AutoCloseable {
         }
     }
 
+    /// 返回绑定默认转储器的外部纹理提供器。
     public ExternalTextureProvider provider() {
-        return provider(this.resources::dumpContents);
+        return this.provider(this.resources::dumpContents);
     }
 
     ExternalTextureProvider provider(ExternalTextureProvider.Dumper dumper) {

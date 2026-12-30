@@ -1,12 +1,12 @@
 package dev.anvilcraft.lib.v2.font.discovery.awt;
 
-import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.LogicalFont;
 import dev.anvilcraft.lib.v2.font.discovery.DiscoveredFont;
 import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import dev.anvilcraft.lib.v2.font.sdf.source.FontFile;
 import lombok.extern.slf4j.Slf4j;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.AWTError;
@@ -26,8 +26,8 @@ import java.util.Map;
 import java.util.NavigableSet;
 import java.util.TreeMap;
 
-/** Enumerate Java fonts and lazily match physical PostScript names to files and collection indices. */
-@Beta
+/// 枚举 Java 可用字体，并按需将物理字体 PostScript 名称匹配到字体文件与集合索引。
+@ApiStatus.Internal
 @Slf4j
 public enum AwtFontDiscovery implements IFontDiscovery {
     INSTANCE;

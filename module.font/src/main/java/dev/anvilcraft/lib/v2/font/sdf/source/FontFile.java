@@ -1,6 +1,5 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
-import com.google.common.annotations.Beta;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.LogicalFont;
 import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
@@ -9,21 +8,25 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
+import java.awt.AWTError;
 import java.awt.Font;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.BiFunction;
 
-/** Physical font file and zero-based face index in a font collection. */
-@Beta
+/// 物理字体文件及其在字体集合（TTC）中从零开始的字体面索引。
+@ApiStatus.Internal
 @Slf4j
 public record FontFile(Path path, int index) {
-    /** @deprecated Use {@link #find(FontSpec)}. */
+    /// 查找 AWT 字体对应的物理字体文件。
+    ///
+    /// @deprecated 请改用 [FontFile#find(FontSpec)]。
     @Deprecated(forRemoval = true)
     public static @Nullable FontFile find(Font font) {
         return find(FontSpec.fromAwt(font));
     }
 
+    /// 按当前注册的字体发现器顺序查找字体规格对应的物理字体文件。
     public static @Nullable FontFile find(FontSpec font) {
         var discoveries = FontDiscoveryRegistry.discoveries();
         LogicalFont logical = font.logicalFamily();
@@ -31,15 +34,20 @@ public record FontFile(Path path, int index) {
             : firstMatch(font, logical.families(), discoveries, (_, file) -> file);
     }
 
+    /// 按指定字体发现顺序查找并打开字体源，逻辑字体族会自动组合备用字体源。
     @ApiStatus.Internal
     public static @Nullable IGlyphSource open(
         FontSpec font, List<IFontDiscovery> discoveries, BiFunction<FontSpec, FontFile, @Nullable IGlyphSource> opener
     ) {
         LogicalFont logical = font.logicalFamily();
-        if (logical == null) return physical(font, discoveries, opener);
+        if (logical == null) {
+            return physical(font, discoveries, opener);
+        }
         return firstMatch(font, logical.families(), discoveries, (face, file) -> {
             IGlyphSource primary = opener.apply(face, file);
-            if (primary == null) return null;
+            if (primary == null) {
+                return null;
+            }
             IGlyphSource fallback = firstMatch(font, logical.fallbackFamilies(), discoveries, (candidate, other) ->
                 other.equals(file) ? null : opener.apply(candidate, other)
             );
@@ -52,7 +60,9 @@ public record FontFile(Path path, int index) {
     ) {
         for (String family : families) {
             T result = physical(new FontSpec(family, font.style(), font.size()), discoveries, open);
-            if (result != null) return result;
+            if (result != null) {
+                return result;
+            }
         }
         return null;
     }
@@ -64,14 +74,18 @@ public record FontFile(Path path, int index) {
             FontFile file;
             try {
                 file = discovery.find(font);
-            } catch (RuntimeException | LinkageError e) {
+            } catch (RuntimeException | LinkageError | AWTError e) {
                 log.warn("Failed to locate {} with {}", font, discovery, e);
                 continue;
             }
-            if (file == null) continue;
+            if (file == null) {
+                continue;
+            }
             // A rasterizer can decline a file even if discovery succeeded (e.g. STB and CFF).
             T result = open.apply(font, file);
-            if (result != null) return result;
+            if (result != null) {
+                return result;
+            }
         }
         return null;
     }

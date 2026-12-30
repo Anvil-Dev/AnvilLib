@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -7,14 +8,13 @@ import java.util.BitSet;
 import java.util.IdentityHashMap;
 import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.*;
-
 class SkylinePackerTest {
     @Test
     void lowestThenLeftmostMatchesExhaustiveSearch() {
         var random = new Random(42);
         for (int trial = 0; trial < 30; trial++) {
-            int width = 64, height = 93;
+            int width = 64;
+            int height = 93;
             var packer = new SkylinePacker(width, height);
             int[] top = new int[width];
             for (int i = 0; i < 120; i++) {
@@ -24,7 +24,9 @@ class SkylinePackerTest {
                 int bestY = height - h + 1;
                 for (int x = 0; x <= width - w; x++) {
                     int y = 0;
-                    for (int j = x; j < x + w; j++) y = Math.max(y, top[j]);
+                    for (int j = x; j < x + w; j++) {
+                        y = Math.max(y, top[j]);
+                    }
                     if (y < bestY) {
                         bestY = y;
                         bestX = x;
@@ -32,9 +34,9 @@ class SkylinePackerTest {
                 }
                 var pos = packer.tryPlace(w, h);
                 if (bestX < 0) {
-                    assertNull(pos);
+                    Assertions.assertNull(pos);
                 } else {
-                    assertEquals(new SkylinePacker.Position(bestX, bestY), pos);
+                    Assertions.assertEquals(new SkylinePacker.Position(bestX, bestY), pos);
                     Arrays.fill(top, bestX, bestX + w, bestY + h);
                 }
             }
@@ -55,27 +57,27 @@ class SkylinePackerTest {
             var bits = occupied.computeIfAbsent(slot.page(), _ -> new BitSet(size * size));
             int x = slot.x() - guard;
             int end = slot.x() + w + guard;
-            assertTrue(x >= 0 && end <= size);
-            assertTrue(slot.y() >= guard && slot.y() + h + guard <= size);
+            Assertions.assertTrue(x >= 0 && end <= size);
+            Assertions.assertTrue(slot.y() >= guard && slot.y() + h + guard <= size);
             for (int row = slot.y() - guard; row < slot.y() + h + guard; row++) {
                 int next = bits.nextSetBit(row * size + x);
-                assertTrue(next < 0 || next >= row * size + end);
+                Assertions.assertTrue(next < 0 || next >= row * size + end);
                 bits.set(row * size + x, row * size + end);
             }
         }
-        assertTrue(occupied.size() > 1);
+        Assertions.assertTrue(occupied.size() > 1);
     }
 
     @Test
     void smallGlyphsReuseEarlierPagesAndOversizeRequestsFail() {
         var storage = new SharedGlyphStorage();
         var first = storage.reserve(740, 740);
-        assertThrows(IllegalArgumentException.class, () -> storage.reserve(1025, 1));
-        assertThrows(IllegalArgumentException.class, () -> storage.reserve(1, 0));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> storage.reserve(1025, 1));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> storage.reserve(1, 0));
         var second = storage.reserve(1024, 1024);
-        assertNotSame(first.page(), second.page());
-        assertEquals(0, second.x());
-        assertEquals(0, second.y());
-        assertSame(first.page(), storage.reserve(120, 160).page());
+        Assertions.assertNotSame(first.page(), second.page());
+        Assertions.assertEquals(0, second.x());
+        Assertions.assertEquals(0, second.y());
+        Assertions.assertSame(first.page(), storage.reserve(120, 160).page());
     }
 }

@@ -8,12 +8,14 @@ import java.awt.font.FontRenderContext;
 import java.awt.font.TextAttribute;
 import java.util.Map;
 
+/// 基于 AWT `TextAttribute.KERNING` 的文本字偶间距计算实现。
 @ApiStatus.Internal
 public final class AwtTextShaper implements ITextShaper {
     private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
     private final Font plain;
     private final Font kerned;
 
+    /// 使用指定 AWT 字体创建塑形器。
     public AwtTextShaper(Font font) {
         this.plain = font;
         this.kerned = this.plain.deriveFont(Map.of(TextAttribute.KERNING, TextAttribute.KERNING_ON));

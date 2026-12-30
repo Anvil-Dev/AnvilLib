@@ -5,11 +5,12 @@ import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureResources;
 import org.jetbrains.annotations.ApiStatus;
 
-/** An external texture provider that delegates release to the resource owner. */
+/// 将纹理释放回调委托给资源所有者的外部纹理提供器。
 @ApiStatus.Internal
 public final class SimpleExternalTextureProvider extends ExternalTextureProvider {
     private final Runnable release;
 
+    /// 使用默认转储器创建外部纹理提供器。
     public SimpleExternalTextureProvider(TextureResources resources, Runnable release) {
         this(resources, resources::dumpContents, release);
     }

@@ -12,21 +12,19 @@ import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Shared glyph advances and styled line breaking for measurement and rendering. */
+/// 供测量与渲染共用的字形步进与带样式换行工具。
 @ApiStatus.Internal
 public final class SdfTextMetrics {
     private final FontSpec font;
     private final float lineHeight;
     private final SdfGlyphAtlas[] atlases = new SdfGlyphAtlas[4];
 
-    /** @deprecated Use {@link #forFont(FontSpec, int)}. */
+    /// 使用 AWT 字体创建度量工具。
+    ///
+    /// @deprecated 请改用 [SdfTextMetrics#forFont(FontSpec, int)]。
     @Deprecated(forRemoval = true)
     public SdfTextMetrics(@Nullable Font font, int lineHeight) {
         this(FontSpec.fromNullableAwt(font), lineHeight);
-    }
-
-    public static SdfTextMetrics forFont(FontSpec font, int lineHeight) {
-        return new SdfTextMetrics(font, lineHeight);
     }
 
     private SdfTextMetrics(FontSpec font, int lineHeight) {
@@ -40,7 +38,14 @@ public final class SdfTextMetrics {
         this.atlases[0] = atlas;
     }
 
-    /** @deprecated Use {@link #styledSpec(FontSpec, Style)}. */
+    /// 创建指定字体规格与行高的度量工具。
+    public static SdfTextMetrics forFont(FontSpec font, int lineHeight) {
+        return new SdfTextMetrics(font, lineHeight);
+    }
+
+    /// 按文本样式派生 AWT 字体。
+    ///
+    /// @deprecated 请改用 [SdfTextMetrics#styledSpec(FontSpec, Style)]。
     @Deprecated(forRemoval = true)
     public static Font styledFont(@Nullable Font font, Style style) {
         Font base = font == null ? FontSpec.toAwt(FontSpec.DEFAULT) : font;
@@ -48,6 +53,7 @@ public final class SdfTextMetrics {
         return mask == base.getStyle() ? base : base.deriveFont(mask);
     }
 
+    /// 按文本样式合并粗斜体标记并返回对应字体规格。
     public static FontSpec styledSpec(FontSpec base, Style style) {
         return base.withStyle(base.style() | styleMask(style));
     }

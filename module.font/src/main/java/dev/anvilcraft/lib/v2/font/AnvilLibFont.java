@@ -1,7 +1,6 @@
 package dev.anvilcraft.lib.v2.font;
 
 import dev.anvilcraft.lib.v2.font.screen.FontConfigScreen;
-import dev.anvilcraft.lib.v2.font.sdf.SdfAtlasTexture;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
 import lombok.extern.slf4j.Slf4j;
 import net.minecraft.resources.Identifier;
@@ -39,18 +38,23 @@ public class AnvilLibFont {
                     return null;
                 });
             for (int style = FontSpec.PLAIN; style <= (FontSpec.BOLD | FontSpec.ITALIC); style++) {
-                if (style == base.style()) continue;
+                if (style == base.style()) {
+                    continue;
+                }
                 SdfGlyphAtlas.forFont(base.withStyle(style)).thenAccept(SdfGlyphAtlas::preWarmAscii);
             }
         });
     }
 
-    /** @deprecated Use {@link #getSelectedFontSpec()}. */
+    /// 返回当前配置选中的 AWT 字体。
+    ///
+    /// @deprecated 请改用 [AnvilLibFont#getSelectedFontSpec()]。
     @Deprecated(forRemoval = true)
     public static Font getSelectFont() {
         return FontSpec.toAwt(getSelectedFontSpec());
     }
 
+    /// 返回当前配置选中的字体规格，并在客户端触发对应 SDF 图集的后台预建。
     public static FontSpec getSelectedFontSpec() {
         FontSpec font = FontManager.INSTANCE.getFontSpec(AnvilLibFont.CONFIG.getFont());
         if (!FontManager.isDedicatedServer()) {

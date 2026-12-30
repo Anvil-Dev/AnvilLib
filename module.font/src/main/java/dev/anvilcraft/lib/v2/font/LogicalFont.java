@@ -1,14 +1,13 @@
 package dev.anvilcraft.lib.v2.font;
 
-import com.google.common.annotations.Beta;
+import org.jetbrains.annotations.ApiStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
-/** Portable family aliases. Try installed physical faces in order, then let the next backend decide. */
-@Beta
+/// 可移植的逻辑字体族别名；按顺序尝试已安装的物理字体，缺字时由备用字体或后续后端处理。
 public enum LogicalFont {
     SANS_SERIF("SansSerif", List.of("Noto Sans", "Arial", "Helvetica", "DejaVu Sans", "Liberation Sans")),
     SERIF("Serif", List.of("Noto Serif", "Times New Roman", "Times", "DejaVu Serif", "Liberation Serif")),
@@ -26,15 +25,23 @@ public enum LogicalFont {
         this.families = families;
     }
 
-    public String family() { return this.family; }
+    /// 返回逻辑字体族名称。
+    public String family() {
+        return this.family;
+    }
 
-    public List<String> families() { return this.families; }
+    /// 返回按优先级排列的候选物理字体族列表。
+    public List<String> families() {
+        return this.families;
+    }
 
+    /// 生成指定样式与字号的字体规格。
     public FontSpec at(int style, float size) {
         return new FontSpec(this.family, style, size);
     }
 
-    /** Prefer a matching regional CJK face when one is installed. */
+    /// 按当前系统区域返回优先尝试的 CJK 备用字体族列表。
+    @ApiStatus.Internal
     public List<String> fallbackFamilies() {
         String region = switch (Locale.getDefault().getLanguage()) {
             case "ja" -> "JP";
@@ -58,7 +65,9 @@ public enum LogicalFont {
 
     static @Nullable LogicalFont forName(String name) {
         for (LogicalFont logical : values()) {
-            if (logical.family.equalsIgnoreCase(name)) return logical;
+            if (logical.family.equalsIgnoreCase(name)) {
+                return logical;
+            }
         }
         return null;
     }

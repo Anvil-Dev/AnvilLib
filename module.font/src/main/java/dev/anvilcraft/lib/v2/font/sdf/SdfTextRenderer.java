@@ -1,6 +1,5 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
-import com.google.common.annotations.Beta;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -20,28 +19,23 @@ import org.jspecify.annotations.Nullable;
 import java.awt.Font;
 import java.util.List;
 
-/**
- * SDF text renderer that draws strings via the SDF text render pipeline.
- * <p>
- * Uses a CPU-generated SDF glyph atlas uploaded to a GPU texture,
- * sampled by a custom fragment shader for smooth anti-aliased text.
- */
-@Beta
+/// 通过 SDF 文本渲染管线绘制字符串的渲染器。
+///
+/// 使用 CPU 生成并上传至 GPU 纹理的 SDF 字形图集，由自定义片元着色器采样实现平滑抗锯齿渲染。
 public final class SdfTextRenderer {
     private final GpuSampler diffuseSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
 
     public SdfTextRenderer() {
     }
 
-    /**
-     * Wait only for font metrics, never for glyph rasterization or texture uploads.
-     * The configured font and its style variants are prepared during client initialization.
-     */
+    /// 仅等待字体度量就绪，不阻塞等待字形光栅化或纹理上传；配置字体及其常见样式会在客户端初始化阶段预先准备。
     private static SdfGlyphAtlas getAtlas(FontSpec font) {
         return SdfGlyphAtlas.forFont(font).join();
     }
 
-    /** @deprecated Use {@link #drawString(FontSpec, GuiGraphicsExtractor, String, int, int, int, boolean)}. */
+    /// 使用 AWT 字体绘制字符串。
+    ///
+    /// @deprecated 请改用 [SdfTextRenderer#drawString(FontSpec, GuiGraphicsExtractor, String, int, int, int, boolean)]。
     @Deprecated(forRemoval = true)
     public void drawString(
         GuiGraphicsExtractor graphics,
@@ -55,6 +49,7 @@ public final class SdfTextRenderer {
         this.drawString(FontSpec.fromNullableAwt(font), graphics, text, x, y, color, dropShadow);
     }
 
+    /// 使用指定字体规格在 `(x, y)` 处绘制字符串。
     public void drawString(
         FontSpec font,
         GuiGraphicsExtractor graphics,
@@ -64,7 +59,9 @@ public final class SdfTextRenderer {
         int color,
         boolean dropShadow
     ) {
-        if (text == null || text.isEmpty()) return;
+        if (text == null || text.isEmpty()) {
+            return;
+        }
         this.drawFormatted(font, graphics, FormattedCharSequence.forward(text, Style.EMPTY), x, y, color, dropShadow);
     }
 
@@ -81,7 +78,9 @@ public final class SdfTextRenderer {
         return 32 + r;
     }
 
-    /** @deprecated Use {@link #drawComponent(FontSpec, GuiGraphicsExtractor, Component, int, int, int, boolean)}. */
+    /// 使用 AWT 字体绘制文本组件。
+    ///
+    /// @deprecated 请改用 [SdfTextRenderer#drawComponent(FontSpec, GuiGraphicsExtractor, Component, int, int, int, boolean)]。
     @Deprecated(forRemoval = true)
     public void drawComponent(
         GuiGraphicsExtractor graphics,
@@ -95,6 +94,7 @@ public final class SdfTextRenderer {
         this.drawComponent(FontSpec.fromNullableAwt(font), graphics, text, x, y, color, dropShadow);
     }
 
+    /// 使用指定字体规格在 `(x, y)` 处绘制文本组件。
     public void drawComponent(
         FontSpec font,
         GuiGraphicsExtractor graphics,
@@ -107,7 +107,9 @@ public final class SdfTextRenderer {
         this.drawFormatted(font, graphics, text.getVisualOrderText(), x, y, color, dropShadow);
     }
 
-    /** @deprecated Use {@link #drawFormatted(FontSpec, GuiGraphicsExtractor, FormattedCharSequence, int, int, int, boolean)}. */
+    /// 使用 AWT 字体绘制格式化字符序列。
+    ///
+    /// @deprecated 请改用 [SdfTextRenderer#drawFormatted(FontSpec, GuiGraphicsExtractor, FormattedCharSequence, int, int, int, boolean)]。
     @Deprecated(forRemoval = true)
     public void drawFormatted(
         GuiGraphicsExtractor graphics,
@@ -121,6 +123,7 @@ public final class SdfTextRenderer {
         this.drawFormatted(FontSpec.fromNullableAwt(font), graphics, text, x, y, color, dropShadow);
     }
 
+    /// 使用指定字体规格在 `(x, y)` 处绘制格式化字符序列。
     public void drawFormatted(
         FontSpec font,
         GuiGraphicsExtractor graphics,
@@ -158,7 +161,9 @@ public final class SdfTextRenderer {
             }
 
             int c = colorFromStyle(style, color);
-            if (shadow) c = shadowColor(c);
+            if (shadow) {
+                c = shadowColor(c);
+            }
             boolean b = style.isBold();
             boolean i = style.isItalic();
             boolean u = style.isUnderlined();
@@ -168,7 +173,7 @@ public final class SdfTextRenderer {
                 || u != segUnderline[0] || s != segStrikethrough[0]) && !buf.isEmpty()) {
                 FontSpec segFont = styledFont(font, segBold[0], segItalic[0]);
                 int next = b == segBold[0] && i == segItalic[0] ? codepoint : -1;
-                pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], next);
+                pen[0] = this.flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], next);
                 drawDecorations(graphics, pen[1], pen[0], y, segColor[0], segUnderline[0], segStrikethrough[0]);
                 buf.setLength(0);
                 pen[1] = pen[0];
@@ -185,7 +190,7 @@ public final class SdfTextRenderer {
 
         if (!buf.isEmpty()) {
             FontSpec segFont = styledFont(font, segBold[0], segItalic[0]);
-            pen[0] = flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], -1);
+            pen[0] = this.flushFormattedSegment(graphics, segFont, buf.toString(), pen[0], y, segColor[0], -1);
             drawDecorations(graphics, pen[1], pen[0], y, segColor[0], segUnderline[0], segStrikethrough[0]);
         }
     }
@@ -202,9 +207,7 @@ public final class SdfTextRenderer {
         return x + layout.width() + atlas.kerning(text.codePointBefore(text.length()), next) * scale;
     }
 
-    /**
-     * Draw underline and/or strikethrough lines relative to baseline.
-     */
+    /// 相对于基线绘制下划线和删除线。
     private static void drawDecorations(
         GuiGraphicsExtractor graphics,
         float start,
@@ -214,10 +217,14 @@ public final class SdfTextRenderer {
         boolean underline,
         boolean strikethrough
     ) {
-        if (!underline && !strikethrough) return;
+        if (!underline && !strikethrough) {
+            return;
+        }
         int x0 = Math.round(start);
         int x1 = Math.round(end);
-        if (x1 <= x0) return;
+        if (x1 <= x0) {
+            return;
+        }
         int lh = Minecraft.getInstance().font.lineHeight;
         Matrix3x2fStack pose = graphics.pose();
         pose.pushMatrix();
@@ -233,7 +240,9 @@ public final class SdfTextRenderer {
         pose.popMatrix();
     }
 
-    /** @deprecated Use {@link #drawWrapped(FontSpec, GuiGraphicsExtractor, FormattedText, int, int, int, int, boolean)}. */
+    /// 使用 AWT 字体在给定宽度内自动换行绘制文本。
+    ///
+    /// @deprecated 请改用 [SdfTextRenderer#drawWrapped(FontSpec, GuiGraphicsExtractor, FormattedText, int, int, int, int, boolean)]。
     @Deprecated(forRemoval = true)
     public void drawWrapped(
         GuiGraphicsExtractor graphics,
@@ -248,6 +257,7 @@ public final class SdfTextRenderer {
         this.drawWrapped(FontSpec.fromNullableAwt(font), graphics, text, x, y, width, color, dropShadow);
     }
 
+    /// 使用指定字体规格在给定宽度内自动换行绘制文本。
     public void drawWrapped(
         FontSpec font,
         GuiGraphicsExtractor graphics,
@@ -266,22 +276,28 @@ public final class SdfTextRenderer {
         }
     }
 
-    /** @deprecated Use {@link #drawCentered(FontSpec, GuiGraphicsExtractor, Component, int, int, int)}. */
+    /// 使用 AWT 字体居中绘制文本组件。
+    ///
+    /// @deprecated 请改用 [SdfTextRenderer#drawCentered(FontSpec, GuiGraphicsExtractor, Component, int, int, int)]。
     @Deprecated(forRemoval = true)
     public void drawCentered(GuiGraphicsExtractor graphics, @Nullable Font font, Component text, int x, int y, int color) {
         this.drawCentered(FontSpec.fromNullableAwt(font), graphics, text, x, y, color);
     }
 
+    /// 使用指定字体规格以 `(x, y)` 为水平中心绘制文本组件。
     public void drawCentered(FontSpec font, GuiGraphicsExtractor graphics, Component text, int x, int y, int color) {
-        drawCentered(font, graphics, text.getVisualOrderText(), x, y, color);
+        this.drawCentered(font, graphics, text.getVisualOrderText(), x, y, color);
     }
 
-    /** @deprecated Use {@link #drawCentered(FontSpec, GuiGraphicsExtractor, FormattedCharSequence, int, int, int)}. */
+    /// 使用 AWT 字体居中绘制字符序列。
+    ///
+    /// @deprecated 请改用 [SdfTextRenderer#drawCentered(FontSpec, GuiGraphicsExtractor, FormattedCharSequence, int, int, int)]。
     @Deprecated(forRemoval = true)
     public void drawCentered(GuiGraphicsExtractor graphics, @Nullable Font font, FormattedCharSequence text, int x, int y, int color) {
         this.drawCentered(FontSpec.fromNullableAwt(font), graphics, text, x, y, color);
     }
 
+    /// 使用指定字体规格以 `(x, y)` 为水平中心绘制字符序列。
     public void drawCentered(FontSpec font, GuiGraphicsExtractor graphics, FormattedCharSequence text, int x, int y, int color) {
         SdfTextMetrics metrics = SdfTextMetrics.forFont(font, Minecraft.getInstance().font.lineHeight);
         float drawX = x - metrics.width(text) / 2;

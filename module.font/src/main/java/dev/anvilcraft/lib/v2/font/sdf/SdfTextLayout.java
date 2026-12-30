@@ -61,7 +61,7 @@ public final class SdfTextLayout {
         return layout;
     }
 
-    /** Inspect the current placement without requesting or packing glyphs. */
+    /// 仅检查当前字形排布结果，不发起光栅化请求或装箱分配。
     public static String debugLayout(SdfGlyphAtlas atlas, String text, float scale) {
         try (Formatter details = new Formatter(Locale.ROOT)) {
             SdfTextLayout layout = computeLayout(atlas, text, scale, details);

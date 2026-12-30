@@ -1,11 +1,10 @@
 package dev.anvilcraft.lib.v2.font.sdf.source;
 
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class AbstractEdtaa3GlyphSourceTest {
     private static final GlyphCell CELL = new GlyphCell(48, 8, 2, 40);
@@ -21,7 +20,7 @@ class AbstractEdtaa3GlyphSourceTest {
         coverage[23 * SIZE + 19] = 1;
         var compact = new SdfGlyphRasterizeResult(0, 0, SIZE, SIZE, coverage).crop();
         int radius = (int) CELL.radius();
-        assertEquals(new SdfGlyphRasterizeResult.Bounds(11, 15, 41, 31), compact.bounds(radius, SIZE));
+        Assertions.assertEquals(new SdfGlyphRasterizeResult.Bounds(11, 15, 41, 31), compact.bounds(radius, SIZE));
 
         // Distant corner pixels force a full-cell sweep without affecting the central glyph.
         byte[] full = coverage.clone();
@@ -29,7 +28,7 @@ class AbstractEdtaa3GlyphSourceTest {
         full = transform(new SdfGlyphRasterizeResult(0, 0, SIZE, SIZE, full));
         Arrays.fill(full, 0, (radius + 1) * SIZE, (byte) 0);
         Arrays.fill(full, full.length - (radius + 1) * SIZE, full.length, (byte) 0);
-        assertArrayEquals(full, transform(compact));
+        Assertions.assertArrayEquals(full, transform(compact));
     }
 
     @Test
@@ -39,9 +38,9 @@ class AbstractEdtaa3GlyphSourceTest {
         Arrays.fill(coverage, 0, last, (byte) 255);
         // The only transparent pixel is last in forward order.
         byte[] sdf = transform(new SdfGlyphRasterizeResult(0, 0, SIZE, SIZE, coverage));
-        assertEquals(136, Byte.toUnsignedInt(sdf[last - 1]));
-        assertEquals(248, Byte.toUnsignedInt(sdf[last - 8 * SIZE]));
-        assertEquals(255, Byte.toUnsignedInt(sdf[last - 9 * SIZE]));
+        Assertions.assertEquals(136, Byte.toUnsignedInt(sdf[last - 1]));
+        Assertions.assertEquals(248, Byte.toUnsignedInt(sdf[last - 8 * SIZE]));
+        Assertions.assertEquals(255, Byte.toUnsignedInt(sdf[last - 9 * SIZE]));
     }
 
     @Test
@@ -49,15 +48,44 @@ class AbstractEdtaa3GlyphSourceTest {
         for (int corner : new int[]{0, SIZE * SIZE - 1}) {
             byte[] sdf = transform(new SdfGlyphRasterizeResult(corner % SIZE, corner / SIZE, 1, 1, new byte[]{(byte) 255}));
             int step = corner == 0 ? 1 : -1;
-            assertEquals(8, sdf[corner + step * 8]);
-            assertEquals(8, sdf[corner + step * 8 * SIZE]);
-            assertEquals(0, sdf[corner + step * 9]);
-            assertEquals(0, sdf[corner + step * 9 * SIZE]);
-            assertEquals(0, sdf[sdf.length - 1 - corner]);
+            Assertions.assertEquals(8, sdf[corner + step * 8]);
+            Assertions.assertEquals(8, sdf[corner + step * 8 * SIZE]);
+            Assertions.assertEquals(0, sdf[corner + step * 9]);
+            Assertions.assertEquals(0, sdf[corner + step * 9 * SIZE]);
+            Assertions.assertEquals(0, sdf[sdf.length - 1 - corner]);
         }
         var blank = SdfGlyphRasterizeResult.blank();
-        assertNull(blank.bounds(8, SIZE));
-        assertArrayEquals(new byte[SIZE * SIZE], transform(blank));
+        Assertions.assertNull(blank.bounds(8, SIZE));
+        Assertions.assertArrayEquals(new byte[SIZE * SIZE], transform(blank));
+    }
+
+    @Test
+    void legacyArrayBridgeMatchesRasterResultTransform() {
+        byte[] expected = new byte[SIZE * SIZE];
+        for (int y = 24; y < 32; y++) {
+            Arrays.fill(expected, y * SIZE + 20, y * SIZE + 28, (byte) 255);
+        }
+        AbstractEdtaa3GlyphSource legacySource = new AbstractEdtaa3GlyphSource() {
+            @Override
+            public SdfFontMetrics metrics() {
+                return new SdfFontMetrics(40, 8, 0, 20);
+            }
+
+            @Override
+            public float advance(int codepoint) {
+                return 20f;
+            }
+
+            @Override
+            @Deprecated(forRemoval = true)
+            protected boolean rasterize(int codepoint, GlyphCell cell, byte[] coverage) {
+                System.arraycopy(expected, 0, coverage, 0, coverage.length);
+                return true;
+            }
+        };
+        SdfGlyphRasterizeResult viaBridge = legacySource.renderGlyph('A', CELL);
+        Assertions.assertNotNull(viaBridge);
+        Assertions.assertArrayEquals(transform(new SdfGlyphRasterizeResult(0, 0, SIZE, SIZE, expected)), viaBridge.toPaddedBytes(CELL));
     }
 
     private static byte[] transform(SdfGlyphRasterizeResult mask) {

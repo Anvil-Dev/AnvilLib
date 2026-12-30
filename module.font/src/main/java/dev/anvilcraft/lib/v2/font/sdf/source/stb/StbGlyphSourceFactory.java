@@ -1,6 +1,5 @@
 package dev.anvilcraft.lib.v2.font.sdf.source.stb;
 
-import com.google.common.annotations.Beta;
 import com.google.common.base.Supplier;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
@@ -22,25 +21,29 @@ import java.util.List;
 import static org.lwjgl.stb.STBTruetype.stbtt_GetFontOffsetForIndex;
 import static org.lwjgl.stb.STBTruetype.stbtt_InitFont;
 
-@Beta
+/// 基于 `stb_truetype` 的字形源工厂。
+@ApiStatus.Internal
 @Slf4j
 public enum StbGlyphSourceFactory implements IGlyphSourceFactory {
     INSTANCE;
 
     @Override
     public @Nullable IGlyphSource create(FontSpec font) {
-        return create(font, FontDiscoveryRegistry.discoveries());
+        return this.create(font, FontDiscoveryRegistry.discoveries());
     }
 
     @Override
     public @Nullable IGlyphSource create(FontSpec font, List<IFontDiscovery> discoveries) {
-        return create(font, discoveries, new FontFileCache());
+        return this.create(font, discoveries, new FontFileCache());
     }
 
     @Override
+    @ApiStatus.Internal
     public @Nullable IGlyphSource create(FontSpec font, List<IFontDiscovery> discoveries, FontFileCache files) {
         return FontFile.open(font, discoveries, (face, file) -> {
-            if (file.index() < 0) return null;
+            if (file.index() < 0) {
+                return null;
+            }
             try {
                 return source(files, file, face.size(), files.map(file.path())).get();
             } catch (IOException | RuntimeException e) {
@@ -50,7 +53,7 @@ public enum StbGlyphSourceFactory implements IGlyphSourceFactory {
         });
     }
 
-    /** Retain the exact bytes used by FreeType, even if the file is replaced before the first pair. */
+    /// 保留 FreeType 使用的原始字体字节缓冲区，防止文件在首次计算字偶间距前被替换。
     @ApiStatus.Internal
     public static Supplier<ITextShaper> shaper(FontFileCache files, FontFile file, float size, ByteBuffer data) {
         var shared = source(files, file, size, data);
