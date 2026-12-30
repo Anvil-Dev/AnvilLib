@@ -106,7 +106,7 @@ class LogicalGlyphSourceTest {
         Assertions.assertSame(primaryMetrics, logical.metrics());
         Assertions.assertEquals(24f, logical.advance('A'));
         Assertions.assertEquals(48f, logical.advance('中'));
-        Assertions.assertTrue(Float.isNaN(logical.advance('𝄞')));
+        Assertions.assertTrue(Float.isNaN(logical.advance(0x1D11E)));
         Assertions.assertEquals(-2f, logical.pairAdjustment('A', 'V'));
         Assertions.assertEquals(-1f, logical.pairAdjustment('中', '文'));
         Assertions.assertEquals(0f, logical.pairAdjustment('A', '中'));
