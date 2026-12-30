@@ -25,6 +25,7 @@
 package dev.anvilcraft.lib.v2.registrum.builders;
 
 import dev.anvilcraft.lib.v2.registrum.AbstractRegistrum;
+import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSection;
 import dev.anvilcraft.lib.v2.registrum.util.CreativeTabSections;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
@@ -90,6 +91,16 @@ public class CreativeTabBuilder<P>
     @Override
     public CreativeTabBuilder<P> sectionedDisplayItems(Consumer<CreativeTabSections> displayItems) {
         return super.sectionedDisplayItems(displayItems);
+    }
+
+    @Override
+    public CreativeTabBuilder<P> sections(CreativeTabSection... sections) {
+        return super.sections(sections);
+    }
+
+    @Override
+    public CreativeTabBuilder<P> sections(Collection<CreativeTabSection> sections) {
+        return super.sections(sections);
     }
 
     @Override
