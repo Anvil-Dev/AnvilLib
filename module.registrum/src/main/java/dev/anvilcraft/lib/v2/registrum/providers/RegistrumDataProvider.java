@@ -25,10 +25,10 @@ import net.minecraft.core.Registry;
 import net.minecraft.data.CachedOutput;
 import net.minecraft.data.DataProvider;
 import net.minecraft.data.PackOutput;
-import net.minecraft.data.registries.VanillaRegistries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Util;
 import net.neoforged.neoforge.data.event.GatherDataEvent;
+import net.neoforged.neoforge.registries.DataPackRegistriesHooks;
 import org.jetbrains.annotations.ApiStatus;
 
 import java.util.HashMap;
@@ -64,7 +64,8 @@ public class RegistrumDataProvider implements DataProvider {
 
     public RegistrumDataProvider(AbstractRegistrum<?> parent, String modid, GatherDataEvent event, PackOutput output) {
         this.mod = modid;
-        this.registriesLookup = CompletableFuture.supplyAsync(VanillaRegistries::createWorldLookup, Util.backgroundExecutor())
+        this.registriesLookup = event.registries()
+            .thenApplyAsync(RegistrumDataProvider::extractWorldLookup, Util.backgroundExecutor())
             .thenCombine(this.started, (registries, ignored) -> registries);
 
         // For now, generate everything together
@@ -126,6 +127,13 @@ public class RegistrumDataProvider implements DataProvider {
             return Optional.ofNullable((P) subProviders.get(prov));
         }
         return Optional.ofNullable((P) subGenerators.get(type));
+    }
+
+    private static HolderLookup.Provider extractWorldLookup(HolderLookup.Provider reloadableRegistries) {
+        return HolderLookup.Provider.create(
+            reloadableRegistries.listRegistries()
+                .filter(registry -> !DataPackRegistriesHooks.isReloadableRegistry(registry.key()))
+        );
     }
 
     public <T> void putSubProvider(GeneratorType<? extends T> type, T gen) {

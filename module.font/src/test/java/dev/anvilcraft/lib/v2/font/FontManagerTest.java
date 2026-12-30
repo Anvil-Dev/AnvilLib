@@ -1,14 +1,14 @@
 package dev.anvilcraft.lib.v2.font;
 
+import dev.anvilcraft.lib.v2.font.discovery.DiscoveredFont;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.awt.Font;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -19,54 +19,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class FontManagerTest {
-    private static final class NamedFont extends Font {
-        private final String fontName;
-        private final String family;
-
-        private NamedFont(String fontName, String family, int style) {
-            super(fontName, style, 1);
-            this.fontName = fontName;
-            this.family = family;
-        }
-
-        @Override
-        public String getFontName() {
-            return this.fontName;
-        }
-
-        @Override
-        public String getFontName(Locale locale) {
-            return this.fontName;
-        }
-
-        @Override
-        public String getFamily() {
-            return this.family;
-        }
-
-        @Override
-        public String getFamily(Locale locale) {
-            return this.family;
-        }
+    private static DiscoveredFont face(String name, String family, int style) {
+        return new DiscoveredFont(name, family, new FontSpec(name, style, 1));
     }
 
     @Test
     void lazyInitializationDefersFontQueryUntilFirstAccess() {
         AtomicInteger calls = new AtomicInteger();
-        Font custom = new NamedFont("Custom Sans Regular", "Custom Sans", Font.PLAIN);
+        DiscoveredFont custom = face("Custom Sans Regular", "Custom Sans", FontSpec.PLAIN);
         FontManager manager = new FontManager(
             () -> false,
             () -> {
                 calls.incrementAndGet();
-                return new Font[] {custom};
+                return List.of(custom);
             }
         );
 
         assertEquals(0, calls.get());
-        assertSame(custom, manager.getFont("Custom Sans Regular"));
+        assertSame(custom.font(), manager.getFontSpec("Custom Sans Regular"));
         assertEquals(1, calls.get());
-        assertSame(custom, manager.getDefaultFont());
-        assertEquals("Custom Sans Regular", manager.getDefaultFontFamily());
+        assertSame(custom.font(), manager.getDefaultFontSpec());
+        assertEquals("Custom Sans", manager.getDefaultFontFamily());
         assertEquals(1, calls.get());
     }
 
@@ -91,43 +64,31 @@ class FontManagerTest {
 
     @Test
     void selectDefaultFontPrefersRegularMacOsPingFangVariantAndFallsBackWhenEmpty() {
-        Font ultralight = new NamedFont("PingFang HK Ultralight", "PingFang HK", Font.PLAIN);
-        Font light = new NamedFont("PingFang SC Light", "PingFang SC", Font.PLAIN);
-        Font regular = new NamedFont("PingFang SC Regular", "PingFang SC", Font.PLAIN);
-        Font semibold = new NamedFont("PingFang SC Semibold", "PingFang SC", Font.BOLD);
-        Map<String, Font> englishMap = new LinkedHashMap<>();
-        englishMap.put(ultralight.getFontName(), ultralight);
-        englishMap.put(light.getFontName(), light);
-        englishMap.put(regular.getFontName(), regular);
-        englishMap.put(semibold.getFontName(), semibold);
-        assertSame(
+        var regular = face("PingFang SC Regular", "PingFang SC", FontSpec.PLAIN);
+        var english = new FontManager(() -> false, () -> List.of(
+            face("PingFang HK Ultralight", "PingFang HK", FontSpec.PLAIN),
+            face("PingFang SC Light", "PingFang SC", FontSpec.PLAIN),
             regular,
-            FontManager.selectDefaultFont(englishMap, FontManager.FontTrieNode.process(englishMap.values()))
-        );
+            face("PingFang SC Semibold", "PingFang SC", FontSpec.BOLD)
+        ));
+        assertSame(regular.font(), english.getDefaultFontSpec());
 
-        Font cnLight = new NamedFont("苹方-简 细体", "苹方-简", Font.PLAIN);
-        Font cnRegular = new NamedFont("苹方-简 常规体", "苹方-简", Font.PLAIN);
-        Font cnMedium = new NamedFont("苹方-简 中黑体", "苹方-简", Font.PLAIN);
-        Map<String, Font> chineseMap = new LinkedHashMap<>();
-        chineseMap.put(cnLight.getFontName(), cnLight);
-        chineseMap.put(cnRegular.getFontName(), cnRegular);
-        chineseMap.put(cnMedium.getFontName(), cnMedium);
-        assertSame(
+        var cnRegular = face("苹方-简 常规体", "苹方-简", FontSpec.PLAIN);
+        var chinese = new FontManager(() -> false, () -> List.of(
+            face("苹方-简 细体", "苹方-简", FontSpec.PLAIN),
             cnRegular,
-            FontManager.selectDefaultFont(chineseMap, FontManager.FontTrieNode.process(chineseMap.values()))
-        );
+            face("苹方-简 中黑体", "苹方-简", FontSpec.PLAIN)
+        ));
+        assertSame(cnRegular.font(), chinese.getDefaultFontSpec());
 
-        Font emptyFallback = FontManager.selectDefaultFont(
-            Map.of(),
-            FontManager.FontTrieNode.process(java.util.List.of())
-        );
+        FontSpec emptyFallback = new FontManager(() -> false, List::of).getDefaultFontSpec();
         assertNotNull(emptyFallback);
-        assertEquals(Font.SANS_SERIF, emptyFallback.getFamily(Locale.ROOT));
+        assertSame(LogicalFont.SANS_SERIF, emptyFallback.logicalFamily());
     }
 
     @Test
     void headlessInstanceInitializesWithoutSwingDeadlock() {
-        assertNotNull(FontManager.INSTANCE.getDefaultFont());
+        assertNotNull(FontManager.INSTANCE.getDefaultFontSpec());
         assertNotNull(FontManager.INSTANCE.getDefaultFontFamily());
     }
 
@@ -159,27 +120,27 @@ class FontManagerTest {
 
     @Test
     void prefersNotoSansCjkScWithoutOverridingConfiguredNotoSans() {
-        Font legacy = new NamedFont("Noto Sans", "Noto Sans", Font.PLAIN);
-        Font cjk = new NamedFont("Noto Sans CJK SC", "Noto Sans CJK SC", Font.PLAIN);
-        FontManager manager = new FontManager(() -> false, () -> new Font[] {legacy, cjk});
+        DiscoveredFont legacy = face("Noto Sans", "Noto Sans", Font.PLAIN);
+        DiscoveredFont cjk = face("Noto Sans CJK SC", "Noto Sans CJK SC", Font.PLAIN);
+        FontManager manager = new FontManager(() -> false, () -> List.of(legacy, cjk));
 
-        assertSame(cjk, manager.getDefaultFont());
-        assertSame(legacy, manager.getFont("Noto Sans"));
+        assertSame(cjk.font(), manager.getDefaultFontSpec());
+        assertSame(legacy.font(), manager.getFontSpec("Noto Sans"));
     }
 
     @Test
     void usesAvailableFallbacksWithoutNotoFonts() {
-        Font yahei = new NamedFont("Microsoft YaHei", "Microsoft YaHei", Font.PLAIN);
-        FontManager manager = new FontManager(() -> false, () -> new Font[] {yahei});
+        DiscoveredFont yahei = face("Microsoft YaHei", "Microsoft YaHei", Font.PLAIN);
+        FontManager manager = new FontManager(() -> false, () -> List.of(yahei));
         Font primary = new Font("Custom Latin", Font.BOLD, 48);
 
-        assertSame(yahei, manager.getFont("Noto Sans"));
+        assertSame(yahei.font(), manager.getFontSpec("Noto Sans"));
         var fallbacks = manager.getFallbackFonts(primary);
         assertEquals("Microsoft YaHei", fallbacks.getFirst().getName());
         assertEquals(Font.BOLD, fallbacks.getFirst().getStyle());
         assertEquals(48, fallbacks.getFirst().getSize());
 
-        FontManager empty = new FontManager(() -> false, () -> new Font[0]);
+        FontManager empty = new FontManager(() -> false, () -> List.of());
         assertEquals(Font.SANS_SERIF, empty.getFallbackFonts(primary).getFirst().getName());
     }
 }

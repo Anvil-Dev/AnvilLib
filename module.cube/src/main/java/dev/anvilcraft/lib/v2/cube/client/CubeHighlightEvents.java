@@ -5,6 +5,7 @@ import dev.anvilcraft.lib.v2.cube.geometry.ConvexShape;
 import dev.anvilcraft.lib.v2.cube.geometry.SelectionGeometry;
 import dev.anvilcraft.lib.v2.cube.geometry.PackedOutline;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -40,8 +41,8 @@ public final class CubeHighlightEvents {
         PackedOutline fallback = segments > SelectionGeometry.MAX_OUTLINE_SEGMENTS
             ? new SelectionGeometry(List.of(ConvexShape.box(target.bounds()))).fallbackOutline() : null;
         Vec3 offset = target.offset();
-        float lineWidth = minecraft.getWindow().getAppropriateLineWidth();
-        // 绘制回调只捕获已提取的不可变几何，不访问世界或模型缓存。
+        var gameRenderer = minecraft.gameRenderer;
+        float lineWidth = gameRenderer.gameRenderState().windowRenderState.appropriateLineWidth;
         event.addCustomRenderer((state, collector, poses, levelState) -> {
             Vec3 camera = levelState.cameraRenderState.pos;
             Vec3 localCamera = camera.subtract(pos.getX() + offset.x, pos.getY() + offset.y, pos.getZ() + offset.z);
@@ -61,7 +62,17 @@ public final class CubeHighlightEvents {
                 poses.translate(pos.getX() - camera.x + offset.x, pos.getY() - camera.y + offset.y, pos.getZ() - camera.z + offset.z);
                 for (int pass = state.highContrast() ? 0 : 1; pass < 2; pass++) {
                     boolean secondary = pass == 0;
-                    var renderType = RenderTypes.lines();
+                    // 提取描边后才会更新地形线框状态，提交时再按原版规则选择透明管线。
+                    RenderType renderType;
+                    if (secondary) {
+                        renderType = RenderTypes.lines();
+                    } else if (state.highContrast()) {
+                        renderType = RenderTypes.linesDepthBias();
+                    } else if (gameRenderer.useImprovedTransparency()) {
+                        renderType = RenderTypes.linesTranslucentNoDepthWrite();
+                    } else {
+                        renderType = RenderTypes.linesTranslucent();
+                    }
                     int color = secondary ? 0xFF000000 : state.highContrast() ? -11010079 : 0x66000000;
                     float red = (color >> 16 & 255) / 255F, green = (color >> 8 & 255) / 255F;
                     float blue = (color & 255) / 255F, alpha = (color >>> 24) / 255F;

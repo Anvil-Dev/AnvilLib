@@ -26,6 +26,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
 
 import java.util.function.Consumer;
@@ -112,6 +113,97 @@ public class ItemBuilder<T extends Item, P>
     @Override
     public ItemBuilder<T, P> removeTab(ResourceKey<CreativeModeTab> tab) {
         return super.removeTab(tab);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddFirst() {
+        return super.tabAddFirst();
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddFirst(ResourceKey<CreativeModeTab> tab) {
+        return super.tabAddFirst(tab);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddFirst(ResourceKey<CreativeModeTab> tab, CreativeModeTab.TabVisibility visibility) {
+        return super.tabAddFirst(tab, visibility);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddBefore(ItemLike anchor) {
+        return super.tabAddBefore(anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddBefore(Supplier<? extends ItemLike> anchor) {
+        return super.tabAddBefore(anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddBefore(ResourceKey<CreativeModeTab> tab, ItemLike anchor) {
+        return super.tabAddBefore(tab, anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddBefore(
+        ResourceKey<CreativeModeTab> tab,
+        ItemLike anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        return super.tabAddBefore(tab, anchor, visibility);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddBefore(ResourceKey<CreativeModeTab> tab, Supplier<? extends ItemLike> anchor) {
+        return super.tabAddBefore(tab, anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddBefore(
+        ResourceKey<CreativeModeTab> tab,
+        Supplier<? extends ItemLike> anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        return super.tabAddBefore(tab, anchor, visibility);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(ItemLike anchor) {
+        return super.tabAddAfter(anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(Supplier<? extends ItemLike> anchor) {
+        return super.tabAddAfter(anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(ResourceKey<CreativeModeTab> tab, ItemLike anchor) {
+        return super.tabAddAfter(tab, anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(
+        ResourceKey<CreativeModeTab> tab,
+        ItemLike anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        return super.tabAddAfter(tab, anchor, visibility);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(ResourceKey<CreativeModeTab> tab, Supplier<? extends ItemLike> anchor) {
+        return super.tabAddAfter(tab, anchor);
+    }
+
+    @Override
+    public ItemBuilder<T, P> tabAddAfter(
+        ResourceKey<CreativeModeTab> tab,
+        Supplier<? extends ItemLike> anchor,
+        CreativeModeTab.TabVisibility visibility
+    ) {
+        return super.tabAddAfter(tab, anchor, visibility);
     }
 
     @Override

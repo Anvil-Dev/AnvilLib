@@ -1,15 +1,19 @@
 package dev.anvilcraft.lib.v2.font;
 
-import com.google.common.annotations.Beta;
+import com.google.common.collect.ImmutableSetMultimap;
+import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
-import com.google.common.collect.MultimapBuilder;
+import com.google.common.collect.Multimaps;
+import dev.anvilcraft.lib.v2.font.discovery.DiscoveredFont;
+import dev.anvilcraft.lib.v2.font.discovery.FontDiscoveryRegistry;
+import dev.anvilcraft.lib.v2.font.discovery.IFontDiscovery;
 import lombok.extern.slf4j.Slf4j;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.loading.FMLLoader;
 import org.jspecify.annotations.Nullable;
 
+import java.awt.AWTError;
 import java.awt.Font;
-import java.awt.GraphicsEnvironment;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -18,13 +22,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-@Beta
+/// 管理可用字体目录、字体族分组与默认字体选择。
 @Slf4j
 public class FontManager {
     private static final List<String> DEFAULT_FONTS = List.of(
@@ -55,26 +56,21 @@ public class FontManager {
         "斜",
         "中"
     );
-    public static final FontManager INSTANCE = new FontManager();
-    private final BooleanSupplier dedicatedServerSupplier;
-    private final Supplier<Font[]> fontSupplier;
-    private final Map<String, Font> fontByName = new HashMap<>();
-    private final Map<Font, String> familyByFont = new HashMap<>();
-    private final Multimap<String, Font> fontMultimap = MultimapBuilder.hashKeys().hashSetValues().build();
-    private List<Font> fallbackFonts = List.of();
-    private volatile @Nullable Font defaultFont;
-    private volatile boolean initialized;
+    public static final FontManager INSTANCE = new FontManager(FontManager::isDedicatedServer, FontDiscoveryRegistry::discoveries);
 
-    private FontManager() {
-        this(
-            FontManager::isDedicatedServer,
-            () -> GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts()
-        );
+    private final BooleanSupplier dedicatedServerSupplier;
+    private final Supplier<List<IFontDiscovery>> discoveries;
+    private volatile @Nullable Catalog current;
+
+    FontManager(BooleanSupplier dedicatedServerSupplier, IFontDiscovery discovery) {
+        List<IFontDiscovery> snapshot = List.of(discovery);
+        this.dedicatedServerSupplier = dedicatedServerSupplier;
+        this.discoveries = () -> snapshot;
     }
 
-    FontManager(BooleanSupplier dedicatedServerSupplier, Supplier<Font[]> fontSupplier) {
+    private FontManager(BooleanSupplier dedicatedServerSupplier, Supplier<List<IFontDiscovery>> discoveries) {
         this.dedicatedServerSupplier = dedicatedServerSupplier;
-        this.fontSupplier = fontSupplier;
+        this.discoveries = discoveries;
     }
 
     static boolean isDedicatedServer() {
@@ -82,61 +78,110 @@ public class FontManager {
         return loader != null && loader.getDist() == Dist.DEDICATED_SERVER;
     }
 
-    private void ensureInitialized() {
-        if (this.initialized) {
-            return;
-        }
+    private Catalog catalog() {
+        Catalog cached = this.current;
+        if (cached != null && cached.discoveries == this.discoveries.get()) return cached;
         synchronized (this) {
-            if (this.initialized) {
-                return;
+            List<IFontDiscovery> snapshot = this.discoveries.get();
+            cached = this.current;
+            if (cached == null || cached.discoveries != snapshot) {
+                cached = new Catalog(snapshot, this.dedicatedServerSupplier.getAsBoolean());
+                this.current = cached;
             }
-            if (this.dedicatedServerSupplier.getAsBoolean()) {
-                this.initialized = true;
-                return;
-            }
-            Font[] allFonts = this.fontSupplier.get();
-            for (Font font : allFonts) {
-                this.fontByName.put(font.getFontName(), font);
-            }
-            Multimap<String, Font> processed = FontTrieNode.process(this.fontByName.values());
-            this.fontMultimap.putAll(processed);
-            log.info("fontMultimap: {}", this.fontMultimap);
-            this.fontMultimap.forEach((k, v) -> this.familyByFont.put(v, k));
-            this.fallbackFonts = selectFonts(this.fontByName, this.fontMultimap);
-            this.defaultFont = this.fallbackFonts.getFirst();
-            this.initialized = true;
+            return cached;
         }
     }
 
-    static Font selectDefaultFont(Map<String, Font> fontByName, Multimap<String, Font> fontMultimap) {
-        return selectFonts(fontByName, fontMultimap).getFirst();
+    /// 一次性发布完整字体目录，保证已有视图在后端变更后仍保持一致。
+    private static final class Catalog {
+        final List<IFontDiscovery> discoveries;
+        final Map<String, FontSpec> fontByName;
+        final Map<FontSpec, String> familyByFont;
+        final ImmutableSetMultimap<String, FontSpec> fontMultimap;
+        final ImmutableSetMultimap<String, String> namesByFamily;
+        final List<FontSpec> fallbackFonts;
+        final FontSpec defaultFont;
+        final String defaultFontName;
+        private @Nullable Font defaultAwtFont;
+
+        Catalog(List<IFontDiscovery> discoveries, boolean dedicatedServer) {
+            this.discoveries = discoveries;
+            Map<String, FontSpec> fonts = new HashMap<>();
+            Map<FontSpec, String> families = new HashMap<>();
+            Map<FontSpec, String> groupByFont = new HashMap<>();
+            var groups = ImmutableSetMultimap.<String, FontSpec>builder();
+            var names = ImmutableSetMultimap.<String, String>builder();
+            if (!dedicatedServer) {
+                for (IFontDiscovery discovery : discoveries) {
+                    try {
+                        for (DiscoveredFont entry : discovery.discover()) {
+                            if (fonts.putIfAbsent(entry.name(), entry.font()) != null) {
+                                continue;
+                            }
+                            families.putIfAbsent(entry.font(), entry.family());
+                            groupByFont.putIfAbsent(entry.font(), entry.group());
+                            groups.put(entry.group(), entry.font());
+                            names.put(entry.group(), entry.name());
+                        }
+                    } catch (RuntimeException | LinkageError | AWTError e) {
+                        log.warn("Failed to discover fonts with {}", discovery, e);
+                    }
+                }
+            }
+            this.fontByName = Map.copyOf(fonts);
+            this.familyByFont = Map.copyOf(groupByFont);
+            this.fontMultimap = groups.build();
+            this.namesByFamily = names.build();
+            this.fallbackFonts = selectFonts(this.fontByName, this.fontMultimap, families);
+            this.defaultFont = this.fallbackFonts.getFirst();
+            this.defaultFontName = fonts.entrySet().stream()
+                .filter(entry -> entry.getValue() == this.defaultFont)
+                .map(Map.Entry::getKey)
+                .min(String::compareTo)
+                .orElse(this.defaultFont.name());
+        }
+
+        synchronized Font defaultAwtFont() {
+            if (this.defaultAwtFont == null) this.defaultAwtFont = FontSpec.toAwt(this.defaultFont);
+            return this.defaultAwtFont;
+        }
+
+        FontSpec lookup(@Nullable String name) {
+            if (name == null) return this.defaultFont;
+            FontSpec exact = this.fontByName.get(name);
+            if (exact != null) return exact;
+            FontSpec logical = FontSpec.fromLogicalName(name, FontSpec.PLAIN, 1);
+            return logical != null ? logical : this.defaultFont;
+        }
     }
 
-    private static List<Font> selectFonts(Map<String, Font> fontByName, Multimap<String, Font> fontMultimap) {
-        Set<Font> candidates = new LinkedHashSet<>();
+    private static List<FontSpec> selectFonts(
+        Map<String, FontSpec> fontByName, Multimap<String, FontSpec> fontMultimap, Map<FontSpec, String> families
+    ) {
+        var candidates = new LinkedHashSet<FontSpec>();
         for (String preferred : FontManager.DEFAULT_FONTS) {
-            Font exact = fontByName.get(preferred);
+            FontSpec exact = fontByName.get(preferred);
             if (exact != null) {
                 candidates.add(exact);
                 continue;
             }
             if (fontMultimap.containsKey(preferred)) {
-                Font familyMatch = FontManager.pickPreferredVariant(fontMultimap.get(preferred));
+                FontSpec familyMatch = FontManager.pickPreferredVariant(fontMultimap.get(preferred));
                 if (familyMatch != null) {
                     candidates.add(familyMatch);
                     continue;
                 }
             }
-            List<Font> prefixMatches = new ArrayList<>();
-            for (Font font : fontByName.values()) {
+            List<FontSpec> prefixMatches = new ArrayList<>();
+            for (FontSpec font : fontByName.values()) {
                 if (
-                    FontManager.matchesPreferredFont(font.getFontName(), preferred)
-                        || FontManager.matchesPreferredFont(font.getFamily(), preferred)
+                    FontManager.matchesPreferredFont(font.name(), preferred)
+                        || FontManager.matchesPreferredFont(families.get(font), preferred)
                 ) {
                     prefixMatches.add(font);
                 }
             }
-            Font prefixMatch = FontManager.pickPreferredVariant(prefixMatches);
+            FontSpec prefixMatch = FontManager.pickPreferredVariant(prefixMatches);
             if (prefixMatch != null) {
                 candidates.add(prefixMatch);
             }
@@ -144,31 +189,30 @@ public class FontManager {
         if (candidates.isEmpty()) {
             candidates.add(selectSystemDefault(fontByName));
         }
-
-        candidates.add(new Font(Font.SANS_SERIF, Font.PLAIN, 1));
-        candidates.add(new Font(Font.DIALOG, Font.PLAIN, 1));
+        candidates.add(LogicalFont.SANS_SERIF.at(FontSpec.PLAIN, 1));
+        candidates.add(LogicalFont.DIALOG.at(FontSpec.PLAIN, 1));
         return List.copyOf(candidates);
     }
 
-    private static Font selectSystemDefault(Map<String, Font> fontByName) {
-        Font sansSerif = fontByName.get(Font.SANS_SERIF);
+    private static FontSpec selectSystemDefault(Map<String, FontSpec> fontByName) {
+        FontSpec sansSerif = fontByName.get(LogicalFont.SANS_SERIF.family());
         if (sansSerif != null) {
             return sansSerif;
         }
-        Font dialog = fontByName.get(Font.DIALOG);
+        FontSpec dialog = fontByName.get(LogicalFont.DIALOG.family());
         if (dialog != null) {
             return dialog;
         }
         return fontByName.values()
             .stream()
-            .min(Comparator.comparing(Font::getFontName))
-            .orElseGet(() -> new Font(Font.SANS_SERIF, Font.PLAIN, 1));
+            .min(Comparator.comparing(FontSpec::name))
+            .orElseGet(() -> new FontSpec(LogicalFont.SANS_SERIF.family(), FontSpec.PLAIN, 1));
     }
 
+    /// 按优先级返回与主字体样式、字号一致的 AWT 备用字体。
     public List<Font> getFallbackFonts(Font primary) {
-        this.ensureInitialized();
-        return this.fallbackFonts.stream()
-            .map(font -> font.deriveFont(primary.getStyle(), primary.getSize2D()))
+        return this.catalog().fallbackFonts.stream()
+            .map(spec -> FontSpec.toAwt(spec.withStyle(primary.getStyle()).withSize(primary.getSize2D())))
             .filter(font -> !font.equals(primary))
             .distinct()
             .toList();
@@ -188,22 +232,22 @@ public class FontManager {
         return next == ' ' || next == '-' || next == '_';
     }
 
-    private static @Nullable Font pickPreferredVariant(Collection<Font> candidates) {
+    private static @Nullable FontSpec pickPreferredVariant(Collection<FontSpec> candidates) {
         return candidates.stream()
             .min(
                 Comparator.comparingInt(FontManager::variantRank)
-                    .thenComparingInt(font -> font.getFontName().length())
-                    .thenComparing(font -> font.getFontName())
+                    .thenComparingInt(font -> font.name().length())
+                    .thenComparing(FontSpec::name)
             )
             .orElse(null);
     }
 
-    private static int variantRank(Font font) {
-        String lowerName = font.getFontName().toLowerCase(Locale.ROOT);
+    private static int variantRank(FontSpec font) {
+        String lowerName = font.name().toLowerCase(Locale.ROOT);
         if (lowerName.endsWith(" regular") || lowerName.endsWith("-regular") || lowerName.contains("常规")) {
             return 0;
         }
-        if (font.getStyle() == Font.PLAIN) {
+        if (font.style() == FontSpec.PLAIN) {
             for (String token : FontManager.NON_REGULAR_STYLE_TOKENS) {
                 if (lowerName.contains(token)) {
                     return 2;
@@ -214,119 +258,94 @@ public class FontManager {
         return 2;
     }
 
-    public Map<String, Font> getFontByName() {
-        this.ensureInitialized();
-        return this.fontByName;
+    /// 返回配置键到字体规格的不可变映射。
+    public Map<String, FontSpec> getFontSpecs() {
+        return this.catalog().fontByName;
     }
 
-    public Map<Font, String> getFamilyByFont() {
-        this.ensureInitialized();
-        return this.familyByFont;
+    String getDefaultFontName() {
+        return this.catalog().defaultFontName;
     }
 
-    public Multimap<String, Font> getFontMultimap() {
-        this.ensureInitialized();
-        return this.fontMultimap;
+    /// 返回默认选中的字体规格。
+    public FontSpec getDefaultFontSpec() {
+        return this.catalog().defaultFont;
     }
 
-    public Font getDefaultFont() {
-        this.ensureInitialized();
-        Font font = this.defaultFont;
-        if (font != null) {
-            return font;
-        }
-        synchronized (this) {
-            if (this.defaultFont == null) {
-                this.defaultFont = new Font(Font.SANS_SERIF, Font.PLAIN, 1);
-            }
-            return this.defaultFont;
-        }
+    /// 按配置键或名称查找字体规格；未找到时回退为默认字体规格。
+    public FontSpec getFontSpec(@Nullable String name) {
+        return this.catalog().lookup(name);
     }
 
     public Collection<String> getFamilyNames() {
-        this.ensureInitialized();
-        return this.fontMultimap.keySet();
+        return this.catalog().fontMultimap.keySet();
     }
 
+    /// 返回指定字体规格所属的分组名称。
+    public String getFamilyName(FontSpec font) {
+        return this.catalog().familyByFont.getOrDefault(font, font.name());
+    }
+
+    /// 返回 AWT 字体所属的分组名称。
+    ///
+    /// @deprecated 请改用 [FontManager#getFamilyName(FontSpec)]。
+    @Deprecated(forRemoval = true)
     public String getFamilyName(Font font) {
-        this.ensureInitialized();
-        return this.familyByFont.getOrDefault(font, font.getFontName());
+        return this.catalog().familyByFont.getOrDefault(FontSpec.fromAwt(font), font.getFontName());
     }
 
     public String getDefaultFontFamily() {
-        this.ensureInitialized();
-        Font font = this.defaultFont;
-        if (font == null) {
-            return Font.SANS_SERIF;
-        }
-        return this.getFamilyName(font);
+        Catalog catalog = this.catalog();
+        return catalog.familyByFont.getOrDefault(catalog.defaultFont, catalog.defaultFont.name());
     }
 
     public Collection<String> getFamilyFontNames(String familyName) {
-        this.ensureInitialized();
-        if (!this.fontMultimap.containsKey(familyName)) {
-            return Set.of();
-        }
-        return this.fontMultimap.get(familyName).stream().map(Font::getFontName).toList();
+        return this.catalog().namesByFamily.get(familyName);
     }
 
+    // 兼容旧版基于 AWT Font 的调用入口。
+
+    /// 返回名称到 AWT 字体的映射。
+    ///
+    /// @deprecated 请改用 [FontManager#getFontSpecs()]。
+    @Deprecated(forRemoval = true)
+    public Map<String, Font> getFontByName() {
+        return Maps.transformValues(this.getFontSpecs(), FontSpec::toAwt);
+    }
+
+    /// 返回 AWT 字体到分组名称的映射。
+    ///
+    /// @deprecated 请对 [FontManager#getFontSpecs()] 中的条目改用 [FontManager#getFamilyName(FontSpec)]。
+    @Deprecated(forRemoval = true)
+    public Map<Font, String> getFamilyByFont() {
+        Map<Font, String> result = new HashMap<>();
+        this.catalog().familyByFont.forEach((font, family) -> result.put(FontSpec.toAwt(font), family));
+        return result;
+    }
+
+    /// 返回分组名称到 AWT 字体集合的映射。
+    ///
+    /// @deprecated 请改用 [FontManager#getFamilyNames()] 与 [FontManager#getFamilyFontNames(String)]。
+    @Deprecated(forRemoval = true)
+    public Multimap<String, Font> getFontMultimap() {
+        return Multimaps.transformValues(this.catalog().fontMultimap, FontSpec::toAwt);
+    }
+
+    /// 返回默认 AWT 字体。
+    ///
+    /// @deprecated 请改用 [FontManager#getDefaultFontSpec()]。
+    @Deprecated(forRemoval = true)
+    public Font getDefaultFont() {
+        return this.catalog().defaultAwtFont();
+    }
+
+    /// 按名称查找 AWT 字体。
+    ///
+    /// @deprecated 请改用 [FontManager#getFontSpec(String)]。
+    @Deprecated(forRemoval = true)
     public Font getFont(@Nullable String name) {
-        this.ensureInitialized();
-        if (name == null || !this.fontByName.containsKey(name)) {
-            return this.getDefaultFont();
-        }
-        return this.fontByName.get(name);
-    }
-
-    static class FontTrieNode {
-        final Map<Character, FontTrieNode> children = new TreeMap<>();
-        @Nullable Font value;
-
-        void append(String key, Font font) {
-            if (key.isEmpty()) {
-                return;
-            }
-            if (key.length() == 1) {
-                this.value = font;
-                return;
-            }
-            char prefix = key.charAt(0);
-            String suffix = key.substring(1);
-            this.children.computeIfAbsent(prefix, _ -> new FontTrieNode()).append(suffix, font);
-        }
-
-        void subFont(Set<Font> set) {
-            if (this.value != null) {
-                set.add(this.value);
-            }
-            this.children.forEach((prefixChar, child) -> child.subFont(set));
-        }
-
-        void result(String prefix, Multimap<String, Font> result) {
-            if (this.value != null) {
-                Set<Font> set = new TreeSet<>(Comparator.comparing(Font::getFontName));
-                this.subFont(set);
-                result.putAll(this.value.getFontName(), set);
-                return;
-            }
-            // Only group at word boundaries: prefix ending with space & multiple descendants
-            if (prefix.endsWith(" ")) {
-                Set<Font> set = new TreeSet<>(Comparator.comparing(Font::getFontName));
-                this.subFont(set);
-                if (set.size() > 1) {
-                    result.putAll(prefix.stripTrailing(), set);
-                    return;
-                }
-            }
-            this.children.forEach((prefixChar, child) -> child.result(prefix + prefixChar, result));
-        }
-
-        static Multimap<String, Font> process(Collection<Font> fonts) {
-            FontTrieNode root = new FontTrieNode();
-            fonts.forEach(font -> root.append(font.getFontName(), font));
-            Multimap<String, Font> result = MultimapBuilder.hashKeys().hashSetValues().build();
-            root.result("", result);
-            return result;
-        }
+        Catalog catalog = this.catalog();
+        FontSpec spec = catalog.lookup(name);
+        return spec == catalog.defaultFont ? catalog.defaultAwtFont() : FontSpec.toAwt(spec);
     }
 }
