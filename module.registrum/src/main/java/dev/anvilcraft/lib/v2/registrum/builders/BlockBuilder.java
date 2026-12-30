@@ -28,6 +28,7 @@ import net.minecraft.client.color.block.BlockColor;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -99,6 +100,31 @@ public class BlockBuilder<T extends Block, P>
     @Override
     public BlockBuilder<T, P> simpleItem() {
         return super.simpleItem();
+    }
+
+    @Override
+    public BlockBuilder<T, P> simpleItemTabAddFirst() {
+        return super.simpleItemTabAddFirst();
+    }
+
+    @Override
+    public BlockBuilder<T, P> simpleItemTabAddBefore(ItemLike anchor) {
+        return super.simpleItemTabAddBefore(anchor);
+    }
+
+    @Override
+    public BlockBuilder<T, P> simpleItemTabAddBefore(Supplier<? extends ItemLike> anchor) {
+        return super.simpleItemTabAddBefore(anchor);
+    }
+
+    @Override
+    public BlockBuilder<T, P> simpleItemTabAddAfter(ItemLike anchor) {
+        return super.simpleItemTabAddAfter(anchor);
+    }
+
+    @Override
+    public BlockBuilder<T, P> simpleItemTabAddAfter(Supplier<? extends ItemLike> anchor) {
+        return super.simpleItemTabAddAfter(anchor);
     }
 
     @Override
