@@ -1,45 +1,82 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
+import dev.anvilcraft.lib.v2.font.FontSpec;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.StringDecomposer;
 import org.jetbrains.annotations.ApiStatus;
-
 import org.jspecify.annotations.Nullable;
+
 import java.awt.Font;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Shared glyph advances and styled line breaking for measurement and rendering. */
+/**
+ * 供测量与渲染共用的字形步进与带样式换行工具。
+ */
 @ApiStatus.Internal
 public final class SdfTextMetrics {
-    private final Font font;
+    private final FontSpec font;
     private final float lineHeight;
     private final SdfGlyphAtlas[] atlases = new SdfGlyphAtlas[4];
 
+    /**
+     * 使用 AWT 字体创建度量工具。
+     *
+     * @deprecated 请改用 {@link SdfTextMetrics#forFont(FontSpec, int)}。
+     */
+    @Deprecated(forRemoval = true)
     public SdfTextMetrics(@Nullable Font font, int lineHeight) {
-        this.font = font == null ? new Font("Dialog", Font.PLAIN, 64) : font;
+        this(FontSpec.fromNullableAwt(font), lineHeight);
+    }
+
+    private SdfTextMetrics(FontSpec font, int lineHeight) {
+        this.font = font;
         this.lineHeight = lineHeight;
     }
 
     private SdfTextMetrics(SdfGlyphAtlas atlas, float scale) {
-        this.font = atlas.font();
+        this.font = atlas.fontSpec();
         this.lineHeight = scale * atlas.metrics().height();
         this.atlases[0] = atlas;
     }
 
+    /**
+     * 创建指定字体规格与行高的度量工具。
+     */
+    public static SdfTextMetrics forFont(FontSpec font, int lineHeight) {
+        return new SdfTextMetrics(font, lineHeight);
+    }
+
+    /**
+     * 按文本样式派生 AWT 字体。
+     *
+     * @deprecated 请改用 {@link SdfTextMetrics#styledSpec(FontSpec, Style)}。
+     */
+    @Deprecated(forRemoval = true)
     public static Font styledFont(@Nullable Font font, Style style) {
-        Font base = font == null ? new Font("Dialog", Font.PLAIN, 64) : font;
-        int mask = base.getStyle() | (style.isBold() ? Font.BOLD : 0) | (style.isItalic() ? Font.ITALIC : 0);
+        Font base = font == null ? FontSpec.toAwt(FontSpec.DEFAULT) : font;
+        int mask = base.getStyle() | styleMask(style);
         return mask == base.getStyle() ? base : base.deriveFont(mask);
     }
 
+    /**
+     * 按文本样式合并粗斜体标记并返回对应字体规格。
+     */
+    public static FontSpec styledSpec(FontSpec base, Style style) {
+        return base.withStyle(base.style() | styleMask(style));
+    }
+
+    private static int styleMask(Style style) {
+        return (style.isBold() ? FontSpec.BOLD : 0) | (style.isItalic() ? FontSpec.ITALIC : 0);
+    }
+
     public SdfGlyphAtlas atlas(Style style) {
-        int mask = (style.isBold() ? Font.BOLD : 0) | (style.isItalic() ? Font.ITALIC : 0);
+        int mask = styleMask(style);
         SdfGlyphAtlas atlas = this.atlases[mask];
         if (atlas == null) {
-            atlas = SdfGlyphAtlas.getOrCreate(styledFont(this.font, style)).join();
+            atlas = SdfGlyphAtlas.forFont(styledSpec(this.font, style)).join();
             this.atlases[mask] = atlas;
         }
         return atlas;
