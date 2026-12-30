@@ -8,7 +8,7 @@ import org.jetbrains.annotations.ApiStatus;
 import javax.annotation.Nullable;
 
 /**
- * 逻辑字体源组合：保持主字体面的行高与度量，在主字体缺字时委托备用字体面提供字形。
+ * 主字体源与备用字体源组合：保持主字体面的行高与度量，在主字体缺字时委托备用字体面提供字形。
  */
 @ApiStatus.Internal
 public record LogicalGlyphSource(FontSpec primaryFont, IGlyphSource primary, @Nullable IGlyphSource fallback)
