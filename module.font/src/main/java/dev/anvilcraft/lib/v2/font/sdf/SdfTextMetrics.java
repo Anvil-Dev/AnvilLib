@@ -27,12 +27,12 @@ public final class SdfTextMetrics {
         this(FontSpec.fromNullableAwt(font), lineHeight);
     }
 
-    private SdfTextMetrics(FontSpec font, int lineHeight) {
+    public SdfTextMetrics(FontSpec font, int lineHeight) {
         this.font = font;
         this.lineHeight = lineHeight;
     }
 
-    private SdfTextMetrics(SdfGlyphAtlas atlas, float scale) {
+    public SdfTextMetrics(SdfGlyphAtlas atlas, float scale) {
         this.font = atlas.fontSpec();
         this.lineHeight = scale * atlas.metrics().height();
         this.atlases[0] = atlas;
