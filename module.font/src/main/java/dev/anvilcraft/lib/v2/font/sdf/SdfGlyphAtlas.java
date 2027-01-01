@@ -120,15 +120,7 @@ public final class SdfGlyphAtlas {
                     }
                     resolvedMetrics = candidateMetrics;
                 }
-                // Cache the actual face index so a fallback glyph only allocates one coverage mask.
-                if (source instanceof LogicalGlyphSource logical) {
-                    sources.add(logical.primary());
-                    if (logical.fallback() != null) {
-                        sources.add(logical.fallback());
-                    }
-                } else {
-                    sources.add(source);
-                }
+                addFaces(sources, source);
             } catch (RuntimeException | LinkageError | AWTError e) {
                 log.warn("Failed to initialize glyph source {} for {}", factory, this.font.name(), e);
             }
@@ -145,6 +137,15 @@ public final class SdfGlyphAtlas {
             () -> MissingGlyph.render(this.glyphSources, this.cell, this.metrics.missingAdvance())
         );
         log.debug("SdfGlyphAtlas key={} cellSize={} metrics={}", this.key, size, this.metrics);
+    }
+
+    private static void addFaces(List<IGlyphSource> faces, IGlyphSource source) {
+        if (source instanceof LogicalGlyphSource logical) {
+            addFaces(faces, logical.primary());
+            if (logical.fallback() != null) addFaces(faces, logical.fallback());
+        } else {
+            faces.add(source);
+        }
     }
 
     // ── Public API ──────────────────────────────────────────────
@@ -257,20 +258,15 @@ public final class SdfGlyphAtlas {
                 return entry;
             }
 
-            CompletableFuture<SdfGlyphRasterizeResult> future = this.requestRaster(stripe, codepoint);
+            CompletableFuture<Raster> future = this.requestRaster(stripe, codepoint);
             if (!future.isDone()) {
                 return null;
             }
             int advance = Math.round(this.advance(codepoint));
             try {
-                SdfGlyphRasterizeResult raster = future.getNow(null);
+                Raster raster = future.getNow(null);
                 if (raster == null) {
                     return null;
-                }
-                if (raster.width() > PAGE_SIZE || raster.height() > PAGE_SIZE) {
-                    throw new IllegalArgumentException(
-                        "Glyph raster exceeds atlas page size: " + raster.width() + "x" + raster.height()
-                    );
                 }
                 entry = this.placeGlyph(raster, advance);
             } catch (RuntimeException | LinkageError | AWTError e) {
@@ -294,12 +290,12 @@ public final class SdfGlyphAtlas {
     }
 
     // Called with the stripe locked. Prewarming and drawing share the same in-flight raster.
-    private CompletableFuture<SdfGlyphRasterizeResult> requestRaster(CacheStripe stripe, int codepoint) {
-        CompletableFuture<SdfGlyphRasterizeResult> pending = stripe.rasters.get(codepoint);
+    private CompletableFuture<Raster> requestRaster(CacheStripe stripe, int codepoint) {
+        CompletableFuture<Raster> pending = stripe.rasters.get(codepoint);
         if (pending != null) {
             return pending;
         }
-        CompletableFuture<SdfGlyphRasterizeResult> ftr = CompletableFuture.supplyAsync(
+        CompletableFuture<Raster> ftr = CompletableFuture.supplyAsync(
             () -> this.rasterize(codepoint),
             GLYPH_EXECUTOR
         );
@@ -313,19 +309,13 @@ public final class SdfGlyphAtlas {
         return ftr;
     }
 
-    private SdfGlyphRasterizeResult rasterize(int codepoint) {
+    private Raster rasterize(int codepoint) {
         try {
             int size = this.cell.paddedSize();
             if (size <= 0 || size > PAGE_SIZE) {
                 throw new IllegalArgumentException("Invalid glyph slot size: " + size);
             }
-            SdfGlyphRasterizeResult raster = this.renderGlyph(codepoint, this.measurement(codepoint).sourceIndex());
-            if (raster.width() > PAGE_SIZE || raster.height() > PAGE_SIZE) {
-                throw new IllegalArgumentException(
-                    "Glyph raster exceeds atlas page size: " + raster.width() + "x" + raster.height()
-                );
-            }
-            return raster;
+            return this.renderGlyph(codepoint, this.measurement(codepoint).sourceIndex());
         } catch (RuntimeException | LinkageError | AWTError e) {
             log.error("Failed to create SDF glyph for codepoint {}", codepoint, e);
             return this.safeFallbackRaster();
@@ -410,7 +400,7 @@ public final class SdfGlyphAtlas {
 
     // ── Glyph creation ──────────────────────────────────────────
 
-    private SdfGlyphRasterizeResult renderGlyph(int codepoint, int firstSource) {
+    private Raster renderGlyph(int codepoint, int firstSource) {
         for (int i = firstSource; i < this.glyphSources.size(); i++) {
             IGlyphSource source = this.glyphSources.get(i);
             if (i != firstSource && Float.isNaN(source.advance(codepoint))) {
@@ -420,7 +410,10 @@ public final class SdfGlyphAtlas {
                 ? source.renderGlyph(codepoint, this.cell)
                 : renderSynchronized(source, codepoint, this.cell);
             if (raster != null) {
-                return raster;
+                if (raster.width() > PAGE_SIZE || raster.height() > PAGE_SIZE) {
+                    throw new IllegalArgumentException("Glyph raster exceeds atlas page size: " + raster.width() + "x" + raster.height());
+                }
+                return new Raster(raster, source.isPixelFont(codepoint));
             }
         }
         return this.safeFallbackRaster();
@@ -436,11 +429,11 @@ public final class SdfGlyphAtlas {
         }
     }
 
-    private SdfGlyphRasterizeResult safeFallbackRaster() {
+    private Raster safeFallbackRaster() {
         try {
             SdfGlyphRasterizeResult fallback = this.missingGlyph.get();
             if (fallback != null && fallback.width() <= PAGE_SIZE && fallback.height() <= PAGE_SIZE) {
-                return fallback;
+                return new Raster(fallback, false);
             }
             log.warn(
                 "Missing glyph raster exceeds page size for {}: {}x{}",
@@ -449,11 +442,12 @@ public final class SdfGlyphAtlas {
         } catch (RuntimeException | LinkageError | AWTError e) {
             log.warn("Failed to build fallback missing glyph for {}", this.key, e);
         }
-        return SdfGlyphRasterizeResult.blank();
+        return new Raster(SdfGlyphRasterizeResult.blank(), false);
     }
 
     // Different stripes may promote glyphs concurrently. Serialize reservation and local page indexing.
-    private synchronized GlyphEntry placeGlyph(SdfGlyphRasterizeResult raster, int advance) {
+    private synchronized GlyphEntry placeGlyph(Raster result, int advance) {
+        SdfGlyphRasterizeResult raster = result.bitmap();
         SharedGlyphStorage.Slot slot = this.storage.reserve(raster.width(), raster.height());
         slot.page().writeGlyph(slot.x(), slot.y(), raster);
         // A small rectangle can fit on an earlier page after a larger one opened a new page.
@@ -462,9 +456,11 @@ public final class SdfGlyphAtlas {
             index = this.pages.size();
             this.pages.add(slot.page());
         }
+        // INSET protects the raster but can shift an integer-scaled pixel grid by half a screen pixel.
+        int margin = this.cell.padding() + (result.pixelFont() ? INSET : 0);
         return new GlyphEntry(
             index, slot.x(), slot.y(), raster.width(), raster.height(), advance,
-            raster.left() - this.cell.padding(), raster.top() - this.cell.padding()
+            raster.left() - margin, raster.top() - margin, result.pixelFont()
         );
     }
 
@@ -495,7 +491,7 @@ public final class SdfGlyphAtlas {
     }
 
     CompletableFuture<Void> preWarmAsciiAsync() {
-        List<CompletableFuture<SdfGlyphRasterizeResult>> pending = new ArrayList<>(LAST_CHAR - FIRST_CHAR + 1);
+        List<CompletableFuture<Raster>> pending = new ArrayList<>(LAST_CHAR - FIRST_CHAR + 1);
         for (int code = FIRST_CHAR; code <= LAST_CHAR; code++) {
             CacheStripe stripe = this.stripe(code);
             synchronized (stripe) {
@@ -576,7 +572,7 @@ public final class SdfGlyphAtlas {
         private final Int2FloatMap pairAdjustments = Int2FloatMaps.synchronize(new Int2FloatOpenHashMap(4));
         private final Int2ObjectMap<GlyphEntry> glyphMap = new Int2ObjectOpenHashMap<>(4);
         private final Int2ObjectMap<GlyphMeasure> measurements = Int2ObjectMaps.synchronize(new Int2ObjectOpenHashMap<>(4));
-        private final Int2ObjectMap<CompletableFuture<SdfGlyphRasterizeResult>> rasters = new Int2ObjectOpenHashMap<>(4);
+        private final Int2ObjectMap<CompletableFuture<Raster>> rasters = new Int2ObjectOpenHashMap<>(4);
     }
 
     final class Pen {
@@ -607,10 +603,17 @@ public final class SdfGlyphAtlas {
     private record GlyphMeasure(int sourceIndex, float advance) {
     }
 
+    private record Raster(SdfGlyphRasterizeResult bitmap, boolean pixelFont) {
+    }
+
     /// 已排布至共享图集页的字形条目。
     public record GlyphEntry(
-        int pageIndex, int atlasX, int atlasY, int width, int height, int advance, int offsetX, int offsetY
+        int pageIndex, int atlasX, int atlasY, int width, int height, int advance, int offsetX, int offsetY, boolean pixelFont
     ) {
+        public GlyphEntry(int pageIndex, int atlasX, int atlasY, int width, int height, int advance, int offsetX, int offsetY) {
+            this(pageIndex, atlasX, atlasY, width, height, advance, offsetX, offsetY, false);
+        }
+
         /// 兼容旧版未包含 `offsetX`/`offsetY` 偏移量的六参构造器。
         ///
         /// @deprecated 请改用包含 `offsetX` 与 `offsetY` 的八参构造器。

@@ -22,6 +22,12 @@ public record LogicalGlyphSource(FontSpec primaryFont, IGlyphSource primary, @Nu
     }
 
     @Override
+    public boolean isPixelFont(int codepoint) {
+        IGlyphSource source = this.measuredSource(codepoint);
+        return source != null && source.isPixelFont(codepoint);
+    }
+
+    @Override
     public ITextShaper shaper() {
         return this;
     }

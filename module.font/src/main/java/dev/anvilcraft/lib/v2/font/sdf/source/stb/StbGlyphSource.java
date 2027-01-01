@@ -3,6 +3,7 @@ package dev.anvilcraft.lib.v2.font.sdf.source.stb;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
+import dev.anvilcraft.lib.v2.font.sdf.source.PixelFontDetector;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import dev.anvilcraft.lib.v2.font.shaping.stb.StbTextShaper;
@@ -15,8 +16,12 @@ import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
+import static org.lwjgl.stb.STBTruetype.STBTT_vline;
+import static org.lwjgl.stb.STBTruetype.STBTT_vmove;
 import static org.lwjgl.stb.STBTruetype.stbtt_FindGlyphIndex;
 import static org.lwjgl.stb.STBTruetype.stbtt_FreeSDF;
+import static org.lwjgl.stb.STBTruetype.stbtt_FreeShape;
+import static org.lwjgl.stb.STBTruetype.stbtt_GetCodepointShape;
 import static org.lwjgl.stb.STBTruetype.stbtt_GetFontVMetrics;
 import static org.lwjgl.stb.STBTruetype.stbtt_GetGlyphHMetrics;
 import static org.lwjgl.stb.STBTruetype.stbtt_GetGlyphSDF;
@@ -28,14 +33,24 @@ public final class StbGlyphSource implements IGlyphSource {
     // stbtt_fontinfo points into this mapping; it does not own the font bytes.
     private final ByteBuffer data;
     private final STBTTFontinfo info;
+    private final boolean pixelFont;
     private final float scale;
     private final ITextShaper shaper;
 
     StbGlyphSource(ByteBuffer data, STBTTFontinfo info, float size) {
         this.data = data;
         this.info = info;
+        this.pixelFont = PixelFontDetector.detect(
+            cp -> stbtt_FindGlyphIndex(info, cp) != 0,
+            cp -> isRectilinear(info, cp)
+        );
         this.scale = stbtt_ScaleForMappingEmToPixels(info, size);
         this.shaper = new StbTextShaper(data, info, this.scale);
+    }
+
+    @Override
+    public boolean isPixelFont() {
+        return this.pixelFont;
     }
 
     @Override
@@ -98,6 +113,23 @@ public final class StbGlyphSource implements IGlyphSource {
     @Override
     public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
         return this.renderFace(-1, cell);
+    }
+
+    private static boolean isRectilinear(STBTTFontinfo info, int codepoint) {
+        var shape = stbtt_GetCodepointShape(info, codepoint);
+        if (shape == null) return false;
+        try {
+            for (int i = 0; i < shape.remaining(); i++) {
+                var vertex = shape.get(i);
+                if (vertex.type() == STBTT_vmove) continue;
+                if (vertex.type() != STBTT_vline || i == 0) return false;
+                var previous = shape.get(i - 1);
+                if (vertex.x() != previous.x() && vertex.y() != previous.y()) return false;
+            }
+            return shape.remaining() > 1;
+        } finally {
+            stbtt_FreeShape(info, shape);
+        }
     }
 
     // A negative codepoint requests glyph index zero (.notdef) directly.

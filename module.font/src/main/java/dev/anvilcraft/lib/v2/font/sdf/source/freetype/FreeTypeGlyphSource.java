@@ -6,6 +6,7 @@ import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
+import dev.anvilcraft.lib.v2.font.sdf.source.PixelFontDetector;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import lombok.extern.slf4j.Slf4j;
@@ -21,11 +22,13 @@ import java.lang.ref.Reference;
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 
+import static org.lwjgl.util.freetype.FreeType.FT_CURVE_TAG_ON;
 import static org.lwjgl.util.freetype.FreeType.FT_GLYPH_FORMAT_OUTLINE;
 import static org.lwjgl.util.freetype.FreeType.FT_Get_Advance;
 import static org.lwjgl.util.freetype.FreeType.FT_Get_Char_Index;
 import static org.lwjgl.util.freetype.FreeType.FT_LOAD_NO_BITMAP;
 import static org.lwjgl.util.freetype.FreeType.FT_LOAD_NO_HINTING;
+import static org.lwjgl.util.freetype.FreeType.FT_LOAD_NO_SCALE;
 import static org.lwjgl.util.freetype.FreeType.FT_Load_Glyph;
 import static org.lwjgl.util.freetype.FreeType.FT_PIXEL_MODE_GRAY;
 import static org.lwjgl.util.freetype.FreeType.FT_RENDER_MODE_NORMAL;
@@ -39,6 +42,7 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
 
     // Measurement and kerning share this face. Rasterization uses it only as a fallback.
     private final FT_Face face;
+    private final boolean pixelFont;
     private final SdfFontMetrics metrics;
     private final Supplier<ITextShaper> shaper;
 
@@ -51,6 +55,7 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     ) {
         this.openRasterFace = openRasterFace;
         this.face = face;
+        this.pixelFont = PixelFontDetector.detect(cp -> FT_Get_Char_Index(face, cp) != 0, cp -> isRectilinear(face, cp));
         this.metrics = metrics;
         this.shaper = Suppliers.memoize(shaper);
     }
@@ -101,6 +106,11 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
     public @Nullable SdfGlyphRasterizeResult renderMissingGlyph(GlyphCell cell, int advance) {
         SdfGlyphRasterizeResult coverage = this.paint(-1, cell);
         return coverage == null ? null : toSdf(cell, coverage);
+    }
+
+    @Override
+    public boolean isPixelFont() {
+        return this.pixelFont;
     }
 
     private @Nullable FT_Face acquireRasterFace() {
@@ -167,5 +177,29 @@ public final class FreeTypeGlyphSource extends AbstractEdtaa3GlyphSource {
         ByteBuffer pixels = bitmap.buffer(stride * rows);
         if (pixels == null) return null;
         return SdfGlyphRasterizeResult.copyBitmap(pixels, left, top, width, rows, pitch, size);
+    }
+
+    private static boolean isRectilinear(FT_Face face, int codepoint) {
+        int glyph = FT_Get_Char_Index(face, codepoint);
+        if (FT_Load_Glyph(face, glyph, LOAD_FLAGS | FT_LOAD_NO_SCALE) != 0) return false;
+        FT_GlyphSlot slot = face.glyph();
+        if (slot == null || slot.format() != FT_GLYPH_FORMAT_OUTLINE) return false;
+        var outline = slot.outline();
+        if (outline.n_points() <= 0 || outline.n_contours() <= 0) return false;
+        var points = outline.points();
+        var tags = outline.tags();
+        var contours = outline.contours();
+        int start = 0;
+        for (int c = 0; c < outline.n_contours(); c++) {
+            int end = Short.toUnsignedInt(contours.get(c));
+            for (int i = start; i <= end; i++) {
+                if ((tags.get(i) & FT_CURVE_TAG_ON) == 0) return false;
+                var a = points.get(i == start ? end : i - 1);
+                var b = points.get(i);
+                if (a.x() != b.x() && a.y() != b.y()) return false;
+            }
+            start = end + 1;
+        }
+        return true;
     }
 }
