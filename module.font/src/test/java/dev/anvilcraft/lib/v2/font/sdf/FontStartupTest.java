@@ -94,24 +94,22 @@ class FontStartupTest {
         String text = "A中BA";
         for (int cp : text.codePoints().toArray()) awaitGlyph(atlas, cp);
         assertEquals(1, atlas.pageCount());
-        assertTrue(atlas.placedGlyph('A').pixelFont());
-        assertFalse(atlas.placedGlyph('中').pixelFont());
-        assertFalse(atlas.placedGlyph('B').pixelFont());
         markPageUploaded(atlas.page(0));
         var layout = SdfTextLayout.fromAtlas(atlas, text, 0, 0, 1f);
+        assertEquals(List.of(true, false, true), layout.pages().stream().map(SdfTextLayout.PageQuads::pixelFont).toList());
+        assertEquals(List.of('中', 'B'), layout.pages().get(1).quads().stream().map(SdfTextLayout.GlyphQuad::glyph).toList());
         assertEquals(96f, layout.width());
         assertSame(layout, SdfTextLayout.fromAtlas(atlas, text, 0, 0, 1f));
 
         float screenScale = 9f * 4 / atlas.metrics().height();
         var scaled = SdfTextLayout.fromAtlas(atlas, text, 0, 0, screenScale);
-        var quads = scaled.pages().getFirst().quads();
-        var pixel = quads.getFirst();
-        var fallback = quads.get(1);
+        var pixel = scaled.pages().getFirst().quads().getFirst();
+        var fallback = scaled.pages().get(1).quads().getFirst();
         assertEquals(0f, pixel.x0());
         assertEquals(3f, pixel.y0());
         assertEquals(19.5f, fallback.x0());
         assertEquals(4.5f, fallback.y0());
-        assertEquals(54f, quads.getLast().x0());
+        assertEquals(54f, scaled.pages().getLast().quads().getFirst().x0());
         assertEquals(72f, scaled.width());
     }
 

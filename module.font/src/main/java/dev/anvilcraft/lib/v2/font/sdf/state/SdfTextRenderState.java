@@ -34,17 +34,20 @@ public record SdfTextRenderState(
     int color,
     float originX,
     int originY,
-    @Nullable ScreenRectangle scissorArea
+    @Nullable ScreenRectangle scissorArea,
+    GuiPipeline pipeline
 ) implements LibGuiElementRenderState {
-    @Override
-    public boolean canBatchWith(LibGuiElementRenderState other) {
-        // Position, UV and color are per vertex. TextureSetup covers the atlas and sampler.
-        return other instanceof SdfTextRenderState;
+    public SdfTextRenderState(
+        Matrix3x2f pose, List<SdfTextLayout.GlyphQuad> glyphs, Identifier atlasTexture, GpuSampler diffuseSampler,
+        int atlasWidth, int atlasHeight, int color, float originX, int originY, @Nullable ScreenRectangle scissorArea
+    ) {
+        this(pose, glyphs, atlasTexture, diffuseSampler, atlasWidth, atlasHeight, color, originX, originY,
+            scissorArea, ALFPipelines.SDF_TEXT_GUI);
     }
 
     @Override
-    public GuiPipeline pipeline() {
-        return ALFPipelines.SDF_TEXT_GUI;
+    public boolean canBatchWith(LibGuiElementRenderState other) {
+        return other instanceof SdfTextRenderState state && this.pipeline == state.pipeline;
     }
 
     @Override

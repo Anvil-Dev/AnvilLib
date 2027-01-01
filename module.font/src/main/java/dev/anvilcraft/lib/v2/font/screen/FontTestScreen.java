@@ -96,7 +96,6 @@ public class FontTestScreen extends Screen {
     private static final FontSpec TERMINAL_FONT = LogicalFont.MONOSPACED.at(FontSpec.PLAIN, 1);
 
     protected final Screen lastScreen;
-    private final List<FontSpec> sampleFontChain;
     private final Font sampleGuiFont;
     private final Font terminalGuiFont;
     private final List<TextBlock> blocks = new ArrayList<>();
@@ -115,10 +114,18 @@ public class FontTestScreen extends Screen {
     /// @param parent          返回时的上一级界面
     /// @param sampleFontChain 用于预览的字体回退链；为空时回退至当前全局配置
     public FontTestScreen(final Screen parent, final List<FontSpec> sampleFontChain) {
+        this(parent, createSampleFont(sampleFontChain));
+    }
+
+    private static Font createSampleFont(List<FontSpec> sampleFontChain) {
+        List<FontSpec> chain = sampleFontChain.isEmpty() ? AnvilLibFont.getSelectedFontSpecs() : List.copyOf(sampleFontChain);
+        return SdfGuiFont.create(() -> chain);
+    }
+
+    FontTestScreen(Screen parent, Font sampleGuiFont) {
         super(Component.literal("Font Test"));
         this.lastScreen = parent;
-        this.sampleFontChain = sampleFontChain.isEmpty() ? AnvilLibFont.getSelectedFontSpecs() : List.copyOf(sampleFontChain);
-        this.sampleGuiFont = SdfGuiFont.create(() -> this.sampleFontChain);
+        this.sampleGuiFont = sampleGuiFont;
         this.terminalGuiFont = SdfGuiFont.create(() -> List.of(TERMINAL_FONT));
     }
 

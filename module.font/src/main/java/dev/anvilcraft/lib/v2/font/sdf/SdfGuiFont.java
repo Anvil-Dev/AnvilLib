@@ -1,6 +1,7 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
 import dev.anvilcraft.lib.v2.font.AnvilLibFont;
+import dev.anvilcraft.lib.v2.font.AnvilLibFontConfig.PixelFontRenderMode;
 import dev.anvilcraft.lib.v2.font.FontManager;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.mixin.FontAccessor;
@@ -44,13 +45,22 @@ public final class SdfGuiFont {
         return create(Minecraft.getInstance().font.lineHeight, fontChainSupplier);
     }
 
+    /// 在配置页预览尚未保存的渲染方式。
+    public static Font create(Supplier<List<FontSpec>> fontChainSupplier, Supplier<PixelFontRenderMode> pixelMode) {
+        return create(Minecraft.getInstance().font.lineHeight, fontChainSupplier, pixelMode);
+    }
+
     /// 使用指定行高创建基于动态字体回退链的 SDF [Font]。
     ///
     /// @param lineHeight        目标行高（GUI 逻辑像素）
     /// @param fontChainSupplier 返回当前字体回退链的提供器
     /// @return 使用指定行高的原版 [Font] 实例
     public static Font create(int lineHeight, Supplier<List<FontSpec>> fontChainSupplier) {
-        ChainGlyphSource source = new ChainGlyphSource(lineHeight, fontChainSupplier);
+        return create(lineHeight, fontChainSupplier, AnvilLibFont.CONFIG::getPixelFontRenderMode);
+    }
+
+    private static Font create(int lineHeight, Supplier<List<FontSpec>> fontChainSupplier, Supplier<PixelFontRenderMode> pixelMode) {
+        ChainGlyphSource source = new ChainGlyphSource(lineHeight, fontChainSupplier, pixelMode);
         return new Font(new Font.Provider() {
             @Override
             public GlyphSource glyphs(FontDescription description) {
@@ -110,19 +120,21 @@ public final class SdfGuiFont {
 
         private final int lineHeight;
         private final Supplier<List<FontSpec>> chainSupplier;
+        private final Supplier<PixelFontRenderMode> pixelMode;
         private final Int2ObjectOpenHashMap<SdfBakedGlyph> glyphs = new Int2ObjectOpenHashMap<>();
         private List<FontSpec> cachedSpecs = List.of();
         private List<FontMetricsEntry> resolvedChain = List.of();
 
-        private ChainGlyphSource(int lineHeight, Supplier<List<FontSpec>> chainSupplier) {
+        private ChainGlyphSource(int lineHeight, Supplier<List<FontSpec>> chainSupplier, Supplier<PixelFontRenderMode> pixelMode) {
             this.lineHeight = lineHeight;
             this.chainSupplier = chainSupplier;
+            this.pixelMode = pixelMode;
         }
 
         @Override
         public BakedGlyph getGlyph(int codePoint) {
             this.ensureChainCurrent();
-            return this.glyphs.computeIfAbsent(codePoint, cp -> new SdfBakedGlyph(this.selectMetricsFor(cp), cp));
+            return this.glyphs.computeIfAbsent(codePoint, cp -> new SdfBakedGlyph(this.selectMetricsFor(cp), cp, this.pixelMode));
         }
 
         @Override

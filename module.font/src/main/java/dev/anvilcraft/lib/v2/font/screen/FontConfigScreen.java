@@ -2,6 +2,7 @@ package dev.anvilcraft.lib.v2.font.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.anvilcraft.lib.v2.font.AnvilLibFont;
+import dev.anvilcraft.lib.v2.font.AnvilLibFontConfig.PixelFontRenderMode;
 import dev.anvilcraft.lib.v2.font.FontManager;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphAtlas;
@@ -35,7 +36,7 @@ import java.util.Set;
 /// AnvilLib 字体配置界面：
 /// - 左上：字体优先级列表（支持上移、下移、移除，每个条目以对应字体预览）
 /// - 左下：使用当前生效字体链的多行实时文本测试框 + “文字渲染测试界面”按钮
-/// - 右侧：支持实时搜索的系统字体选择器（每个条目以对应字体预览）
+/// - 右侧：支持实时搜索的系统字体选择器及像素字体渲染方式
 /// - 界面其余所有文本（标题、生效链路、分组标题、搜索框、按钮等）均使用当前生效字体链渲染
 @ApiStatus.Internal
 public class FontConfigScreen extends Screen {
@@ -52,6 +53,7 @@ public class FontConfigScreen extends Screen {
 
     protected final Screen lastScreen;
     private final List<String> draftFonts;
+    private PixelFontRenderMode draftPixelMode;
     private final List<String> allSystemFamilies;
     private final Font activeFont;
     private final Map<String, Font> perFamilyRowFonts = new HashMap<>();
@@ -90,11 +92,12 @@ public class FontConfigScreen extends Screen {
         super(Component.translatable("screen.anvillib_font.config"));
         this.lastScreen = parent;
         this.draftFonts = new ArrayList<>(AnvilLibFont.CONFIG.getFonts());
+        this.draftPixelMode = AnvilLibFont.CONFIG.getPixelFontRenderMode();
         this.allSystemFamilies = collectSystemFamilies();
         this.filteredSystemFamilies = this.allSystemFamilies;
         this.testText = Component.translatable("screen.anvillib_font.config.preview_sample").getString();
         this.cachedActiveChain = FontManager.INSTANCE.resolveFontChain(this.draftFonts);
-        this.activeFont = SdfGuiFont.create(this::resolveActiveFontChain);
+        this.activeFont = SdfGuiFont.create(this::resolveActiveFontChain, () -> this.draftPixelMode);
     }
 
     private static List<String> collectSystemFamilies() {
@@ -180,10 +183,10 @@ public class FontConfigScreen extends Screen {
             this.leftWidth,
             TEST_BUTTON_HEIGHT,
             Component.translatable("screen.anvillib_font.config.test"),
-            _ -> this.minecraft.gui.setScreen(new FontTestScreen(this, this.resolveActiveFontChain()))
+            _ -> this.minecraft.gui.setScreen(new FontTestScreen(this, this.activeFont))
         ));
 
-        // Right column (full height): searchable system font list
+        // Right column: searchable system font list and pixel font rendering mode
         int searchHeight = 20;
         this.searchBox = new EditBox(
             this.activeFont,
@@ -199,7 +202,7 @@ public class FontConfigScreen extends Screen {
         this.addRenderableWidget(this.searchBox);
 
         int pickerTop = this.bodyTop + searchHeight + 3;
-        int pickerHeight = Math.max(54, this.bodyHeight - searchHeight - 3);
+        int pickerHeight = testBtnY - 17 - pickerTop;
         this.systemPickerWidget = new SystemPickerWidget(
             this.rightLeft,
             pickerTop,
@@ -207,6 +210,15 @@ public class FontConfigScreen extends Screen {
             pickerHeight
         );
         this.addRenderableWidget(this.systemPickerWidget);
+
+        var pixelModeButton = new ActiveFontButton(
+            this.rightLeft, testBtnY, this.rightWidth, TEST_BUTTON_HEIGHT, this.pixelModeLabel(),
+            button -> {
+                this.draftPixelMode = this.draftPixelMode.next();
+                button.setMessage(this.pixelModeLabel());
+            }
+        );
+        this.addRenderableWidget(pixelModeButton);
 
         // Footer buttons
         int buttonY = this.height - 26;
@@ -222,6 +234,8 @@ public class FontConfigScreen extends Screen {
             Component.translatable("screen.anvillib_font.config.reset"),
             _ -> {
                 this.draftFonts.clear();
+                this.draftPixelMode = PixelFontRenderMode.DEFAULT;
+                pixelModeButton.setMessage(this.pixelModeLabel());
                 this.onDraftFontsChanged();
             }
         ));
@@ -242,12 +256,16 @@ public class FontConfigScreen extends Screen {
             20,
             CommonComponents.GUI_DONE,
             _ -> {
-                AnvilLibFont.CONFIG.setFonts(List.copyOf(this.draftFonts));
+                AnvilLibFont.CONFIG.apply(this.draftFonts, this.draftPixelMode);
                 this.minecraft.gui.setScreen(this.lastScreen);
             }
         ));
 
         this.setInitialFocus(this.searchBox);
+    }
+
+    private Component pixelModeLabel() {
+        return Component.translatable("screen.anvillib_font.config.pixel_font_render_mode." + this.draftPixelMode.name().toLowerCase(Locale.ROOT));
     }
 
     private void onSearchChanged(String query) {
@@ -311,7 +329,7 @@ public class FontConfigScreen extends Screen {
         }
         return this.perFamilyRowFonts.computeIfAbsent(
             spec.name(),
-            _ -> SdfGuiFont.create(this.activeFont.lineHeight, () -> List.of(spec))
+            _ -> SdfGuiFont.create(() -> List.of(spec), () -> this.draftPixelMode)
         );
     }
 
@@ -368,6 +386,14 @@ public class FontConfigScreen extends Screen {
             Component.translatable("screen.anvillib_font.config.test_header"),
             this.contentLeft,
             this.testSectionTop - 11,
+            0xFFD8DCEF
+        );
+
+        guiGraphics.text(
+            this.activeFont,
+            Component.translatable("screen.anvillib_font.config.pixel_font_render_mode"),
+            this.rightLeft,
+            this.bodyTop + this.bodyHeight - TEST_BUTTON_HEIGHT - 11,
             0xFFD8DCEF
         );
 

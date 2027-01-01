@@ -7,14 +7,13 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Formatter;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * CPU-side glyph layout output for SDF text rendering, grouped by atlas page.
+ * CPU-side glyph layout output grouped into runs by atlas page and glyph source type.
  * <p>
  * Layouts are cached by {@code (atlasKey, text, scale)} to avoid redundant
  * computation each frame. Quads are stored with positions relative to the
@@ -104,7 +103,8 @@ public final class SdfTextLayout {
 
     private static SdfTextLayout computeLayout(SdfGlyphAtlas atlas, String text, float scale, @Nullable Formatter debug) {
         SdfGlyphAtlas.Pen pen = atlas.new Pen();
-        Map<Integer, List<GlyphQuad>> buckets = new LinkedHashMap<>();
+        List<PageQuads> pages = new ArrayList<>();
+        PageQuads run = null;
         boolean allAvailable = true;
 
         for (int ci = 0; ci < text.length(); ) {
@@ -136,17 +136,14 @@ public final class SdfTextLayout {
                     glyph.pageIndex(), quad.x0(), quad.y0(), quad.x1(), quad.y1(), u0, v0, u1, v1);
             }
 
-            buckets.computeIfAbsent(glyph.pageIndex(), _ -> new ArrayList<>()).add(quad);
-        }
-
-        List<PageQuads> pages = new ArrayList<>();
-        for (var entry : buckets.entrySet()) {
-            int pi = entry.getKey();
-            SdfGlyphPage page = atlas.page(pi);
-            Identifier tex = page.getTextureId();
-            // The first draw resolves the texture after layout. Avoid caching a pending handle.
-            if (tex == null) allAvailable = false;
-            pages.add(new PageQuads(pi, tex, SdfGlyphAtlas.PAGE_SIZE, SdfGlyphAtlas.PAGE_SIZE, entry.getValue()));
+            if (run == null || run.pageIndex() != glyph.pageIndex() || run.pixelFont() != glyph.pixelFont()) {
+                Identifier tex = atlas.page(glyph.pageIndex()).getTextureId();
+                if (tex == null) allAvailable = false;
+                run = new PageQuads(glyph.pageIndex(), tex, SdfGlyphAtlas.PAGE_SIZE, SdfGlyphAtlas.PAGE_SIZE,
+                    new ArrayList<>(), glyph.pixelFont());
+                pages.add(run);
+            }
+            run.quads().add(quad);
         }
 
         // Cropping changes the quad, but the original cell still sets the layout height.
@@ -161,7 +158,11 @@ public final class SdfTextLayout {
     private record CacheKey(String atlasKey, String text, float scale) {}
 
     public record PageQuads(int pageIndex, @Nullable Identifier atlasTexture,
-                            int pageWidth, int pageHeight, List<GlyphQuad> quads) {}
+                            int pageWidth, int pageHeight, List<GlyphQuad> quads, boolean pixelFont) {
+        public PageQuads(int pageIndex, @Nullable Identifier atlasTexture, int pageWidth, int pageHeight, List<GlyphQuad> quads) {
+            this(pageIndex, atlasTexture, pageWidth, pageHeight, quads, false);
+        }
+    }
 
     public record GlyphQuad(float x0, float y0, float x1, float y1,
                             float u0, float v0, float u1, float v1, char glyph) {}
