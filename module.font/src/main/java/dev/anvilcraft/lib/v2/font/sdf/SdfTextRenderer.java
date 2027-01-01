@@ -3,6 +3,8 @@ package dev.anvilcraft.lib.v2.font.sdf;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
+import dev.anvilcraft.lib.v2.font.ALFPipelines;
+import dev.anvilcraft.lib.v2.font.AnvilLibFont;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.sdf.state.SdfTextRenderState;
 import net.minecraft.client.Minecraft;
@@ -334,7 +336,8 @@ public final class SdfTextRenderer {
             color,
             originX,
             originY,
-            graphics.peekScissorStack()
+            graphics.peekScissorStack(),
+            ALFPipelines.textGui(pq.pixelFont(), AnvilLibFont.CONFIG.getPixelFontRenderMode())
         );
         graphics.submitGuiElementRenderState(state);
     }

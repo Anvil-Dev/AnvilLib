@@ -34,6 +34,10 @@ public class AnvilLibFontData {
             this.addDesc("screen", "config.selected_header", "Font Priority List (%s)");
             this.addDesc("screen", "config.system_header", "Installed System Fonts (%s / %s)");
             this.addDesc("screen", "config.test_header", "Custom Text Preview");
+            this.addDesc("screen", "config.pixel_font_render_mode", "Pixel Font Rendering");
+            this.addDesc("screen", "config.pixel_font_render_mode.sdf", "SDF");
+            this.addDesc("screen", "config.pixel_font_render_mode.sdf_box", "SDF Box");
+            this.addDesc("screen", "config.pixel_font_render_mode.three_point_grayscale", "Three-Point Grayscale");
             this.addDesc("screen", "config.search_placeholder", "Search system fonts...");
             this.addDesc("screen", "config.test_placeholder", "Type text to preview the active font...");
             this.addDesc(

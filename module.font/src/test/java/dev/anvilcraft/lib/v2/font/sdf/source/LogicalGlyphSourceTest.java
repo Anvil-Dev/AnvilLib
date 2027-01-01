@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 class LogicalGlyphSourceTest {
-    private static final class StubGlyphSource implements IGlyphSource, ITextShaper {
+    private static class StubGlyphSource implements IGlyphSource, ITextShaper {
         private final SdfFontMetrics metrics;
         private final Map<Integer, Float> advances;
         private final float pairAdjustment;
@@ -67,6 +67,25 @@ class LogicalGlyphSourceTest {
                 return files.get(spec);
             }
         };
+    }
+
+    @Test
+    void pixelFlagFollowsTheFaceThatSupportsEachCodepoint() {
+        var metrics = new SdfFontMetrics(40, 8, 0, 24);
+        var regular = new StubGlyphSource(metrics, Map.of((int) 'A', 24f, (int) 'B', 24f), 0);
+        var pixel = new StubGlyphSource(metrics, Map.of((int) '中', 48f, (int) 'B', 24f), 0) {
+            @Override
+            public boolean isPixelFont() {
+                return true;
+            }
+        };
+        var pixelFirst = new LogicalGlyphSource(FontSpec.DEFAULT, pixel, regular);
+        var regularFirst = new LogicalGlyphSource(FontSpec.DEFAULT, regular, pixel);
+        Assertions.assertTrue(pixelFirst.isPixelFont('B'));
+        Assertions.assertFalse(regularFirst.isPixelFont('B'));
+        Assertions.assertFalse(pixelFirst.isPixelFont('A'));
+        Assertions.assertTrue(regularFirst.isPixelFont('中'));
+        Assertions.assertFalse(pixelFirst.isPixelFont(0x10FFFF));
     }
 
     @Test

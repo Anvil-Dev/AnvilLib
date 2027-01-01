@@ -4,6 +4,7 @@ import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import dev.anvilcraft.lib.v2.font.ALFPipelines;
+import dev.anvilcraft.lib.v2.font.AnvilLibFontConfig.PixelFontRenderMode;
 import dev.anvilcraft.lib.v2.font.sdf.SdfTextLayout.GlyphQuad;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -18,19 +19,23 @@ import org.jetbrains.annotations.ApiStatus;
 import org.joml.Matrix4fc;
 import org.jspecify.annotations.Nullable;
 
+import java.util.function.Supplier;
+
 /// 将 AnvilLib SDF 字形图集桥接为原版 [BakedGlyph]，以支持原版 [Font] 与各类输入框/按钮控件直接使用 SDF 渲染。
 @ApiStatus.Internal
 public final class SdfBakedGlyph implements BakedGlyph, GlyphInfo {
     private static final Style BOLD = Style.EMPTY.withBold(true);
 
     private final SdfTextMetrics metrics;
+    private final Supplier<PixelFontRenderMode> pixelMode;
     private final int codePoint;
     private final String text;
     private final float advance;
     private float boldAdvance = Float.NaN;
 
-    SdfBakedGlyph(SdfTextMetrics metrics, int codePoint) {
+    SdfBakedGlyph(SdfTextMetrics metrics, int codePoint, Supplier<PixelFontRenderMode> pixelMode) {
         this.metrics = metrics;
+        this.pixelMode = pixelMode;
         this.codePoint = codePoint;
         this.text = Character.toString(codePoint);
         this.advance = this.measure(Style.EMPTY);
@@ -93,7 +98,8 @@ public final class SdfBakedGlyph implements BakedGlyph, GlyphInfo {
             color,
             shadowColor,
             shadowOffset,
-            style
+            style,
+            ALFPipelines.textGui(entry.pixelFont(), this.pixelMode.get())
         );
     }
 
@@ -109,6 +115,7 @@ public final class SdfBakedGlyph implements BakedGlyph, GlyphInfo {
     /// @param shadowColor  阴影颜色（ARGB），`0` 表示不绘制阴影
     /// @param shadowOffset 阴影偏移量
     /// @param style        字形文本样式
+    /// @param guiPipeline  本次绘制所用的文字管线
     @ApiStatus.Internal
     public record Renderable(
         GlyphQuad quad,
@@ -120,8 +127,16 @@ public final class SdfBakedGlyph implements BakedGlyph, GlyphInfo {
         int color,
         int shadowColor,
         float shadowOffset,
-        Style style
+        Style style,
+        GuiPipeline guiPipeline
     ) implements TextRenderable.Styled {
+        public Renderable(
+            GlyphQuad quad, Identifier texture, GpuTextureView textureView, float x, float y,
+            float advance, int color, int shadowColor, float shadowOffset, Style style
+        ) {
+            this(quad, texture, textureView, x, y, advance, color, shadowColor, shadowOffset, style, ALFPipelines.SDF_TEXT_GUI);
+        }
+
         @Override
         public float left() {
             return this.x + this.quad.x0();
@@ -149,11 +164,6 @@ public final class SdfBakedGlyph implements BakedGlyph, GlyphInfo {
 
         private float shadowExtent() {
             return this.shadowColor != 0 ? this.shadowOffset : 0.0F;
-        }
-
-        @Override
-        public GuiPipeline guiPipeline() {
-            return ALFPipelines.SDF_TEXT_GUI;
         }
 
         @Override

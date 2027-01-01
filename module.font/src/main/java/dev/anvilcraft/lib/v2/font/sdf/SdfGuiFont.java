@@ -1,27 +1,22 @@
 package dev.anvilcraft.lib.v2.font.sdf;
 
 import dev.anvilcraft.lib.v2.font.AnvilLibFont;
-import dev.anvilcraft.lib.v2.font.FontManager;
+import dev.anvilcraft.lib.v2.font.AnvilLibFontConfig.PixelFontRenderMode;
 import dev.anvilcraft.lib.v2.font.FontSpec;
 import dev.anvilcraft.lib.v2.font.mixin.FontAccessor;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GlyphSource;
-import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.gui.font.glyphs.EffectGlyph;
 import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
-import net.minecraft.util.RandomSource;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 
-/// 基于 AnvilLib SDF 图集与字体回退链构造原版 [Font] 的工厂，
-/// 可直接传入 [net.minecraft.client.gui.components.EditBox]、[net.minecraft.client.gui.components.MultiLineEditBox]
+/// 基于 AnvilLib SDF 图集与字体回退链构造原版 [Font] 与 [GlyphSource] 的工厂。
+/// 创建的 [Font] 可直接传入 [net.minecraft.client.gui.components.EditBox]、[net.minecraft.client.gui.components.MultiLineEditBox]
 /// 及 `GuiGraphicsExtractor` 文本绘制方法使用。
 public final class SdfGuiFont {
     private static final Identifier UNIFORM_FONT = Identifier.withDefaultNamespace("uniform");
@@ -44,13 +39,22 @@ public final class SdfGuiFont {
         return create(Minecraft.getInstance().font.lineHeight, fontChainSupplier);
     }
 
+    /// 在配置页预览尚未保存的渲染方式。
+    public static Font create(Supplier<List<FontSpec>> fontChainSupplier, Supplier<PixelFontRenderMode> pixelMode) {
+        return create(Minecraft.getInstance().font.lineHeight, fontChainSupplier, pixelMode);
+    }
+
     /// 使用指定行高创建基于动态字体回退链的 SDF [Font]。
     ///
     /// @param lineHeight        目标行高（GUI 逻辑像素）
     /// @param fontChainSupplier 返回当前字体回退链的提供器
     /// @return 使用指定行高的原版 [Font] 实例
     public static Font create(int lineHeight, Supplier<List<FontSpec>> fontChainSupplier) {
-        ChainGlyphSource source = new ChainGlyphSource(lineHeight, fontChainSupplier);
+        return create(lineHeight, fontChainSupplier, AnvilLibFont.CONFIG::getPixelFontRenderMode);
+    }
+
+    public static Font create(int lineHeight, Supplier<List<FontSpec>> fontChainSupplier, Supplier<PixelFontRenderMode> pixelMode) {
+        ChainGlyphSource source = createGlyphSource(lineHeight, fontChainSupplier, pixelMode);
         return new Font(new Font.Provider() {
             @Override
             public GlyphSource glyphs(FontDescription description) {
@@ -70,6 +74,15 @@ public final class SdfGuiFont {
                 return vanillaProvider().effect();
             }
         });
+    }
+
+    /// 为自定义 [Font.Provider] 创建 SDF 字形源。字体回退链变化时，字形源会自动清空缓存。
+    ///
+    /// @param lineHeight        目标行高（GUI 逻辑像素）
+    /// @param fontChainSupplier 返回当前字体回退链的提供器，返回空列表时使用默认字体
+    /// @return 跟踪字体回退链的 [GlyphSource] 实例
+    public static ChainGlyphSource createGlyphSource(int lineHeight, Supplier<List<FontSpec>> fontChainSupplier, Supplier<PixelFontRenderMode> pixelMode) {
+        return new ChainGlyphSource(lineHeight, fontChainSupplier, pixelMode);
     }
 
     /// 非阻塞地预热指定字体对 `sampleText` 中可显示字符的 SDF 图集与字形；
@@ -100,78 +113,7 @@ public final class SdfGuiFont {
         return allReady;
     }
 
-    private static Font.Provider vanillaProvider() {
+    public static Font.Provider vanillaProvider() {
         return ((FontAccessor) Minecraft.getInstance().font).anvillib$provider();
-    }
-
-    private static final class ChainGlyphSource implements GlyphSource {
-        private record FontMetricsEntry(FontSpec spec, java.awt.Font awtFont, SdfTextMetrics metrics) {
-        }
-
-        private final int lineHeight;
-        private final Supplier<List<FontSpec>> chainSupplier;
-        private final Int2ObjectOpenHashMap<SdfBakedGlyph> glyphs = new Int2ObjectOpenHashMap<>();
-        private List<FontSpec> cachedSpecs = List.of();
-        private List<FontMetricsEntry> resolvedChain = List.of();
-
-        private ChainGlyphSource(int lineHeight, Supplier<List<FontSpec>> chainSupplier) {
-            this.lineHeight = lineHeight;
-            this.chainSupplier = chainSupplier;
-        }
-
-        @Override
-        public BakedGlyph getGlyph(int codePoint) {
-            this.ensureChainCurrent();
-            return this.glyphs.computeIfAbsent(codePoint, cp -> new SdfBakedGlyph(this.selectMetricsFor(cp), cp));
-        }
-
-        @Override
-        public BakedGlyph getRandomGlyph(RandomSource random, int targetWidth) {
-            int start = random.nextInt(94);
-            BakedGlyph closest = this.getGlyph('!');
-            int distance = Integer.MAX_VALUE;
-            for (int i = 0; i < 94; ++i) {
-                BakedGlyph candidate = this.getGlyph('!' + (start + i) % 94);
-                int delta = Math.abs(Mth.ceil(candidate.info().getAdvance()) - targetWidth);
-                if (delta == 0) {
-                    return candidate;
-                }
-                if (delta < distance) {
-                    closest = candidate;
-                    distance = delta;
-                }
-            }
-            return closest;
-        }
-
-        private void ensureChainCurrent() {
-            List<FontSpec> requested = this.chainSupplier.get();
-            if (requested.isEmpty()) {
-                requested = List.of(FontManager.INSTANCE.getDefaultFontSpec());
-            }
-            if (!this.resolvedChain.isEmpty() && this.cachedSpecs.equals(requested)) {
-                return;
-            }
-            List<FontMetricsEntry> entries = new ArrayList<>(requested.size());
-            for (FontSpec spec : requested) {
-                entries.add(new FontMetricsEntry(spec, FontSpec.toAwt(spec), SdfTextMetrics.forFont(spec, this.lineHeight)));
-            }
-            this.resolvedChain = List.copyOf(entries);
-            this.cachedSpecs = List.copyOf(requested);
-            this.glyphs.clear();
-        }
-
-        private SdfTextMetrics selectMetricsFor(int codePoint) {
-            FontMetricsEntry primary = this.resolvedChain.getFirst();
-            if (this.resolvedChain.size() == 1 || codePoint < 0x20 || Character.isWhitespace(codePoint)) {
-                return primary.metrics();
-            }
-            for (FontMetricsEntry entry : this.resolvedChain) {
-                if (entry.awtFont().canDisplay(codePoint)) {
-                    return entry.metrics();
-                }
-            }
-            return primary.metrics();
-        }
     }
 }

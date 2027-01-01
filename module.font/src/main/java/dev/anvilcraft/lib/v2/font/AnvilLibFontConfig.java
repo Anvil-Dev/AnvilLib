@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font;
 
+import lombok.Getter;
 import net.neoforged.neoforge.common.ModConfigSpec;
 import org.jspecify.annotations.Nullable;
 
@@ -8,13 +9,31 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 /// AnvilLib 字体模块客户端配置（基于 NeoForge [ModConfigSpec]）。
 public class AnvilLibFontConfig {
+    public enum PixelFontRenderMode {
+        SDF,
+        SDF_BOX;
+
+        public static final PixelFontRenderMode DEFAULT = SDF_BOX;
+        static final List<PixelFontRenderMode> ENABLED = List.of(SDF, SDF_BOX);
+
+        PixelFontRenderMode effective() {
+            return ENABLED.contains(this) ? this : DEFAULT;
+        }
+
+        public PixelFontRenderMode next() {
+            return ENABLED.get((ENABLED.indexOf(this) + 1) % ENABLED.size());
+        }
+    }
+
     /// NeoForge 客户端配置规范，由 [AnvilLibFont] 注册至 `config/anvillib/anvillib_font-client.toml`。
     public static final ModConfigSpec SPEC;
     private static final ModConfigSpec.ConfigValue<List<? extends String>> FONTS_VALUE;
+    private static final ModConfigSpec.EnumValue<PixelFontRenderMode> PIXEL_FONT_RENDER_MODE;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -25,10 +44,19 @@ public class AnvilLibFontConfig {
                 "Leave empty to automatically use the system default font."
             )
             .defineListAllowEmpty("fonts", List.of(), () -> "", entry -> entry instanceof String);
+        PIXEL_FONT_RENDER_MODE = builder
+            .comment("Rendering mode for pixel fonts.")
+            .defineEnum("pixelFontRenderMode", PixelFontRenderMode.DEFAULT, PixelFontRenderMode.ENABLED);
         SPEC = builder.build();
     }
 
     private volatile List<String> fonts = List.of();
+    @Getter
+    private volatile PixelFontRenderMode pixelFontRenderMode = PixelFontRenderMode.DEFAULT;
+
+    public void setPixelFontRenderMode(PixelFontRenderMode mode) {
+        this.apply(this.getFonts(), mode);
+    }
 
     /// 返回当前配置的字体优先级列表（按优先级从高到低）；为空时表示自动使用系统默认字体。
     ///
@@ -46,10 +74,18 @@ public class AnvilLibFontConfig {
     ///
     /// @param fonts 按优先级从高到低排列的字体名称列表
     public void setFonts(List<String> fonts) {
+        this.apply(fonts, this.pixelFontRenderMode);
+    }
+
+    /// 一次性保存配置界面中的字体优先级和像素字体渲染方式。
+    public void apply(List<String> fonts, PixelFontRenderMode mode) {
         List<String> sanitized = sanitizeFontList(fonts);
+        PixelFontRenderMode effectiveMode = Objects.requireNonNull(mode).effective();
+        this.pixelFontRenderMode = effectiveMode;
         this.fonts = sanitized;
         if (SPEC.isLoaded()) {
             FONTS_VALUE.set(new ArrayList<>(sanitized));
+            PIXEL_FONT_RENDER_MODE.set(effectiveMode);
             SPEC.save();
         }
     }
@@ -79,6 +115,7 @@ public class AnvilLibFontConfig {
     void syncFromSpec() {
         if (SPEC.isLoaded()) {
             this.fonts = sanitizeFontList(FONTS_VALUE.get());
+            this.pixelFontRenderMode = PIXEL_FONT_RENDER_MODE.get().effective();
         }
     }
 

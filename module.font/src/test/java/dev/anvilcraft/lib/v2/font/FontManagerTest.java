@@ -1,5 +1,6 @@
 package dev.anvilcraft.lib.v2.font;
 
+import dev.anvilcraft.lib.v2.font.AnvilLibFontConfig.PixelFontRenderMode;
 import dev.anvilcraft.lib.v2.font.discovery.DiscoveredFont;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -81,6 +82,24 @@ class FontManagerTest {
     void headlessInstanceInitializesWithoutSwingDeadlock() {
         Assertions.assertNotNull(FontManager.INSTANCE.getDefaultFontSpec());
         Assertions.assertNotNull(FontManager.INSTANCE.getDefaultFontFamily());
+    }
+
+    @Test
+    void pixelFontRenderingDefaultsToSdfBoxAndCanBeSwitchedIndependently() {
+        var config = new AnvilLibFontConfig();
+        Assertions.assertEquals(PixelFontRenderMode.SDF_BOX, config.getPixelFontRenderMode());
+        config.setPixelFontRenderMode(PixelFontRenderMode.SDF);
+        config.setFonts(List.of("Fusion Pixel"));
+        Assertions.assertEquals(PixelFontRenderMode.SDF, config.getPixelFontRenderMode());
+        config.setPixelFontRenderMode(PixelFontRenderMode.DEFAULT);
+        Assertions.assertEquals(PixelFontRenderMode.SDF_BOX, config.getPixelFontRenderMode());
+        Assertions.assertEquals(List.of("Fusion Pixel"), config.getFonts());
+    }
+
+    @Test
+    void pixelFontModeCyclesOnlyThroughEnabledModes() {
+        Assertions.assertEquals(PixelFontRenderMode.SDF_BOX, PixelFontRenderMode.SDF.next());
+        Assertions.assertEquals(PixelFontRenderMode.SDF, PixelFontRenderMode.SDF_BOX.next());
     }
 
     @Test

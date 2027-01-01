@@ -4,6 +4,7 @@ import com.google.common.base.Suppliers;
 import dev.anvilcraft.lib.v2.font.sdf.SdfGlyphRasterizeResult;
 import dev.anvilcraft.lib.v2.font.sdf.source.AbstractEdtaa3GlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
+import dev.anvilcraft.lib.v2.font.sdf.source.PixelFontDetector;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.shaping.ITextShaper;
 import dev.anvilcraft.lib.v2.font.shaping.awt.AwtTextShaper;
@@ -21,6 +22,7 @@ import java.awt.RenderingHints;
 import java.awt.font.FontRenderContext;
 import java.awt.font.TextLayout;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.PathIterator;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.function.Consumer;
@@ -30,11 +32,19 @@ import java.util.function.Supplier;
 public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
     private static final FontRenderContext FRACTIONAL = new FontRenderContext(null, true, true);
     private final FontMetrics awtMetrics;
+    private final boolean pixelFont;
     private final Supplier<ITextShaper> shaper;
 
     public AwtGlyphSource(FontMetrics awtMetrics) {
         this.awtMetrics = awtMetrics;
+        Font face = awtMetrics.getFont().deriveFont(Font.PLAIN, 96f);
+        this.pixelFont = PixelFontDetector.detect(face::canDisplay, cp -> isRectilinear(face, cp));
         this.shaper = Suppliers.memoize(() -> new AwtTextShaper(awtMetrics.getFont()));
+    }
+
+    @Override
+    public boolean isPixelFont() {
+        return this.pixelFont;
     }
 
     @Override
@@ -147,5 +157,32 @@ public final class AwtGlyphSource extends AbstractEdtaa3GlyphSource {
         byte[] coverage = new byte[pixels.length];
         for (int i = 0; i < coverage.length; i++) coverage[i] = (byte) (pixels[i] >>> 24);
         return new SdfGlyphRasterizeResult(area.x, area.y, area.width, area.height, coverage);
+    }
+
+    private static boolean isRectilinear(Font font, int codepoint) {
+        var glyph = font.createGlyphVector(FRACTIONAL, Character.toChars(codepoint));
+        var path = glyph.getGlyphOutline(0).getPathIterator(null);
+        float[] coords = new float[6];
+        float x = 0, y = 0, startX = 0, startY = 0;
+        int edges = 0;
+        for (; !path.isDone(); path.next()) {
+            switch (path.currentSegment(coords)) {
+                case PathIterator.SEG_MOVETO -> {
+                    startX = coords[0];
+                    startY = coords[1];
+                }
+                case PathIterator.SEG_LINETO -> {
+                    if (x != coords[0] && y != coords[1]) return false;
+                    edges++;
+                }
+                case PathIterator.SEG_CLOSE -> {
+                    if (x != startX && y != startY) return false;
+                }
+                default -> { return false; }
+            }
+            x = coords[0];
+            y = coords[1];
+        }
+        return edges > 0;
     }
 }

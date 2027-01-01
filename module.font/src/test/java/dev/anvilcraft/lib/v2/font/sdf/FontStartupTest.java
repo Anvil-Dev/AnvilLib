@@ -5,10 +5,12 @@ import dev.anvilcraft.lib.v2.font.sdf.source.GlyphCell;
 import dev.anvilcraft.lib.v2.font.sdf.source.GlyphSourceRegistry;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.IGlyphSourceFactory;
+import dev.anvilcraft.lib.v2.font.sdf.source.LogicalGlyphSource;
 import dev.anvilcraft.lib.v2.font.sdf.source.SdfFontMetrics;
 import dev.anvilcraft.lib.v2.font.sdf.source.awt.AwtGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.freetype.FreeTypeGlyphSourceFactory;
 import dev.anvilcraft.lib.v2.font.sdf.source.stb.StbGlyphSourceFactory;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Font;
@@ -52,6 +54,75 @@ class FontStartupTest {
 
     static void markPageUploaded(SdfGlyphPage page) {
         page.uploaded(fullSnapshot(page));
+    }
+
+    @Test
+    void mixedPageTracksTheFaceThatActuallyRasterizedEachGlyph() throws Exception {
+        class Face implements IGlyphSource {
+            private final boolean pixel;
+
+            Face(boolean pixel) {
+                this.pixel = pixel;
+            }
+
+            @Override
+            public boolean isPixelFont() {
+                return this.pixel;
+            }
+
+            @Override
+            public SdfFontMetrics metrics() {
+                return new SdfFontMetrics(40, 8, 0, 24);
+            }
+
+            @Override
+            public float advance(int cp) {
+                return this.pixel && cp == '中' ? Float.NaN : 24f;
+            }
+
+            @Override
+            public SdfGlyphRasterizeResult renderGlyph(int cp, GlyphCell cell) {
+                if (this.pixel && cp == 'B') return null;
+                return new SdfGlyphRasterizeResult(
+                    cell.padding() + cell.originX(), cell.padding() + cell.baseline() - 36, 1, 1, new byte[]{-1}
+                );
+            }
+        }
+        var logical = new LogicalGlyphSource(FontSpec.DEFAULT, new Face(true), new Face(false));
+        IGlyphSourceFactory factory = _ -> logical;
+        var atlas = new SdfGlyphAtlas(FontSpec.DEFAULT, List.of(factory), new SharedGlyphStorage());
+        String text = "A中BA";
+        for (int cp : text.codePoints().toArray()) awaitGlyph(atlas, cp);
+        assertEquals(1, atlas.pageCount());
+        markPageUploaded(atlas.page(0));
+        var layout = SdfTextLayout.fromAtlas(atlas, text, 0, 0, 1f);
+        assertEquals(List.of(true, false, true), layout.pages().stream().map(SdfTextLayout.PageQuads::pixelFont).toList());
+        assertEquals(List.of('中', 'B'), layout.pages().get(1).quads().stream().map(SdfTextLayout.GlyphQuad::glyph).toList());
+        assertEquals(96f, layout.width());
+        assertSame(layout, SdfTextLayout.fromAtlas(atlas, text, 0, 0, 1f));
+
+        float screenScale = 9f * 4 / atlas.metrics().height();
+        var scaled = SdfTextLayout.fromAtlas(atlas, text, 0, 0, screenScale);
+        var pixel = scaled.pages().getFirst().quads().getFirst();
+        var fallback = scaled.pages().get(1).quads().getFirst();
+        assertEquals(0f, pixel.x0());
+        assertEquals(3f, pixel.y0());
+        assertEquals(19.5f, fallback.x0());
+        assertEquals(4.5f, fallback.y0());
+        assertEquals(54f, scaled.pages().getLast().quads().getFirst().x0());
+        assertEquals(72f, scaled.width());
+    }
+
+    @Test
+    void installedFusionPixelIsDetectedAcrossBackends() throws Exception {
+        var face = new Font("Fusion Pixel 12px Mono zh-Hans", Font.PLAIN, 48);
+        Assumptions.assumeTrue(face.getFamily(Locale.ENGLISH).startsWith("Fusion Pixel"));
+        for (IGlyphSourceFactory factory : GlyphSourceRegistry.factories()) {
+            var atlas = new SdfGlyphAtlas(FontSpec.fromAwt(face), List.of(factory), new SharedGlyphStorage());
+            assertTrue(awaitGlyph(atlas, '中').pixelFont(), factory.getClass().getName());
+            assertTrue(awaitGlyph(atlas, 'A').pixelFont(), factory.getClass().getName());
+            assertFalse(awaitGlyph(atlas, 0x10FFFF).pixelFont());
+        }
     }
 
     @Test

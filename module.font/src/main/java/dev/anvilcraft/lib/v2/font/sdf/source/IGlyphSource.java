@@ -16,6 +16,16 @@ public interface IGlyphSource {
     /// 返回未取整的图集像素步进宽度；不支持该码点时返回 [Float#NaN]。禁止在此方法内执行光栅化，返回 `0` 属于合法值。
     float advance(int codepoint);
 
+    /// 物理字体面是否使用像素点阵轮廓。
+    default boolean isPixelFont() {
+        return false;
+    }
+
+    /// 复合字体按码点查询实际提供字形的字体面。
+    default boolean isPixelFont(int codepoint) {
+        return this.isPixelFont();
+    }
+
     /// 返回绑定到当前字体面、字号与变体的文本塑形器，在字形源生命周期内应复用同一实例。
     default ITextShaper shaper() {
         return ITextShaper.NONE;
